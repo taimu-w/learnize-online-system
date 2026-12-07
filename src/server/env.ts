@@ -21,6 +21,20 @@ const EnvSchema = z.object({
   GMAIL_APP_PASSWORD: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** メールの差出人の表示名 */
   MAIL_FROM_NAME: z.string().default("オンライン学習塾"),
+  /**
+   * LINE 公式アカウント（Messaging API）のチャネルシークレットとチャネルアクセストークン（長期）。
+   * 未設定なら LINE の連携・通知はせず、すべてメールで送る。手順は docs/line-setup.md
+   */
+  LINE_CHANNEL_SECRET: z.string().optional().or(z.literal("").transform(() => undefined)),
+  LINE_CHANNEL_ACCESS_TOKEN: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /**
+   * 添付（画像・PDF）の置き場所: Cloudflare R2。未設定なら添付は使えない（画面に欄を出さない）。
+   * 手順は docs/r2-setup.md。キーはコードやチャットに書かない
+   */
+  R2_ACCOUNT_ID: z.string().optional().or(z.literal("").transform(() => undefined)),
+  R2_ACCESS_KEY_ID: z.string().optional().or(z.literal("").transform(() => undefined)),
+  R2_SECRET_ACCESS_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
+  R2_BUCKET: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** メールに載せるアプリのURL（例: https://xxxx.onrender.com） */
   APP_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
 });

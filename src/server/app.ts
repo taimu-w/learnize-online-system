@@ -14,6 +14,15 @@ import { adminScheduleRoutes } from "./routes/admin-schedule.js";
 import { lessonRoutes } from "./routes/lessons.js";
 import { adminNotificationRoutes } from "./routes/admin-notifications.js";
 import { chatRoutes } from "./routes/chat.js";
+import { adminAttendanceRoutes, teacherAttendanceRoutes } from "./routes/attendance.js";
+import { adminLineRoutes, lineWebhookRoutes, myLineRoutes } from "./routes/line.js";
+import { notConfiguredLine, type LineClient } from "./line/client.js";
+import { meRoutes } from "./routes/me.js";
+import multipart from "@fastify/multipart";
+import { attachmentRoutes } from "./routes/attachments.js";
+import { notConfiguredStore, type FileStore } from "./attachments/store.js";
+import { reflectionRoutes } from "./routes/reflections.js";
+import { questionRoutes } from "./routes/questions.js";
 import { noopNotifier, type Notifier } from "./notify/notifier.js";
 import { notConfiguredMailer, type Mailer } from "./notify/mailer.js";
 import type { Role } from "../shared/roles.js";
@@ -36,6 +45,10 @@ export interface AppOptions {
   notifier?: Notifier;
   /** メールの送信（Gmail）。省略時は送らない。テストメールの送信と、設定済みかの表示に使う */
   mailer?: Mailer;
+  /** LINE 公式アカウント。省略時は連携しない（通知はメールだけ） */
+  line?: LineClient;
+  /** 添付の置き場所（Cloudflare R2）。省略時は添付を使わない */
+  store?: FileStore;
 }
 
 export interface AppContext {
@@ -45,6 +58,8 @@ export interface AppContext {
   notifier: Notifier;
   mailer: Mailer;
   mailConfigured: boolean;
+  line: LineClient;
+  store: FileStore;
 }
 
 /** ログインしていなければ 401、役割が違えば 403 にする */
@@ -67,10 +82,14 @@ export async function buildApp(opts: AppOptions) {
     notifier: opts.notifier ?? noopNotifier,
     mailer: opts.mailer ?? notConfiguredMailer,
     mailConfigured: (opts.mailer ?? notConfiguredMailer).configured,
+    line: opts.line ?? notConfiguredLine,
+    store: opts.store ?? notConfiguredStore,
   };
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
 
   await app.register(cookie);
+  // 添付のファイル（1回に1つ。大きさの上限は管理画面の設定で、ルートの中で確かめる。ここは最大20MB）
+  await app.register(multipart, { limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 5 } });
   app.decorateRequest("currentUser", null);
 
   // すべてのリクエストでセッションCookieから利用者を引く
@@ -89,6 +108,15 @@ export async function buildApp(opts: AppOptions) {
   await app.register(lessonRoutes(ctx), { prefix: "/api" });
   await app.register(adminNotificationRoutes(ctx), { prefix: "/api/admin" });
   await app.register(chatRoutes(ctx), { prefix: "/api/chat" });
+  await app.register(teacherAttendanceRoutes(ctx), { prefix: "/api/teacher" });
+  await app.register(adminAttendanceRoutes(ctx), { prefix: "/api/admin" });
+  await app.register(lineWebhookRoutes(ctx), { prefix: "/api/line" });
+  await app.register(myLineRoutes(ctx), { prefix: "/api/line" });
+  await app.register(adminLineRoutes(ctx), { prefix: "/api/admin" });
+  await app.register(meRoutes(ctx), { prefix: "/api/me" });
+  await app.register(reflectionRoutes(ctx), { prefix: "/api" });
+  await app.register(questionRoutes(ctx), { prefix: "/api" });
+  await app.register(attachmentRoutes(ctx), { prefix: "/api" });
 
   app.get("/api/health", async () => ({ ok: true }));
 

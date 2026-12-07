@@ -1,5 +1,6 @@
 /** チャット（画面とサーバーで共通の型） */
 import type { Role } from "./roles.js";
+import type { AttachmentDto } from "./attachment-types.js";
 
 /** 1回の発言の長さの上限（文字） */
 export const CHAT_MESSAGE_MAX_LENGTH = 4000;
@@ -34,8 +35,10 @@ export interface ChatMessageView {
   id: string;
   senderId: string;
   senderName: string;
-  /** 削除された発言は空 */
+  /** 削除された発言は空（塾長には削除前の文を見せる） */
   body: string;
+  /** 画像・PDF（削除された発言は空。塾長には見せる） */
+  attachments: AttachmentDto[];
   createdAt: string;
   editedAt: string | null;
   deleted: boolean;

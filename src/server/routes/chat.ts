@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";
+import { AttachmentError } from "../attachments/service.js";
 import {
   ChatError,
   contacts,
@@ -18,10 +19,12 @@ import {
 import type { ChatContactsView, ChatRoomsView, ChatRoomView } from "../../shared/chat-types.js";
 
 const BodyInput = z.object({ body: z.string().max(20_000) });
+const PostInput = BodyInput.extend({ attachmentIds: z.array(z.string()).max(20).default([]) });
 const GroupInput = z.object({ name: z.string().max(200), memberIds: z.array(z.string()).max(500) });
 
 function sendError(reply: FastifyReply, e: unknown) {
   if (e instanceof ChatError) return reply.code(e.status).send({ error: "CHAT", message: e.message });
+  if (e instanceof AttachmentError) return reply.code(e.status).send({ error: "ATTACHMENT", message: e.message });
   throw e;
 }
 
@@ -63,10 +66,10 @@ export const chatRoutes =
     });
 
     app.post("/rooms/:id/messages", async (req, reply) => {
-      const body = BodyInput.safeParse(req.body);
+      const body = PostInput.safeParse(req.body);
       if (!body.success) return badRequest(reply);
       try {
-        const m = await postMessage(ctx.db, req.currentUser!, (req.params as { id: string }).id, body.data.body, ctx.clock());
+        const m = await postMessage(ctx.db, req.currentUser!, (req.params as { id: string }).id, body.data.body, ctx.clock(), body.data.attachmentIds);
         return { id: m.id };
       } catch (e) {
         return sendError(reply, e);

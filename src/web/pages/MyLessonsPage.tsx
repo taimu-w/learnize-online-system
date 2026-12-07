@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { formatDateTime } from "../format";
 import { Card, Notice, SmallButton } from "../ui";
+import { MathText } from "../MathText";
 import type { MyLesson } from "../../shared/lesson-types";
 import { toJst } from "../../shared/time";
 
@@ -84,6 +85,14 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
                     </div>
                     <StatusBadge l={l} />
                   </div>
+                  {l.previousNote && (
+                    <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm">
+                      <div className="mb-1 text-xs font-semibold text-amber-800">
+                        {role === "TEACHER" ? "前回の引き継ぎ" : "前回のできなかったところ"}（{formatDateTime(l.previousNote.lessonStartAt)}）
+                      </div>
+                      <MathText text={l.previousNote.text} />
+                    </div>
+                  )}
                   {l.canReportAbsence && (
                     <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                       <span className={`text-xs ${l.pastAbsenceDeadline ? "text-amber-700" : "text-slate-500"}`}>

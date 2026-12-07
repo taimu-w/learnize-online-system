@@ -4,6 +4,10 @@ import { gradePromotionJob } from "./grade-promotion.js";
 import { enqueueReminders } from "./reminders.js";
 import { deliverPending } from "../notify/outbox.js";
 import type { Mailer } from "../notify/mailer.js";
+import type { LineClient } from "../line/client.js";
+import type { FileStore } from "../attachments/store.js";
+import { purgeAttachments } from "../attachments/service.js";
+import { enqueueChatUnread } from "../chat/unread-notify.js";
 
 /**
  * 定時の処理。サーバーの中で1分ごとに「今やるべき処理」を確かめて実行する。
@@ -51,7 +55,8 @@ export function startJobScheduler(
   db: Db,
   clock: Clock,
   mailer: Mailer,
-  opts: { appUrl?: string; log: (msg: string, err?: unknown) => void },
+  line: LineClient,
+  opts: { appUrl?: string; log: (msg: string, err?: unknown) => void; store?: FileStore },
 ) {
   const { log } = opts;
   let running = false;
@@ -67,8 +72,13 @@ export function startJobScheduler(
       const ran = await runDueJobs(db, now);
       for (const key of ran) log(`定時の処理を実行しました: ${key}`);
       await enqueueReminders(db, now, opts.appUrl);
-      const sent = await deliverPending(db, mailer, now);
-      if (sent > 0) log(`メールを${sent}通送りました`);
+      await enqueueChatUnread(db, now, opts.appUrl);
+      const sent = await deliverPending(db, mailer, now, line);
+      if (sent > 0) log(`通知を${sent}通送りました`);
+      if (opts.store) {
+        const purged = await purgeAttachments(db, opts.store, now);
+        if (purged > 0) log(`保存期間を過ぎた添付を${purged}件消しました`);
+      }
     } catch (e) {
       log("定時の処理でエラーが起きました", e);
     } finally {

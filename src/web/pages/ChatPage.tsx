@@ -4,9 +4,10 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { formatDateTime } from "../format";
 import { Notice, SmallButton } from "../ui";
-import { MathText } from "../chat/MathText";
+import { MathText } from "../MathText";
+import { AttachmentList, AttachmentPicker } from "../Attachments";
 import { UnreadBadge } from "../chat/useChatUnread";
-import { hasMath } from "../../shared/math";
+import type { AttachmentDto } from "../../shared/attachment-types";
 import { ROLE_LABEL } from "../../shared/roles";
 import {
   CHAT_GROUP_NAME_MAX_LENGTH,
@@ -118,7 +119,6 @@ function RoomList({
           </SmallButton>
         )}
       </div>
-      {!isAdmin && <p className="text-xs text-slate-500">チャットの内容は塾長も読むことができます。</p>}
       <Notice kind="error">{error}</Notice>
       {mode === "direct" && (
         <PersonPicker
@@ -345,6 +345,7 @@ function Room({ roomId, basePath, onChanged }: { roomId: string; basePath: strin
   const [olderHasMore, setOlderHasMore] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<AttachmentDto[]>([]);
   const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState<ChatMessageView | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -396,8 +397,9 @@ function Room({ roomId, basePath, onChanged }: { roomId: string; basePath: strin
     }
   };
 
+  const canSend = !!text.trim() || (!editing && files.length > 0) || (!!editing && editing.attachments.length > 0);
   const send = async () => {
-    if (!text.trim() || sending) return;
+    if (!canSend || sending) return;
     setSending(true);
     try {
       if (editing) {
@@ -405,10 +407,11 @@ function Room({ roomId, basePath, onChanged }: { roomId: string; basePath: strin
         setOlder((o) => o.map((m) => (m.id === editing.id ? { ...m, body: text.trim(), editedAt: new Date().toISOString() } : m)));
         setEditing(null);
       } else {
-        await api.chat.post(roomId, text);
+        await api.chat.post(roomId, text, files.map((f) => f.id));
         stickToBottom.current = true;
       }
       setText("");
+      setFiles([]);
       load();
       onChanged();
     } catch (e) {
@@ -422,7 +425,7 @@ function Room({ roomId, basePath, onChanged }: { roomId: string; basePath: strin
     if (!confirm("このメッセージを削除しますか？\n相手の画面からも消えます。")) return;
     try {
       await api.chat.remove(m.id);
-      setOlder((o) => o.map((x) => (x.id === m.id ? { ...x, body: "", deleted: true } : x)));
+      setOlder((o) => o.map((x) => (x.id === m.id ? { ...x, body: "", attachments: [], deleted: true } : x)));
       setSelectedId(null);
       load();
       onChanged();
@@ -485,7 +488,7 @@ function Room({ roomId, basePath, onChanged }: { roomId: string; basePath: strin
         />
       )}
       {!view.canPost && (
-        <Notice>塾長として内容を確認しています（このチャットには参加していないため書き込めません。読んでも既読になりません）</Notice>
+        <Notice>このチャットには参加していないため、書き込めません（読んでも既読になりません）</Notice>
       )}
       <Notice kind="error">{error}</Notice>
 
@@ -537,7 +540,7 @@ function Room({ roomId, basePath, onChanged }: { roomId: string; basePath: strin
               </button>
             </div>
           )}
-          {hasMath(text) && (
+          {text.includes("$") && (
             <div className="rounded-lg bg-white px-3 py-2 text-sm ring-1 ring-slate-200">
               <span className="mr-2 text-xs text-slate-400">プレビュー</span>
               <MathText text={text} />
@@ -558,10 +561,11 @@ function Room({ roomId, basePath, onChanged }: { roomId: string; basePath: strin
               placeholder={others > 0 ? "メッセージを入力" : "相手がいないため送っても届きません"}
               className="flex-1 resize-none rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
             />
-            <SmallButton onClick={send} disabled={sending || !text.trim()} className="py-3">
+            <SmallButton onClick={send} disabled={sending || !canSend} className="py-3">
               {editing ? "保存" : "送信"}
             </SmallButton>
           </div>
+          {!editing && <AttachmentPicker value={files} onChange={setFiles} />}
           <p className="text-xs text-slate-400">数式は $x^2$ のように $ で囲みます（$$ で囲むと1行で大きく表示）。PCでは Ctrl+Enter でも送れます。</p>
         </div>
       )}
@@ -620,7 +624,23 @@ function Bubble({
                 : "bg-white text-slate-900"
           }`}
         >
-          {m.deleted ? "このメッセージは削除されました" : <MathText text={m.body} />}
+          {m.deleted ? (
+            m.body || m.attachments.length > 0 ? (
+              // 塾長にだけ、削除前の文と添付を見せる（Q26回答）
+              <div className="not-italic text-slate-600">
+                <span className="mb-1 block text-xs text-red-600">削除されたメッセージ（塾長にだけ表示）</span>
+                {m.body && <MathText text={m.body} />}
+                <AttachmentList items={m.attachments} />
+              </div>
+            ) : (
+              "このメッセージは削除されました"
+            )
+          ) : (
+            <>
+              {m.body && <MathText text={m.body} />}
+              <AttachmentList items={m.attachments} />
+            </>
+          )}
         </div>
         <div className={`shrink-0 text-[10px] leading-tight text-slate-400 ${m.mine ? "text-right" : ""}`}>
           {readLabel && m.mine && <div>{readLabel}</div>}

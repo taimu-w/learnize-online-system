@@ -4,12 +4,16 @@ import { UnreadBadge, useChatUnread } from "../../chat/useChatUnread";
 const TABS = [
   { to: "/admin/schedule", label: "日程調整" },
   { to: "/admin/submissions", label: "提出状況" },
+  { to: "/admin/questions", label: "質問" },
+  { to: "/admin/reflections", label: "振り返り" },
   { to: "/admin", label: "生徒・講師", end: true },
   { to: "/admin/import", label: "CSV取り込み" },
   { to: "/admin/assignments", label: "担当講師" },
   { to: "/admin/subjects", label: "教科" },
   { to: "/admin/settings", label: "曜日・時間・締め切り" },
   { to: "/admin/week-off", label: "今週休み" },
+  { to: "/admin/attendance", label: "勤怠" },
+  { to: "/admin/line", label: "LINE" },
   { to: "/admin/notifications", label: "通知の記録" },
   { to: "/admin/chat", label: "チャット", chat: true },
 ];

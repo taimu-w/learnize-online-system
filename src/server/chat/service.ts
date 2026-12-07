@@ -1,4 +1,5 @@
 import type { Db } from "../db.js";
+import { checkOwnUnlinked, toDto } from "../attachments/service.js";
 import { fullName } from "../submission/context.js";
 import { ROLE_LABEL, type Role } from "../../shared/roles.js";
 import {
@@ -37,9 +38,9 @@ const byRoleThenCode = <T extends { role: Role; loginCode: string }>(a: T, b: T)
 
 export const directKeyOf = (a: string, b: string) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 
-function cleanBody(body: string): string {
+function cleanBody(body: string, allowEmpty = false): string {
   const text = body.replace(/\r\n/g, "\n").trim();
-  if (!text) throw new ChatError(400, "メッセージを入力してください");
+  if (!text && !allowEmpty) throw new ChatError(400, "メッセージを入力してください");
   if (text.length > CHAT_MESSAGE_MAX_LENGTH) throw new ChatError(400, `メッセージは${CHAT_MESSAGE_MAX_LENGTH}文字までです`);
   return text;
 }
@@ -49,7 +50,10 @@ const roomInclude = {
   messages: {
     orderBy: { createdAt: "desc" as const },
     take: 1,
-    include: { sender: { select: { id: true, role: true, familyName: true, givenName: true } } },
+    include: {
+      sender: { select: { id: true, role: true, familyName: true, givenName: true } },
+      _count: { select: { attachments: true } },
+    },
   },
 };
 
@@ -87,7 +91,7 @@ function summarize(room: RoomRow, me: Me, unread: number): ChatRoomSummary {
     members: members.map(person),
     lastMessage: last
       ? {
-          body: last.deletedAt ? "" : last.body,
+          body: last.deletedAt ? "" : last.body || (last._count.attachments > 0 ? "（画像・PDF）" : ""),
           senderName: displayName(last.sender),
           createdAt: last.createdAt.toISOString(),
           deleted: !!last.deletedAt,
@@ -130,7 +134,8 @@ async function readableRoom(db: Db, me: Me, roomId: string): Promise<RoomRow> {
 
 /**
  * 部屋の発言（新しい方から CHAT_PAGE_SIZE 件。before を付けるとその発言より前）。
- * 参加者が最新の発言を開いたら既読にする（参加していない塾長が読んでも既読にはしない）
+ * 参加者が最新の発言を開いたら既読にする（参加していない塾長が読んでも既読にはしない）。
+ * 削除された発言は、塾長にだけ削除前の文と添付を見せる（Q26回答）
  */
 export async function roomView(db: Db, me: Me, roomId: string, now: Date, before?: string): Promise<ChatRoomView> {
   const room = await readableRoom(db, me, roomId);
@@ -148,17 +153,22 @@ export async function roomView(db: Db, me: Me, roomId: string, now: Date, before
     where: { roomId, ...(cursorAt ? { createdAt: { lt: cursorAt } } : {}) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: CHAT_PAGE_SIZE + 1,
-    include: { sender: { select: { id: true, role: true, familyName: true, givenName: true } } },
+    include: {
+      sender: { select: { id: true, role: true, familyName: true, givenName: true } },
+      attachments: { orderBy: { createdAt: "asc" } },
+    },
   });
   const hasMore = rows.length > CHAT_PAGE_SIZE;
   const page = rows.slice(0, CHAT_PAGE_SIZE).reverse();
   // 既読の数は、最新の状態（自分が今読んだことも含む）で数える
   const members = await db.chatMember.findMany({ where: { roomId } });
+  const showDeleted = me.role === "ADMIN";
   const messages: ChatMessageView[] = page.map((m) => ({
     id: m.id,
     senderId: m.senderId,
     senderName: displayName(m.sender),
-    body: m.deletedAt ? "" : m.body,
+    body: m.deletedAt && !showDeleted ? "" : m.body,
+    attachments: m.deletedAt && !showDeleted ? [] : m.attachments.map(toDto),
     createdAt: m.createdAt.toISOString(),
     editedAt: m.editedAt?.toISOString() ?? null,
     deleted: !!m.deletedAt,
@@ -169,38 +179,43 @@ export async function roomView(db: Db, me: Me, roomId: string, now: Date, before
   return { room: summarize(room, me, 0), messages, hasMore, canPost: isMember };
 }
 
-/** 発言する（参加者だけ） */
-export async function postMessage(db: Db, me: Me, roomId: string, body: string, now: Date) {
-  const text = cleanBody(body);
+/** 発言する（参加者だけ）。画像・PDFは先に /api/attachments に置き、その id を付ける（文字は無くてもよい） */
+export async function postMessage(db: Db, me: Me, roomId: string, body: string, now: Date, attachmentIds: string[] = []) {
+  const text = cleanBody(body, attachmentIds.length > 0);
   const room = await readableRoom(db, me, roomId);
   if (!room.members.some((m) => m.userId === me.id)) throw new ChatError(403, "参加していないチャットには書き込めません");
-  const [message] = await db.$transaction([
-    db.chatMessage.create({ data: { roomId, senderId: me.id, body: text, createdAt: now } }),
-    db.chatRoom.update({ where: { id: roomId }, data: { lastMessageAt: now } }),
-    db.chatMember.update({ where: { roomId_userId: { roomId, userId: me.id } }, data: { lastReadAt: now } }),
-  ]);
-  return message;
+  const ids = await checkOwnUnlinked(db, me.id, attachmentIds);
+  return db.$transaction(async (tx) => {
+    const message = await tx.chatMessage.create({ data: { roomId, senderId: me.id, body: text, createdAt: now } });
+    if (ids.length) await tx.attachment.updateMany({ where: { id: { in: ids } }, data: { chatMessageId: message.id } });
+    await tx.chatRoom.update({ where: { id: roomId }, data: { lastMessageAt: now } });
+    await tx.chatMember.update({ where: { roomId_userId: { roomId, userId: me.id } }, data: { lastReadAt: now } });
+    return message;
+  });
 }
 
 async function ownMessage(db: Db, me: Me, messageId: string) {
-  const m = await db.chatMessage.findUnique({ where: { id: messageId }, include: { room: { include: { members: true } } } });
+  const m = await db.chatMessage.findUnique({
+    where: { id: messageId },
+    include: { room: { include: { members: true } }, _count: { select: { attachments: true } } },
+  });
   if (!m || !m.room.members.some((x) => x.userId === me.id)) throw new ChatError(404, "メッセージが見つかりません");
   if (m.senderId !== me.id) throw new ChatError(403, "自分のメッセージだけ編集・削除できます");
   if (m.deletedAt) throw new ChatError(400, "削除したメッセージは編集できません");
   return m;
 }
 
-/** 自分の発言を直す */
+/** 自分の発言を直す（添付のある発言は、文字を空にしてもよい） */
 export async function editMessage(db: Db, me: Me, messageId: string, body: string, now: Date) {
-  const text = cleanBody(body);
-  await ownMessage(db, me, messageId);
+  const m = await ownMessage(db, me, messageId);
+  const text = cleanBody(body, m._count.attachments > 0);
   await db.chatMessage.update({ where: { id: messageId }, data: { body: text, editedAt: now } });
 }
 
-/** 自分の発言を消す。本文は消し、「削除されました」の印だけ残す */
+/** 自分の発言を消す。生徒・講師には「削除されました」と出す。本文と添付は残し、塾長は読める（Q26回答） */
 export async function deleteMessage(db: Db, me: Me, messageId: string, now: Date) {
   await ownMessage(db, me, messageId);
-  await db.chatMessage.update({ where: { id: messageId }, data: { body: "", deletedAt: now } });
+  await db.chatMessage.update({ where: { id: messageId }, data: { deletedAt: now } });
 }
 
 /** 1対1を始める（すでにあればその部屋）。どの組み合わせでもよい */

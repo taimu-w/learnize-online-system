@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import type { AdminUserRow, UserInput } from "../../../shared/admin-types";
+import { formatBirthDate } from "../../../shared/birthdate";
 
 type Role = AdminUserRow["role"];
-const EMPTY: UserInput = { loginCode: "", familyName: "", givenName: "", familyNameKana: "", givenNameKana: "", email: "", track: "", school: "", grade: "" };
+const EMPTY: UserInput = { loginCode: "", familyName: "", givenName: "", familyNameKana: "", givenNameKana: "", email: "", birthDate: "", track: "", school: "", grade: "", firstChoiceSchool: "", secondChoiceSchool: "", club: "", goal: "" };
 
 function UserForm({
   role,
@@ -29,11 +30,16 @@ function UserForm({
     ["familyNameKana", "ふりがな（みょうじ）"],
     ["givenNameKana", "ふりがな（なまえ）"],
     ["email", "メールアドレス"],
+    ["birthDate", "生年月日（空なら本人が初回登録で入れる）"],
     ...(role === "STUDENT"
       ? ([
           ["track", "文理選択"],
           ["school", "学校"],
           ["grade", "学年（例: 高校1年、既卒生）"],
+          ["firstChoiceSchool", "第1志望校"],
+          ["secondChoiceSchool", "第2志望校"],
+          ["club", "部活"],
+          ["goal", "目標"],
         ] as [keyof UserInput, string][])
       : []),
   ];
@@ -58,6 +64,7 @@ function UserForm({
               onChange={set(k)}
               disabled={k === "loginCode" && !isNew}
               inputMode={k === "loginCode" ? "numeric" : undefined}
+              type={k === "birthDate" ? "date" : undefined}
             />
           </label>
         ))}
@@ -99,10 +106,9 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
     }
   }
 
-  async function reset(u: AdminUserRow) {
-    if (!confirm(`${name(u)}（${u.loginCode}）のパスワードをリセットしますか？\n本人はひらがなの名前の照合からやり直します。`)) return;
-    await api.admin.resetPassword(u.id);
-    notify(`${name(u)} のパスワードをリセットしました`);
+  async function unlock(u: AdminUserRow) {
+    await api.admin.unlockUser(u.id);
+    notify(`${name(u)} のロックを解除しました`);
     reload();
   }
 
@@ -148,7 +154,8 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
             <th className="py-2">ID</th>
             <th>名前</th>
             <th>ふりがな</th>
-            {role === "STUDENT" && <th>学年・学校・文理</th>}
+            {role === "STUDENT" && <th>学年・学校・文理（志望校・部活・目標）</th>}
+            <th>生年月日</th>
             <th>メール</th>
             <th>状態</th>
             <th />
@@ -158,8 +165,8 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
           {users.map((u) =>
             editing === u.id ? (
               <tr key={u.id}>
-                <td colSpan={7} className="py-2">
-                  <UserForm role={role} initial={u} isNew={false} onSubmit={(v) => save(u, v)} onCancel={() => setEditing(null)} />
+                <td colSpan={8} className="py-2">
+                  <UserForm role={role} initial={{ ...u, birthDate: u.birthDate ?? "" }} isNew={false} onSubmit={(v) => save(u, v)} onCancel={() => setEditing(null)} />
                 </td>
               </tr>
             ) : (
@@ -170,19 +177,38 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
                   {u.familyNameKana} {u.givenNameKana}
                 </td>
                 {role === "STUDENT" && (
-                  <td className="text-slate-600">{[u.grade, u.school, u.track].filter(Boolean).join("・")}</td>
+                  <td className="text-slate-600">
+                    {[u.grade, u.school, u.track].filter(Boolean).join("・")}
+                    {(u.firstChoiceSchool || u.secondChoiceSchool || u.club || u.goal) && (
+                      <div className="mt-0.5 text-xs text-slate-500">
+                        {[
+                          u.firstChoiceSchool && `第1志望: ${u.firstChoiceSchool}`,
+                          u.secondChoiceSchool && `第2志望: ${u.secondChoiceSchool}`,
+                          u.club && `部活: ${u.club}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" / ")}
+                        {u.goal && <div className="line-clamp-2 whitespace-pre-line" title={u.goal}>目標: {u.goal}</div>}
+                      </div>
+                    )}
+                  </td>
                 )}
+                <td className="whitespace-nowrap text-slate-600">
+                  {u.birthDate ? formatBirthDate(u.birthDate) : <span className="text-slate-400">未登録（初回登録前）</span>}
+                </td>
                 <td className="text-slate-600">{u.email || <span className="text-amber-600">未設定</span>}</td>
-                <td>
-                  {u.locked ? <span className="text-red-600">ロック中</span> : u.registered ? "登録済み" : <span className="text-slate-400">未登録</span>}
+                <td className="whitespace-nowrap">
+                  {u.locked ? <span className="text-red-600">ロック中</span> : u.registered ? "ログイン済み" : <span className="text-slate-400">未ログイン</span>}
                 </td>
                 <td className="space-x-3 whitespace-nowrap text-right">
                   <button className="text-sky-700 underline" onClick={() => setEditing(u.id)}>
                     編集
                   </button>
-                  <button className="text-sky-700 underline" onClick={() => reset(u)}>
-                    パスワードをリセット
-                  </button>
+                  {u.locked && (
+                    <button className="text-sky-700 underline" onClick={() => unlock(u)}>
+                      ロック解除
+                    </button>
+                  )}
                   <button className="text-red-600 underline" onClick={() => remove(u)}>
                     削除
                   </button>
@@ -192,7 +218,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
           )}
           {users.length === 0 && (
             <tr>
-              <td colSpan={7} className="py-4 text-center text-slate-400">
+              <td colSpan={8} className="py-4 text-center text-slate-400">
                 まだ登録されていません。「CSV取り込み」から取り込めます
               </td>
             </tr>

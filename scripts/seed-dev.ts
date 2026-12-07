@@ -18,9 +18,10 @@ for (let i = 1; i <= 10; i++) {
   const code = String(i).padStart(2, "0");
   await db.user.upsert({
     where: { loginCode: code },
-    update: {},
+    update: { birthDate: new Date(`2010-04-${code}T00:00:00Z`) },
     create: {
       role: "STUDENT",
+      birthDate: new Date(`2010-04-${code}T00:00:00Z`),
       loginCode: code,
       familyName: "生徒",
       givenName: String(i),
@@ -36,9 +37,10 @@ for (let i = 1; i <= 3; i++) {
   const code = String(100 + i);
   await db.user.upsert({
     where: { loginCode: code },
-    update: {},
+    update: { birthDate: new Date(`1990-01-0${i}T00:00:00Z`) },
     create: {
       role: "TEACHER",
+      birthDate: new Date(`1990-01-0${i}T00:00:00Z`),
       loginCode: code,
       familyName: "講師",
       givenName: String(i),
@@ -49,5 +51,5 @@ for (let i = 1; i <= 3; i++) {
   });
 }
 await ensureDefaults(db);
-console.log("ダミーデータを入れました（生徒 01〜10: みょうじ せいと / 講師 101〜103: みょうじ こうし）");
+console.log("ダミーデータを入れました（生徒 01〜10: 生年月日 2010-04-01〜2010-04-10 / 講師 101〜103: 生年月日 1990-01-01〜1990-01-03）");
 await db.$disconnect();
