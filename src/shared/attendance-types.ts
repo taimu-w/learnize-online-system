@@ -42,8 +42,6 @@ export interface AttendanceRow {
   /** 塾長が直した分（直していなければ null） */
   adminMinutes: number | null;
   adminReason: string;
-  /** 講師が実際の終了時刻を入力・変更できるか */
-  teacherCanEdit: boolean;
 }
 
 export interface AttendanceTotal {

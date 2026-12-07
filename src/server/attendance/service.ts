@@ -1,12 +1,12 @@
 import type { Db } from "../db.js";
 import { fullName } from "../submission/context.js";
 import { ABSENCE_DEADLINE_MINUTES } from "../lessons/service.js";
-import { addDays, jstDateTime, parseHHMM, toJst } from "../../shared/time.js";
+import { addDays, jstDateTime, toJst } from "../../shared/time.js";
 import type { AttendanceRow, AttendanceRule, AttendanceTotal, AttendanceView } from "../../shared/attendance-types.js";
 
 /**
  * 勤怠の計算（仕様書「勤怠」、docs/spec/08-attendance.md）
- * - 勤怠時間は予定の開始〜予定の終了が基本。長引いたら、講師が入力した実際の終了時刻まで（授業ルームができるまでの方法）
+ * - 勤怠時間は予定の開始〜予定の終了が基本。長引いたら、講師が振り返りで入れた延長時間を足す（Q34回答。授業ルームができるまでの方法）
  * - 開始1時間より前の欠席連絡 → 減らす（0分）。1時間を切った欠席 → 減らさない
  * - 特別授業は、生徒が欠席しても減らさない
  * - 取消（講師の都合など） → 減らす（0分）
@@ -42,7 +42,7 @@ export function computeAttendance(l: LessonForAttendance) {
   } else rule = "DONE";
 
   const actualEnd = l.attendance?.actualEndAt ?? null;
-  const extensionMinutes = rule === "DONE" && actualEnd ? Math.max(0, Math.round((actualEnd.getTime() - l.endAt.getTime()) / MIN)) : 0;
+  const extensionMinutes = rule === "DONE" ? extensionMinutesOf(l.endAt, actualEnd) : 0;
   const autoMinutes = rule === "EARLY_ABSENCE" || rule === "CANCELLED" ? 0 : scheduledMinutes + extensionMinutes;
   const adminMinutes = l.attendance?.adminMinutes ?? null;
   return { rule, scheduledMinutes, extensionMinutes, autoMinutes, minutes: adminMinutes ?? autoMinutes, adminMinutes };
@@ -83,7 +83,6 @@ export async function attendanceView(db: Db, from: string, to: string, now: Date
       minutes: c.minutes,
       adminMinutes: c.adminMinutes,
       adminReason: l.attendance?.adminReason ?? "",
-      teacherCanEdit: l.status === "CONFIRMED" && c.adminMinutes === null,
     };
   });
 
@@ -116,32 +115,34 @@ export function monthRange(month: string): { from: string; to: string } {
 }
 
 /**
- * 講師が実際の終了時刻を入力する（長引いたとき）。null で取り消し（予定どおり）。
- * - 自分の確定の授業で、開始した後だけ
- * - 予定の終了より前・今より後・その日を越える時刻は入れられない
+ * 講師が振り返りで入れた延長時間（分）から、実際の終了時刻を決める（Q34回答: 勤怠タブでは入力しない）。
+ * 0分なら null（予定どおり）。呼ぶ側で、自分の確定の授業で始まった後かを確かめておく。
  * - 塾長が直した授業は変えられない（塾長に連絡する）
+ * - まだ来ていない時刻・その日を越える延長は入れられない
  */
-export async function setActualEnd(db: Db, teacherId: string, lessonId: string, hhmm: string | null, now: Date) {
-  const lesson = await db.lesson.findUnique({ where: { id: lessonId }, include: { attendance: true } });
-  if (!lesson || lesson.teacherId !== teacherId) throw new AttendanceError("授業が見つかりません");
-  if (lesson.status !== "CONFIRMED") throw new AttendanceError("この授業は終了時刻を入力できません（欠席・取消）");
-  if (now < lesson.startAt) throw new AttendanceError("授業が始まってから入力してください");
-  if (lesson.attendance?.adminMinutes != null) throw new AttendanceError("塾長が勤怠を直した授業です。変えたいときは塾長に連絡してください");
-
-  let actualEndAt: Date | null = null;
-  if (hhmm !== null) {
-    if (parseHHMM(hhmm) === null) throw new AttendanceError("時刻は HH:mm の形で入力してください");
-    actualEndAt = jstDateTime(toJst(lesson.startAt).dateKey, hhmm);
-    if (actualEndAt < lesson.endAt) throw new AttendanceError("実際の終了時刻は、予定の終了時刻より後にしてください（早く終わった場合は入力しません）");
-    if (actualEndAt > now) throw new AttendanceError("まだ来ていない時刻は入力できません");
-    if (actualEndAt.getTime() === lesson.endAt.getTime()) actualEndAt = null; // 予定どおり
+export function extensionEndAt(
+  lesson: { startAt: Date; endAt: Date },
+  attendance: { actualEndAt: Date | null; adminMinutes: number | null } | null,
+  minutes: number,
+  now: Date,
+): Date | null {
+  if (!Number.isInteger(minutes) || minutes < 0) throw new AttendanceError("延長時間は0以上の整数（分）で入力してください");
+  const actualEndAt = minutes === 0 ? null : new Date(lesson.endAt.getTime() + minutes * MIN);
+  if (attendance?.adminMinutes != null) {
+    if ((attendance.actualEndAt?.getTime() ?? null) === (actualEndAt?.getTime() ?? null)) return actualEndAt;
+    throw new AttendanceError("塾長が勤怠を直した授業です。延長時間を変えたいときは塾長に連絡してください");
   }
-  await db.lessonAttendance.upsert({
-    where: { lessonId },
-    update: { actualEndAt, teacherEnteredAt: now },
-    create: { lessonId, actualEndAt, teacherEnteredAt: now },
-  });
+  if (actualEndAt) {
+    if (actualEndAt > now) throw new AttendanceError("延長時間が長すぎます（まだ来ていない時刻になります）");
+    if (actualEndAt > jstDateTime(addDays(toJst(lesson.startAt).dateKey, 1), "00:00"))
+      throw new AttendanceError("日をまたぐ延長は入力できません。塾長に連絡してください");
+  }
+  return actualEndAt;
 }
+
+/** 延長の分（実際の終了時刻 − 予定の終了。無ければ0） */
+export const extensionMinutesOf = (endAt: Date, actualEndAt: Date | null) =>
+  actualEndAt ? Math.max(0, Math.round((actualEndAt.getTime() - endAt.getTime()) / MIN)) : 0;
 
 /** 塾長が勤怠を直す（理由は必須）。minutes = null で自動の計算に戻す */
 export async function setAdminMinutes(db: Db, lessonId: string, minutes: number | null, reason: string, now: Date) {

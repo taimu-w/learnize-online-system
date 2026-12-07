@@ -81,34 +81,36 @@ describe("勤怠の画面とAPI", () => {
     expect((await teacher("GET", "/api/admin/attendance?from=2026-12-01&to=2026-12-31")).statusCode).toBe(403);
   });
 
-  it("講師は授業後に実際の終了時刻を入れる。予定より前・未来・他人の授業・欠席は入れられない", async () => {
+  it("講師は振り返りで延長時間を入れる。勤怠タブでは入れられない（Q34）。日をまたぐ延長・未来・他人の授業・欠席は入れられない", async () => {
     const l = await mk(at("2026-12-13", "20:00"));
-    const put = (c: Client, actualEnd: string | null, id = l.id) => c("PUT", `/api/teacher/attendance/${id}`, { actualEnd });
-    expect((await put(teacher, "20:20")).json().message).toContain("予定の終了時刻より後");
-    expect((await put(teacher2, "20:45")).statusCode).toBe(409);
-    expect((await put(teacher, "20:45")).statusCode).toBe(200);
+    const put = (c: Client, minutes: number, id = l.id) =>
+      c("PUT", `/api/teacher/reflections/${id}`, { understanding: null, comment: "", handover: "", report: "", extensionMinutes: minutes });
+    expect((await teacher("PUT", `/api/teacher/attendance/${l.id}`, { actualEnd: "20:45" })).statusCode).toBe(404);
+    expect((await put(teacher2, 15)).statusCode).toBe(409);
+    expect((await put(teacher, 15)).statusCode).toBe(200);
     let v = (await teacher("GET", "/api/teacher/attendance?month=2026-12")).json() as AttendanceView;
-    expect(v.rows[0]).toMatchObject({ minutes: 45, extensionMinutes: 15, teacherCanEdit: true });
-    expect((await put(teacher, null)).statusCode).toBe(200);
+    expect(v.rows[0]).toMatchObject({ minutes: 45, extensionMinutes: 15 });
+    expect((await put(teacher, 0)).statusCode).toBe(200);
     v = (await teacher("GET", "/api/teacher/attendance?month=2026-12")).json() as AttendanceView;
     expect(v.rows[0]!.minutes).toBe(30);
+    expect((await put(teacher, 4 * 60)).json().message).toContain("日をまたぐ");
 
     const future = await mk(at("2026-12-14", "08:40")); // 9:10 終了予定、今は 9:00
-    expect((await put(teacher, "09:20", future.id)).json().message).toContain("まだ来ていない");
+    expect((await put(teacher, 10, future.id)).json().message).toContain("まだ来ていない");
     const absent = await mk(at("2026-12-12", "17:00"), { status: "ABSENT", absenceReportedAt: at("2026-12-12", "10:00") });
-    expect((await put(teacher, "17:40", absent.id)).statusCode).toBe(409);
+    expect((await put(teacher, 10, absent.id)).statusCode).toBe(409);
   });
 
-  it("塾長は理由を付けて直せる。直した授業は講師が変えられない。自動に戻せる", async () => {
+  it("塾長は理由を付けて直せる。直した授業は講師が延長時間を変えられない。自動に戻せる", async () => {
     const l = await mk(at("2026-12-13", "20:00"));
     const put = (body: object) => admin("PUT", `/api/admin/attendance/${l.id}`, body);
     expect((await put({ minutes: 60, reason: "" })).json().message).toContain("理由");
     expect((await put({ minutes: 60, reason: "通信不良で延長" })).statusCode).toBe(200);
     let v = (await admin("GET", "/api/admin/attendance?from=2026-12-01&to=2026-12-31")).json() as AttendanceView;
-    expect(v.rows[0]).toMatchObject({ minutes: 60, autoMinutes: 30, adminMinutes: 60, adminReason: "通信不良で延長", teacherCanEdit: false });
+    expect(v.rows[0]).toMatchObject({ minutes: 60, autoMinutes: 30, adminMinutes: 60, adminReason: "通信不良で延長" });
     expect(v.totals.find((t) => t.teacherCode === "101")).toMatchObject({ minutes: 60, adminEditCount: 1 });
     expect(v.totals.find((t) => t.teacherCode === "102")).toMatchObject({ minutes: 0, lessonCount: 0 });
-    expect((await teacher("PUT", `/api/teacher/attendance/${l.id}`, { actualEnd: "20:45" })).json().message).toContain("塾長が勤怠を直した");
+    expect((await teacher("PUT", `/api/teacher/reflections/${l.id}`, { understanding: null, comment: "", handover: "", report: "", extensionMinutes: 15 })).json().message).toContain("塾長が勤怠を直した");
     expect((await put({ minutes: null })).statusCode).toBe(200);
     v = (await admin("GET", "/api/admin/attendance?from=2026-12-01&to=2026-12-31")).json() as AttendanceView;
     expect(v.rows[0]).toMatchObject({ minutes: 30, adminMinutes: null, adminReason: "" });
@@ -116,7 +118,7 @@ describe("勤怠の画面とAPI", () => {
 
   it("CSV: 明細と講師ごとの合計（BOM付きUTF-8）", async () => {
     const l = await mk(at("2026-12-13", "20:00"));
-    await teacher("PUT", `/api/teacher/attendance/${l.id}`, { actualEnd: "20:40" });
+    await teacher("PUT", `/api/teacher/reflections/${l.id}`, { understanding: null, comment: "", handover: "", report: "", extensionMinutes: 10 });
     await mk(at("2026-12-12", "17:00"), { status: "ABSENT", absenceReportedAt: at("2026-12-11", "10:00") });
     const detail = await admin("GET", "/api/admin/attendance.csv?from=2026-12-01&to=2026-12-31&type=detail");
     expect(detail.headers["content-type"]).toContain("text/csv");

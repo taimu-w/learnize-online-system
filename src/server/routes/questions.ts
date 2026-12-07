@@ -33,7 +33,7 @@ async function guard(reply: FastifyReply, fn: () => Promise<unknown>) {
   }
 }
 
-/** 質問機能: 生徒 → 塾長が割り当て → 講師が回答 → 塾長が承認／差し戻し → 生徒に届く */
+/** 質問機能: 生徒 → 塾長が割り当て → 講師が回答 → 塾長が承認／差し戻し → 生徒に届く。各段階でメールを送る（Q30回答） */
 export const questionRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -46,6 +46,7 @@ export const questionRoutes =
       if (!b.success) return bad(reply, b.error.issues[0]!.message);
       try {
         const q = await createQuestion(ctx.db, req.currentUser!.id, b.data.body, ctx.clock(), b.data.attachmentIds);
+        await ctx.notifier.notify({ type: "QUESTION_SUBMITTED", questionId: q.id });
         return { id: q.id };
       } catch (e) {
         if (e instanceof AttachmentError) return reply.code(e.status).send({ error: "ATTACHMENT", message: e.message });
@@ -60,7 +61,11 @@ export const questionRoutes =
     app.post("/teacher/questions/:id/answer", { preHandler: requireRole("TEACHER") }, async (req, reply) => {
       const b = BodySchema.safeParse(req.body);
       if (!b.success) return bad(reply, b.error.issues[0]!.message);
-      return guard(reply, () => submitAnswer(ctx.db, req.currentUser!.id, (req.params as { id: string }).id, b.data.body, ctx.clock(), b.data.attachmentIds));
+      const id = (req.params as { id: string }).id;
+      return guard(reply, async () => {
+        await submitAnswer(ctx.db, req.currentUser!.id, id, b.data.body, ctx.clock(), b.data.attachmentIds);
+        await ctx.notifier.notify({ type: "ANSWER_SUBMITTED", questionId: id });
+      });
     });
 
     // 塾長
@@ -70,15 +75,26 @@ export const questionRoutes =
     app.post("/admin/questions/:id/assign", { preHandler: requireRole("ADMIN") }, async (req, reply) => {
       const b = AssignSchema.safeParse(req.body);
       if (!b.success) return bad(reply, "講師を選んでください");
-      return guard(reply, () => assignQuestion(ctx.db, (req.params as { id: string }).id, b.data.teacherId, ctx.clock()));
+      const id = (req.params as { id: string }).id;
+      return guard(reply, async () => {
+        if (await assignQuestion(ctx.db, id, b.data.teacherId, ctx.clock())) await ctx.notifier.notify({ type: "QUESTION_ASSIGNED", questionId: id });
+      });
     });
-    app.post("/admin/questions/:id/approve", { preHandler: requireRole("ADMIN") }, async (req, reply) =>
-      guard(reply, () => approveAnswer(ctx.db, (req.params as { id: string }).id, ctx.clock())),
-    );
+    app.post("/admin/questions/:id/approve", { preHandler: requireRole("ADMIN") }, async (req, reply) => {
+      const id = (req.params as { id: string }).id;
+      return guard(reply, async () => {
+        await approveAnswer(ctx.db, id, ctx.clock());
+        await ctx.notifier.notify({ type: "ANSWER_APPROVED", questionId: id });
+      });
+    });
     app.post("/admin/questions/:id/return", { preHandler: requireRole("ADMIN") }, async (req, reply) => {
       const b = ReturnSchema.safeParse(req.body);
       if (!b.success) return bad(reply, "直す点を書いてください");
-      return guard(reply, () => returnAnswer(ctx.db, (req.params as { id: string }).id, b.data.comment, ctx.clock()));
+      const id = (req.params as { id: string }).id;
+      return guard(reply, async () => {
+        await returnAnswer(ctx.db, id, b.data.comment, ctx.clock());
+        await ctx.notifier.notify({ type: "ANSWER_RETURNED", questionId: id });
+      });
     });
     app.get("/admin/questions/counts", { preHandler: requireRole("ADMIN") }, async (req, reply): Promise<AnswerCountsView | void> => {
       const m = (req.query as { month?: string }).month;

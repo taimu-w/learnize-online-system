@@ -15,6 +15,11 @@ const KIND_LABEL: Record<string, string> = {
   MORNING_REMINDER: "当日の朝",
   BEFORE_LESSON: "授業の前",
   ABSENCE_REPORTED: "欠席連絡",
+  QUESTION_SUBMITTED: "質問が届いた",
+  QUESTION_ASSIGNED: "質問の割り当て",
+  ANSWER_SUBMITTED: "回答の確認",
+  ANSWER_RETURNED: "回答の差し戻し",
+  ANSWER_APPROVED: "回答が届いた",
   EMAIL_CHANGED: "メールアドレスの変更",
 };
 const STATUS: Record<string, { label: string; cls: string }> = {

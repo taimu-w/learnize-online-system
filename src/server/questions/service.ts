@@ -131,7 +131,7 @@ export async function teacherQuestions(db: Db, teacherId: string, now: Date): Pr
     });
 }
 
-/** 塾長: 講師に割り当てる（承認前ならいつでも割り当て直せる） */
+/** 塾長: 講師に割り当てる（承認前ならいつでも割り当て直せる）。同じ講師なら何もせず false */
 export async function assignQuestion(db: Db, questionId: string, teacherId: string, now: Date) {
   const [q, t] = await Promise.all([
     db.question.findUnique({ where: { id: questionId } }),
@@ -140,7 +140,7 @@ export async function assignQuestion(db: Db, questionId: string, teacherId: stri
   if (!q) throw new QuestionError("質問が見つかりません");
   if (!t || t.role !== "TEACHER") throw new QuestionError("講師が見つかりません");
   if (q.status === "ANSWERED") throw new QuestionError("承認済みの質問は割り当て直せません");
-  if (q.teacherId === teacherId) return;
+  if (q.teacherId === teacherId) return false;
   await db.$transaction([
     // 確認待ちの回答があれば、割り当て直しで取り下げる（差し戻し扱い）
     db.questionAnswer.updateMany({
@@ -149,6 +149,7 @@ export async function assignQuestion(db: Db, questionId: string, teacherId: stri
     }),
     db.question.update({ where: { id: questionId }, data: { teacherId, assignedAt: now, status: "ASSIGNED" } }),
   ]);
+  return true;
 }
 
 /** 講師: 回答を出す（回答待ち・差し戻しのとき）。塾長の確認待ちになる */

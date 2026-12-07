@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Db } from "../db.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { fullName } from "../submission/context.js";
+import { AttendanceError, extensionEndAt, extensionMinutesOf } from "../attendance/service.js";
 import type {
   ReflectionItem,
   ReflectionListView,
@@ -23,6 +24,8 @@ export const TeacherReflectionSchema = z.object({
   comment: text,
   handover: text,
   report: text,
+  /** 延長時間（分）。送らなければ変えない（Q34回答: 勤怠の延長は振り返りで入れる） */
+  extensionMinutes: z.number().int("延長時間は整数（分）で入力してください").min(0, "延長時間は0以上で入力してください").max(24 * 60).optional(),
 });
 
 type Viewer = { id: string; role: "STUDENT" | "TEACHER" | "ADMIN" };
@@ -70,6 +73,7 @@ export async function listReflections(db: Db, viewer: Viewer, now: Date, q: Refl
       teacher: true,
       studentReflection: true,
       teacherReflection: { include: { teacher: true } },
+      attendance: true,
     },
     orderBy: { startAt: "desc" },
     take: PAGE_SIZE + 1,
@@ -101,6 +105,7 @@ type LessonWithReflections = Prisma.LessonGetPayload<{
     teacher: true;
     studentReflection: true;
     teacherReflection: { include: { teacher: true } };
+    attendance: true;
   };
 }>;
 
@@ -134,6 +139,11 @@ function toItem(l: LessonWithReflections, viewer: Viewer, now: Date): Reflection
     teacherName: isStudent ? "" : fullName(l.teacher),
     student: sr ? { good: sr.good, bad: sr.bad, updatedAt: sr.updatedAt.toISOString() } : null,
     teacher,
+    // 延長時間は、その授業の講師と塾長だけ
+    extension:
+      viewer.role === "ADMIN" || (viewer.role === "TEACHER" && l.teacherId === viewer.id)
+        ? { minutes: extensionMinutesOf(l.endAt, l.attendance?.actualEndAt ?? null), locked: l.attendance?.adminMinutes != null }
+        : null,
     canWriteStudent: isStudent && l.studentId === viewer.id && writable(l, now),
     canWriteTeacher: viewer.role === "TEACHER" && l.teacherId === viewer.id && writable(l, now),
   };
@@ -152,9 +162,12 @@ export async function saveStudentReflection(db: Db, studentId: string, lessonId:
   });
 }
 
-/** 講師の振り返りを保存する（自分が講師の授業で、始まった後。何度でも直せる） */
+/**
+ * 講師の振り返りを保存する（自分が講師の授業で、始まった後。何度でも直せる）。
+ * 延長時間（extensionMinutes）を送ったら、勤怠の実際の終了時刻もいっしょに保存する
+ */
 export async function saveTeacherReflection(db: Db, teacherId: string, lessonId: string, input: TeacherReflectionInput, now: Date) {
-  const lesson = await db.lesson.findUnique({ where: { id: lessonId } });
+  const lesson = await db.lesson.findUnique({ where: { id: lessonId }, include: { attendance: true } });
   if (!lesson || lesson.teacherId !== teacherId) throw new ReflectionError("授業が見つかりません");
   if (!writable(lesson, now)) throw new ReflectionError("この授業の振り返りはまだ書けません（授業が始まった後に書けます）");
   const data = {
@@ -164,13 +177,38 @@ export async function saveTeacherReflection(db: Db, teacherId: string, lessonId:
     handover: input.handover.trim(),
     report: input.report.trim(),
   };
-  await db.teacherReflection.upsert({ where: { lessonId }, update: data, create: { lessonId, ...data } });
+  const reflection = db.teacherReflection.upsert({ where: { lessonId }, update: data, create: { lessonId, ...data } });
+  if (input.extensionMinutes === undefined) {
+    await reflection;
+    return;
+  }
+  let actualEndAt: Date | null;
+  try {
+    actualEndAt = extensionEndAt(lesson, lesson.attendance, input.extensionMinutes, now);
+  } catch (e) {
+    if (e instanceof AttendanceError) throw new ReflectionError(e.message);
+    throw e;
+  }
+  const changed = (lesson.attendance?.actualEndAt?.getTime() ?? null) !== (actualEndAt?.getTime() ?? null);
+  await db.$transaction([
+    reflection,
+    ...(changed
+      ? [
+          db.lessonAttendance.upsert({
+            where: { lessonId },
+            update: { actualEndAt, teacherEnteredAt: now },
+            create: { lessonId, actualEndAt, teacherEnteredAt: now },
+          }),
+        ]
+      : []),
+  ]);
 }
 
 /**
  * 次の授業の前に見せる、前回の振り返り。
- * 前回 = 同じ生徒・同じ教科の、この授業より前の確定した授業のうち一番新しいもの（解釈。Q29）
+ * 前回 = 同じ生徒・同じ教科の、この授業より前の確定した授業のうち一番新しいもの（Q29回答）
  * - 講師には「次回引き継ぎ」、生徒には「できなかったところ」
+ * - 前回が未記入なら、未記入であることを出す（text が空文字）
  */
 export async function previousNote(
   db: Db,
@@ -189,5 +227,6 @@ export async function previousNote(
   });
   if (!prev) return null;
   const text = role === "TEACHER" ? prev.teacherReflection?.handover : prev.studentReflection?.bad;
-  return text ? { lessonStartAt: prev.startAt.toISOString(), text } : null;
+  // 前回が未記入でも、未記入であることを出す（Q29回答）。さらに前の記入はさかのぼらない
+  return { lessonStartAt: prev.startAt.toISOString(), text: text ?? "" };
 }

@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";
-import { AttendanceError, attendanceView, detailCsv, monthRange, setActualEnd, setAdminMinutes, summaryCsv } from "../attendance/service.js";
+import { AttendanceError, attendanceView, detailCsv, monthRange, setAdminMinutes, summaryCsv } from "../attendance/service.js";
 import type { AttendanceView } from "../../shared/attendance-types.js";
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日付は YYYY-MM-DD の形で指定してください");
@@ -13,7 +13,7 @@ function fail(reply: FastifyReply, e: unknown) {
   throw e;
 }
 
-/** 講師: 自分の勤怠（月ごと）と、実際の終了時刻の入力 */
+/** 講師: 自分の勤怠（月ごと）を見る。延長時間は振り返りで入れる（Q34回答） */
 export const teacherAttendanceRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -23,15 +23,6 @@ export const teacherAttendanceRoutes =
         const { month } = z.object({ month: z.string() }).parse(req.query);
         const { from, to } = monthRange(month);
         return await attendanceView(ctx.db, from, to, ctx.clock(), req.currentUser!.id);
-      } catch (e) {
-        return fail(reply, e);
-      }
-    });
-    app.put("/attendance/:lessonId", async (req, reply) => {
-      try {
-        const { actualEnd } = z.object({ actualEnd: z.string().nullable() }).parse(req.body);
-        await setActualEnd(ctx.db, req.currentUser!.id, (req.params as { lessonId: string }).lessonId, actualEnd, ctx.clock());
-        return { ok: true };
       } catch (e) {
         return fail(reply, e);
       }

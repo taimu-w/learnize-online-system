@@ -90,7 +90,7 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
                       <div className="mb-1 text-xs font-semibold text-amber-800">
                         {role === "TEACHER" ? "前回の引き継ぎ" : "前回のできなかったところ"}（{formatDateTime(l.previousNote.lessonStartAt)}）
                       </div>
-                      <MathText text={l.previousNote.text} />
+                      {l.previousNote.text ? <MathText text={l.previousNote.text} /> : <p className="text-slate-500">未記入</p>}
                     </div>
                   )}
                   {l.canReportAbsence && (

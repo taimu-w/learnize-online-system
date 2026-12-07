@@ -54,7 +54,8 @@ export function ReflectionsPage({ role }: { role: Role }) {
         <p className="text-sm text-slate-600">
           授業が始まった後に書けます。記入は任意で、あとから直せます。
           {role === "STUDENT" && "「できなかったところ」は次の授業の前に表示されます。"}
-          {role === "TEACHER" && "「次回引き継ぎ」は次の授業の前に表示されます。「授業報告」は塾長とあなただけが見られます。"}
+          {role === "TEACHER" &&
+            "「次回引き継ぎ」は次の授業の前に表示されます。「授業報告」は塾長とあなただけが見られます。授業が長引いたときは、延長時間を入れると勤怠に入ります。"}
         </p>
       )}
       {role !== "STUDENT" && (
@@ -144,6 +145,12 @@ function ReflectionCard({ item, role, onSaved }: { item: ReflectionItem; role: R
             )}
           </Section>
           <Section title={role === "STUDENT" ? "講師から" : `講師の振り返り${tr?.teacherName ? `（${tr.teacherName}）` : ""}`}>
+            {item.extension && item.extension.minutes > 0 && (
+              <div>
+                <span className="text-xs text-slate-500">延長時間</span>{" "}
+                <span className="font-bold text-amber-700">{item.extension.minutes}分</span>
+              </div>
+            )}
             {tr ? (
               <>
                 {tr.understanding && (
@@ -157,7 +164,7 @@ function ReflectionCard({ item, role, onSaved }: { item: ReflectionItem; role: R
                 {tr.report !== null && <Item label="授業報告" text={tr.report} />}
               </>
             ) : (
-              <Empty />
+              !(item.extension && item.extension.minutes > 0) && <Empty />
             )}
           </Section>
           {canWrite && (
@@ -233,13 +240,26 @@ function TeacherForm({ item, onDone }: { item: ReflectionItem; onDone: (i: Refle
   const [comment, setComment] = useState(tr?.comment ?? "");
   const [handover, setHandover] = useState(tr?.handover ?? "");
   const [report, setReport] = useState(tr?.report ?? "");
+  const ext = item.extension;
+  const [extension, setExtension] = useState(String(ext?.minutes ?? 0));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const save = async () => {
+    const extensionMinutes = Number(extension || "0");
+    if (!ext?.locked && (!Number.isInteger(extensionMinutes) || extensionMinutes < 0)) {
+      setErr("延長時間は0以上の整数（分）で入力してください");
+      return;
+    }
     setBusy(true);
     setErr("");
     try {
-      await api.teacher.saveReflection(item.lessonId, { understanding, comment, handover, report });
+      await api.teacher.saveReflection(item.lessonId, {
+        understanding,
+        comment,
+        handover,
+        report,
+        ...(ext?.locked ? {} : { extensionMinutes }),
+      });
       onDone({
         ...item,
         teacher: {
@@ -250,6 +270,7 @@ function TeacherForm({ item, onDone }: { item: ReflectionItem; onDone: (i: Refle
           teacherName: tr?.teacherName || item.teacherName,
           updatedAt: new Date().toISOString(),
         },
+        extension: ext?.locked ? ext : { minutes: extensionMinutes, locked: false },
       });
     } catch (e) {
       setErr((e as Error).message);
@@ -277,6 +298,27 @@ function TeacherForm({ item, onDone }: { item: ReflectionItem; onDone: (i: Refle
       <MathTextarea label="生徒へのコメント（生徒本人も見られます）" value={comment} onChange={setComment} />
       <MathTextarea label="次回引き継ぎ（講師全員と塾長が見られます）" value={handover} onChange={setHandover} />
       <MathTextarea label="授業報告（あなたと塾長だけが見られます）" value={report} onChange={setReport} />
+      <div>
+        <span className="mb-1 block text-sm font-medium text-slate-700">延長時間（予定より長引いたとき。勤怠に入ります）</span>
+        {ext?.locked ? (
+          <p className="text-sm text-slate-600">
+            {ext.minutes}分（塾長が勤怠を直した授業です。変えたいときは塾長に連絡してください）
+          </p>
+        ) : (
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              className="w-24 rounded-md border border-slate-300 px-2 py-1.5 text-right"
+              value={extension}
+              onChange={(e) => setExtension(e.target.value)}
+            />
+            <span className="text-sm">分</span>
+          </div>
+        )}
+      </div>
       <p className="text-xs text-slate-500">{MATH_HINT}</p>
       {err && <Notice kind="error">{err}</Notice>}
       <div className="flex gap-2">

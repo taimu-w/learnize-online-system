@@ -163,3 +163,42 @@ export function emailChangedNotice(name: string, newEmail: string, appUrl?: stri
     ),
   };
 }
+
+// ───────── 質問機能（Q30回答: メール） ─────────
+
+export type QuestionMailKind = "QUESTION_SUBMITTED" | "QUESTION_ASSIGNED" | "ANSWER_SUBMITTED" | "ANSWER_RETURNED" | "ANSWER_APPROVED";
+
+/**
+ * 質問の通知の文面。質問・回答の本文は入れない（数式や添付があるため、アプリで見てもらう）。
+ * 生徒あてには講師の名前を出さない
+ */
+export function questionMail(kind: QuestionMailKind, name: string | null, q: { createdAt: Date; studentName: string; dueAt: Date }, appUrl?: string) {
+  const asked = `・質問: ${fmtDateTime(q.createdAt)}`;
+  switch (kind) {
+    case "QUESTION_SUBMITTED":
+      return {
+        subject: `【質問】${q.studentName}さんから質問が届きました`,
+        text: compose(name, [`${q.studentName}さんから質問が届きました。アプリで講師に割り当ててください。`, "", asked], appUrl),
+      };
+    case "QUESTION_ASSIGNED":
+      return {
+        subject: `【質問】回答をお願いします（${fmtDay(q.dueAt)}まで）`,
+        text: compose(name, [`${q.studentName}さんの質問の回答をお願いします。アプリで質問を確認して、回答を出してください。`, "", asked, `・回答の期限: ${fmtDateTime(q.dueAt)}`], appUrl),
+      };
+    case "ANSWER_SUBMITTED":
+      return {
+        subject: `【質問】回答の確認をお願いします（${q.studentName}さん）`,
+        text: compose(name, [`${q.studentName}さんの質問に、講師が回答を出しました。アプリで確認して、承認か差し戻しをしてください。`, "", asked], appUrl),
+      };
+    case "ANSWER_RETURNED":
+      return {
+        subject: `【質問】回答が差し戻されました（${q.studentName}さん）`,
+        text: compose(name, [`${q.studentName}さんの質問の回答が、塾長から差し戻されました。アプリで直す点を確認して、回答を出し直してください。`, "", asked, `・回答の期限: ${fmtDateTime(q.dueAt)}`], appUrl),
+      };
+    case "ANSWER_APPROVED":
+      return {
+        subject: "【質問】回答が届きました",
+        text: compose(name, ["あなたの質問に回答が届きました。アプリの「質問」で確認してください。", "", asked], appUrl),
+      };
+  }
+}

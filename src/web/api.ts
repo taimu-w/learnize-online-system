@@ -78,8 +78,6 @@ export const api = {
     answer: (id: string, body: string, attachmentIds: string[] = []) =>
       request<{ ok: true }>("POST", `/api/teacher/questions/${id}/answer`, { body, attachmentIds }),
     attendance: (month: string) => request<AttendanceView>("GET", `/api/teacher/attendance?month=${month}`),
-    setActualEnd: (lessonId: string, actualEnd: string | null) =>
-      request<{ ok: true }>("PUT", `/api/teacher/attendance/${lessonId}`, { actualEnd }),
   },
   line: {
     me: () => request<MyLineView>("GET", "/api/line/me"),
