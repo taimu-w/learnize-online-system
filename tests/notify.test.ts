@@ -205,7 +205,7 @@ describe("テストメール", () => {
   });
 });
 
-describe("メール: 質問機能（Q30）", () => {
+describe("メール: 質問機能", () => {
   it("質問 → 塾長、割り当て・差し戻し → 講師、回答 → 塾長、承認 → 生徒。生徒あてには講師名を出さない", async () => {
     await db.appSettings.updateMany({ data: { adminEmail: "boss@example.com" } });
     const s1 = await userClient(app, "01");

@@ -1,4 +1,4 @@
-/** メールの文面。生徒には講師名を出さない（Q21回答） */
+/** メールの文面。生徒には講師名を出さない */
 import { WEEKDAY_LABELS, toJst } from "../../shared/time.js";
 
 export interface LessonInfo {
@@ -115,7 +115,7 @@ export function beforeLessonReminder(who: "STUDENT" | "TEACHER", name: string, l
   };
 }
 
-/** 生徒の欠席連絡（講師・塾長へ。Q20） */
+/** 生徒の欠席連絡（講師・塾長へ） */
 export function absenceReported(who: "TEACHER" | "ADMIN", name: string | null, l: LessonInfo, reportedAt: Date, late: boolean, appUrl?: string) {
   return {
     subject: `【欠席連絡】${fmtDateTime(l.startAt)} ${l.subjectName} ${l.studentName}`,
@@ -164,7 +164,7 @@ export function emailChangedNotice(name: string, newEmail: string, appUrl?: stri
   };
 }
 
-// ───────── 質問機能（Q30回答: メール） ─────────
+// ───────── 質問機能（メール） ─────────
 
 export type QuestionMailKind = "QUESTION_SUBMITTED" | "QUESTION_ASSIGNED" | "ANSWER_SUBMITTED" | "ANSWER_RETURNED" | "ANSWER_APPROVED";
 

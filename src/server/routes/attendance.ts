@@ -13,7 +13,7 @@ function fail(reply: FastifyReply, e: unknown) {
   throw e;
 }
 
-/** 講師: 自分の勤怠（月ごと）を見る。延長時間は振り返りで入れる（Q34回答） */
+/** 講師: 自分の勤怠（月ごと）を見る。延長時間は振り返りで入れる */
 export const teacherAttendanceRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {

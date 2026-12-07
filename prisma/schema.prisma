@@ -196,11 +196,11 @@ model AppSettings {
   /// 教科ごとの希望回数の上限（週）
   maxWeeklyPerSubject Int @default(3)
 
-  /// 授業当日の朝のリマインドの時刻（Q9回答）
+  /// 授業当日の朝のリマインドの時刻
   morningReminderTime         String @default("08:00")
   /// 授業の何分前にリマインドを送るか
   lessonReminderMinutesBefore Int    @default(30)
-  /// 塾長への通知の宛先（空なら送らない。Q10回答: 管理画面で設定）
+  /// 塾長への通知の宛先（空なら送らない）
   adminEmail                  String @default("")
   /// LINE 公式アカウントの友だち追加のURL（例: https://lin.ee/xxxx）。連携の案内に出す
   lineFriendUrl               String @default("")
@@ -216,9 +216,9 @@ model AppSettings {
   /// 保存しておく日数。過ぎたら R2 から消す（仕様: 1週間、余裕があれば2週間）
   attachmentRetentionDays Int @default(7)
 
-  /// チャット: 既読が付かないまま何時間たったらメールで知らせるか（Q24回答: 24時間）
+  /// チャット: 既読が付かないまま何時間たったらメールで知らせるか（24時間）
   chatUnreadEmailHours Int @default(24)
-  /// チャット: 既読が付かないまま何時間たったら LINE で知らせるか（Q24回答: 48時間。LINE 未連携ならメール）
+  /// チャット: 既読が付かないまま何時間たったら LINE で知らせるか（48時間。LINE 未連携ならメール）
   chatUnreadLineHours  Int @default(48)
 
   updatedAt DateTime @updatedAt
@@ -450,7 +450,7 @@ enum Understanding {
 
 /// 講師の振り返り（授業ごとに1つ。記入は任意）
 /// 理解度・コメント → 生徒本人、講師全員、塾長 ／ 引き継ぎ → 講師全員、塾長 ／ 授業報告 → 書いた講師、塾長
-/// 延長時間は勤怠（LessonAttendance）の値を使う予定（Q34で確認中）
+/// 延長時間は振り返りの画面で入力し、勤怠（LessonAttendance）に保存する
 model TeacherReflection {
   lessonId      String         @id
   lesson        Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
@@ -608,7 +608,7 @@ model ChatMember {
   @@index([userId])
 }
 
-/// 発言。削除しても本文は残し、印（deletedAt）を付ける。生徒・講師には「削除されました」と出し、塾長は削除前の文を読める（Q26回答）
+/// 発言。削除しても本文は残し、印（deletedAt）を付ける。生徒・講師には「削除されました」と出し、塾長は削除前の文を読める
 model ChatMessage {
   id        String    @id @default(cuid())
   roomId    String

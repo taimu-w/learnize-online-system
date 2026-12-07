@@ -626,7 +626,7 @@ function Bubble({
         >
           {m.deleted ? (
             m.body || m.attachments.length > 0 ? (
-              // 塾長にだけ、削除前の文と添付を見せる（Q26回答）
+              // 塾長にだけ、削除前の文と添付を見せる
               <div className="not-italic text-slate-600">
                 <span className="mb-1 block text-xs text-red-600">削除されたメッセージ（塾長にだけ表示）</span>
                 {m.body && <MathText text={m.body} />}

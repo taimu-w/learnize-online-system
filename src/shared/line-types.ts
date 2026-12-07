@@ -1,4 +1,4 @@
-/** LINE 連携（後のリリース2） */
+/** LINE 連携 */
 export interface MyLineView {
   /** サーバーに LINE の設定があるか（無ければ連携できない） */
   configured: boolean;

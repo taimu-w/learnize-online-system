@@ -140,7 +140,7 @@ Render の learnize-app →「Environment」に次の4つを入れて保存（�
 ## 公開後に確かめること
 
 - 塾長でログインできる（`ADMIN_LOGIN_CODE` と `ADMIN_INITIAL_PASSWORD`）
-- 塾長のパスワードを変える画面はない（仕様にない。Q22 で確認中）。いまは `ADMIN_INITIAL_PASSWORD` の値が塾長のパスワード
+- 塾長のパスワードを変える画面は作らない。変えるときは開発者が `npm run admin:set-password` で再設定する（README）。それまでは `ADMIN_INITIAL_PASSWORD` の値が塾長のパスワード
 - 「CSV取り込み」で旧システムの生徒・講師を入れる → 「担当講師」を設定 → 「曜日・時間・締め切り」で塾長のメールアドレスを入れる
 - 「通知の記録」の「テストメールを送る」で、メールが届くこと
 

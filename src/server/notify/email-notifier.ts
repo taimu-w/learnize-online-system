@@ -11,9 +11,9 @@ export const weekLabel = (weekStart: Date) => `${M.fmtDay(weekStart)}からの�
 /**
  * 出来事からメールを作り、送る予定に入れる（送るのは deliverPending）。
  * - 週の確定 → その週に授業がある生徒・講師
- * - 確定後の追加・変更・取消 → 生徒・講師・塾長（Q10回答）。変更で担当が入れ替わったら前の人にも
- * - 欠席連絡 → 講師・塾長（Q20回答: LINE で知らせる。LINE 未連携ならメール）
- * - 質問機能 → 質問・回答の流れに沿って塾長・講師・生徒（Q30回答: メールだけ）
+ * - 確定後の追加・変更・取消 → 生徒・講師・塾長。変更で担当が入れ替わったら前の人にも
+ * - 欠席連絡 → 講師・塾長（LINE で知らせる。LINE 未連携ならメール）
+ * - 質問機能 → 質問・回答の流れに沿って塾長・講師・生徒（メールだけ）
  * LINE と連携している人には、仕様書「通知」の表のとおり一部を LINE で送る（preferLine）:
  *   日程の確定、欠席連絡、当日の授業の追加・変更・取消。それ以外（日をまたぐ変更など）はメール
  */
@@ -46,7 +46,7 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
   async function handle(e: NotifyEvent): Promise<OutboxItem[]> {
     const stamp = clock().getTime();
     if ("questionId" in e) {
-      // 質問機能はメールだけ（Q30回答）
+      // 質問機能はメールだけ
       const [q, settings] = await Promise.all([
         db.question.findUnique({ where: { id: e.questionId }, include: { student: true, teacher: true } }),
         db.appSettings.findUniqueOrThrow({ where: { id: 1 } }),

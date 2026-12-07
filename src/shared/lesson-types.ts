@@ -4,7 +4,7 @@ export interface MyLesson {
   startAt: string;
   endAt: string;
   subjectName: string;
-  /** 講師が見るときは生徒名。生徒が見るときは空（講師名は出さない方針。Q21で確認中） */
+  /** 講師が見るときは生徒名。生徒が見るときは空（生徒には講師名を出さない） */
   partnerName: string;
   status: "CONFIRMED" | "ABSENT" | "CANCELLED";
   absenceReportedAt: string | null;

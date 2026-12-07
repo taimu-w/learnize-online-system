@@ -24,7 +24,7 @@ export const TeacherReflectionSchema = z.object({
   comment: text,
   handover: text,
   report: text,
-  /** 延長時間（分）。送らなければ変えない（Q34回答: 勤怠の延長は振り返りで入れる） */
+  /** 延長時間（分）。送らなければ変えない（勤怠の延長は振り返りで入れる） */
   extensionMinutes: z.number().int("延長時間は整数（分）で入力してください").min(0, "延長時間は0以上で入力してください").max(24 * 60).optional(),
 });
 
@@ -206,7 +206,7 @@ export async function saveTeacherReflection(db: Db, teacherId: string, lessonId:
 
 /**
  * 次の授業の前に見せる、前回の振り返り。
- * 前回 = 同じ生徒・同じ教科の、この授業より前の確定した授業のうち一番新しいもの（Q29回答）
+ * 前回 = 同じ生徒・同じ教科の、この授業より前の確定した授業のうち一番新しいもの
  * - 講師には「次回引き継ぎ」、生徒には「できなかったところ」
  * - 前回が未記入なら、未記入であることを出す（text が空文字）
  */
@@ -227,6 +227,6 @@ export async function previousNote(
   });
   if (!prev) return null;
   const text = role === "TEACHER" ? prev.teacherReflection?.handover : prev.studentReflection?.bad;
-  // 前回が未記入でも、未記入であることを出す（Q29回答）。さらに前の記入はさかのぼらない
+  // 前回が未記入でも、未記入であることを出す。さらに前の記入はさかのぼらない
   return { lessonStartAt: prev.startAt.toISOString(), text: text ?? "" };
 }

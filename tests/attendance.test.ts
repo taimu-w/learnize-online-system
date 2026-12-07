@@ -81,7 +81,7 @@ describe("勤怠の画面とAPI", () => {
     expect((await teacher("GET", "/api/admin/attendance?from=2026-12-01&to=2026-12-31")).statusCode).toBe(403);
   });
 
-  it("講師は振り返りで延長時間を入れる。勤怠タブでは入れられない（Q34）。日をまたぐ延長・未来・他人の授業・欠席は入れられない", async () => {
+  it("講師は振り返りで延長時間を入れる。勤怠タブでは入れられない。日をまたぐ延長・未来・他人の授業・欠席は入れられない", async () => {
     const l = await mk(at("2026-12-13", "20:00"));
     const put = (c: Client, minutes: number, id = l.id) =>
       c("PUT", `/api/teacher/reflections/${id}`, { understanding: null, comment: "", handover: "", report: "", extensionMinutes: minutes });

@@ -45,7 +45,7 @@ export async function myLessons(db: Db, user: { id: string; role: string }, now:
   })));
 }
 
-/** 生徒の欠席連絡。開始前ならいつでもできる（1時間を切ったら「直前の欠席」として記録。Q11回答） */
+/** 生徒の欠席連絡。開始前ならいつでもできる（1時間を切ったら「直前の欠席」として記録） */
 export async function reportAbsence(db: Db, studentId: string, lessonId: string, now: Date) {
   const lesson = await db.lesson.findUnique({ where: { id: lessonId } });
   if (!lesson || lesson.studentId !== studentId) throw new LessonError("授業が見つかりません");

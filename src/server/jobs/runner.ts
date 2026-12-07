@@ -12,7 +12,6 @@ import { enqueueChatUnread } from "../chat/unread-notify.js";
 /**
  * 定時の処理。サーバーの中で1分ごとに「今やるべき処理」を確かめて実行する。
  * 実行した記録（JobRun）を key で残すので、再起動しても二重に実行しない。
- * 段階6cで、メールの催促・リマインドもここに足す。
  */
 export interface Job {
   name: string;

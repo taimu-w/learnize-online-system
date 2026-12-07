@@ -136,7 +136,7 @@ describe("編集と削除", () => {
     tv = await view(teacher, room);
     expect(tv.messages[0]).toMatchObject({ body: "", deleted: true });
     expect((await view(student, room)).messages[0]).toMatchObject({ body: "", deleted: true });
-    // 塾長は削除前の文を読める（Q26回答）
+    // 塾長は削除前の文を読める
     expect((await view(admin, room)).messages[0]).toMatchObject({ body: "なおした", deleted: true });
     // 消したものは直せない
     expect((await student("PATCH", `/api/chat/messages/${m}`, { body: "y" })).statusCode).toBe(400);
@@ -342,7 +342,7 @@ describe("チャットの添付", () => {
   });
 });
 
-// ───────── 未読のお知らせ（Q24回答: 24時間でメール、48時間で LINE） ─────────
+// ───────── 未読のお知らせ（24時間でメール、48時間で LINE） ─────────
 
 describe("既読が付かないときのお知らせ", () => {
   const logs = () => db.notificationLog.findMany({ orderBy: { createdAt: "asc" } });

@@ -38,7 +38,7 @@ export interface ReflectionItem {
   student: StudentReflectionDto | null;
   teacher: TeacherReflectionDto | null;
   /**
-   * 延長時間（その授業の講師と塾長だけ。それ以外は null）。勤怠に入る（Q34回答）
+   * 延長時間（その授業の講師と塾長だけ。それ以外は null）。勤怠に入る
    * locked: 塾長が勤怠を直した授業（講師は変えられない）
    */
   extension: { minutes: number; locked: boolean } | null;

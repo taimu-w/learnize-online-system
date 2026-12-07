@@ -71,14 +71,14 @@ describe("振り返りの記入", () => {
     expect((await s1("PUT", `/api/teacher/reflections/${ids.l1}`, teacherInput)).statusCode).toBe(403);
   });
 
-  it("前回が未記入なら、未記入（空文字）として出す（Q29）", async () => {
+  it("前回が未記入なら、未記入（空文字）として出す", async () => {
     const sv = (await (await s1("GET", "/api/student/lessons")).json()) as MyLessonsView;
     expect(sv.lessons.find((l) => l.id === ids.l2)!.previousNote).toEqual({ lessonStartAt: MON18.toISOString(), text: "" });
     const tv = (await (await t1("GET", "/api/teacher/lessons")).json()) as MyLessonsView;
     expect(tv.lessons.find((l) => l.id === ids.l2)!.previousNote).toMatchObject({ text: "" });
   });
 
-  it("講師は振り返りで延長時間を入れる。勤怠に入る（Q34）", async () => {
+  it("講師は振り返りで延長時間を入れる。勤怠に入る", async () => {
     const put = (body: object) => t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, ...body });
     expect((await put({ extensionMinutes: 15 })).statusCode).toBe(200);
     let att = await db.lessonAttendance.findUniqueOrThrow({ where: { lessonId: ids.l1 } });

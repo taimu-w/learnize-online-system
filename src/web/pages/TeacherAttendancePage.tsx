@@ -16,7 +16,7 @@ export const shiftMonth = (month: string, n: number) => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 };
 
-/** 講師: 自分の勤怠（月ごと）を見るだけ。延長時間は振り返りで入れる（Q34回答） */
+/** 講師: 自分の勤怠（月ごと）を見るだけ。延長時間は振り返りで入れる */
 export function TeacherAttendancePage() {
   const [month, setMonth] = useState(() => monthOf(new Date()));
   const [v, setV] = useState<AttendanceView | null>(null);

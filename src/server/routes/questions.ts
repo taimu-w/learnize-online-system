@@ -33,7 +33,7 @@ async function guard(reply: FastifyReply, fn: () => Promise<unknown>) {
   }
 }
 
-/** 質問機能: 生徒 → 塾長が割り当て → 講師が回答 → 塾長が承認／差し戻し → 生徒に届く。各段階でメールを送る（Q30回答） */
+/** 質問機能: 生徒 → 塾長が割り当て → 講師が回答 → 塾長が承認／差し戻し → 生徒に届く。各段階でメールを送る */
 export const questionRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {

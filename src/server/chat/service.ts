@@ -135,7 +135,7 @@ async function readableRoom(db: Db, me: Me, roomId: string): Promise<RoomRow> {
 /**
  * 部屋の発言（新しい方から CHAT_PAGE_SIZE 件。before を付けるとその発言より前）。
  * 参加者が最新の発言を開いたら既読にする（参加していない塾長が読んでも既読にはしない）。
- * 削除された発言は、塾長にだけ削除前の文と添付を見せる（Q26回答）
+ * 削除された発言は、塾長にだけ削除前の文と添付を見せる
  */
 export async function roomView(db: Db, me: Me, roomId: string, now: Date, before?: string): Promise<ChatRoomView> {
   const room = await readableRoom(db, me, roomId);
@@ -212,7 +212,7 @@ export async function editMessage(db: Db, me: Me, messageId: string, body: strin
   await db.chatMessage.update({ where: { id: messageId }, data: { body: text, editedAt: now } });
 }
 
-/** 自分の発言を消す。生徒・講師には「削除されました」と出す。本文と添付は残し、塾長は読める（Q26回答） */
+/** 自分の発言を消す。生徒・講師には「削除されました」と出す。本文と添付は残し、塾長は読める */
 export async function deleteMessage(db: Db, me: Me, messageId: string, now: Date) {
   await ownMessage(db, me, messageId);
   await db.chatMessage.update({ where: { id: messageId }, data: { deletedAt: now } });
