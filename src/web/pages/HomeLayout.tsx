@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth";
 import { ROLE_LABEL } from "../../shared/roles";
+import { UnreadBadge, useChatUnread } from "../chat/useChatUnread";
 
 export function HomeLayout({ children }: { children: ReactNode }) {
   const { me, logout } = useAuth();
@@ -38,13 +39,15 @@ export function HomeLayout({ children }: { children: ReactNode }) {
 
 /** 生徒・講師の画面の切り替え（授業の予定／提出／勤怠／振り返り／質問／LINE） */
 function UserTabs({ role }: { role: "STUDENT" | "TEACHER" }) {
-  const tabs =
+  const unread = useChatUnread();
+  const tabs: { to: string; label: string; end?: boolean; badge?: number }[] =
     role === "STUDENT"
       ? [
           { to: "/student", label: "授業の予定", end: true },
           { to: "/student/submit", label: "予定の提出" },
           { to: "/student/reflections", label: "振り返り" },
           { to: "/student/questions", label: "質問" },
+          { to: "/student/chat", label: "チャット", badge: unread },
           { to: "/student/line", label: "LINE" },
         ]
       : [
@@ -53,6 +56,7 @@ function UserTabs({ role }: { role: "STUDENT" | "TEACHER" }) {
           { to: "/teacher/attendance", label: "勤怠" },
           { to: "/teacher/reflections", label: "振り返り" },
           { to: "/teacher/questions", label: "質問" },
+          { to: "/teacher/chat", label: "チャット", badge: unread },
           { to: "/teacher/line", label: "LINE" },
         ];
   return (
@@ -67,6 +71,7 @@ function UserTabs({ role }: { role: "STUDENT" | "TEACHER" }) {
           }
         >
           {t.label}
+          <UnreadBadge count={t.badge ?? 0} />
         </NavLink>
       ))}
     </nav>

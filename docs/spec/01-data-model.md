@@ -41,6 +41,7 @@
 | LINE 連携（リリース2） | `User.lineUserId`、`LineLinkCode`（6桁、30分） → `09-line.md` |
 | メールアドレスの変更の確認 | `EmailVerification`（1人1件。確認が済むか、やめると消す） |
 | 通知の記録 | `NotificationLog`（`dedupeKey` で二重送信を防ぐ） |
+| チャット | `ChatRoom`、`ChatMember`（既読）、`ChatMessage`。詳細は `docs/spec/11-chat.md` |
 | 振り返り | `StudentReflection`、`TeacherReflection`（授業IDが主キー） |
 | 質問 | `Question`、`QuestionAnswer`（説明は `08-reflections-and-questions.md`） |
 

@@ -113,7 +113,7 @@ describe("ファイルの種類と大きさ", () => {
     await uploadOk("s1");
   });
 
-  it("塾長は置けない。保存先が無ければ 503", async () => {
+  it("保存先が無ければ 503。塾長もチャット用に置ける", async () => {
     const plain = await setupTestApp();
     const sid = (await plain.app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "01", birthDate: "2010-04-15" } })).cookies.find((c) => c.name === "sid")!.value;
     const m = multipart("a.png", PNG());
@@ -122,7 +122,7 @@ describe("ファイルの種類と大きさ", () => {
     expect(cfg.json()).toMatchObject({ enabled: false });
     await plain.app.close();
     await plain.db.$disconnect();
-    expect((await admin("POST", "/api/attachments")).statusCode).toBe(403);
+    expect((await admin("POST", "/api/attachments")).statusCode).toBe(400);
   });
 });
 

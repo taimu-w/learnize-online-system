@@ -19,6 +19,7 @@ import type {
 import type { LessonCheck, LessonDraft, ScheduleBoard } from "../shared/schedule-types";
 import type { MyLessonsView } from "../shared/lesson-types";
 import type { NotificationsView } from "../shared/notification-types";
+import type { ChatContactsView, ChatGroupInput, ChatRoomsView, ChatRoomView } from "../shared/chat-types";
 import type { AttendanceView } from "../shared/attendance-types";
 import type { AdminLineView, MyLineView } from "../shared/line-types";
 import type { MyProfile, MyProfileUpdate } from "../shared/profile-types";
@@ -54,6 +55,21 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 }
 
 export const api = {
+  chat: {
+    rooms: (all = false) => request<ChatRoomsView>("GET", `/api/chat/rooms${all ? "?all=1" : ""}`),
+    unread: () => request<{ count: number }>("GET", "/api/chat/unread"),
+    contacts: () => request<ChatContactsView>("GET", "/api/chat/contacts"),
+    openDirect: (userId: string) => request<{ roomId: string }>("POST", "/api/chat/direct", { userId }),
+    room: (id: string, before?: string) =>
+      request<ChatRoomView>("GET", `/api/chat/rooms/${id}${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+    post: (roomId: string, body: string, attachmentIds: string[] = []) =>
+      request<{ id: string }>("POST", `/api/chat/rooms/${roomId}/messages`, { body, attachmentIds }),
+    edit: (messageId: string, body: string) => request<{ ok: true }>("PATCH", `/api/chat/messages/${messageId}`, { body }),
+    remove: (messageId: string) => request<{ ok: true }>("DELETE", `/api/chat/messages/${messageId}`),
+    createGroup: (input: ChatGroupInput) => request<{ roomId: string }>("POST", "/api/chat/groups", input),
+    updateGroup: (id: string, input: ChatGroupInput) => request<{ ok: true }>("PUT", `/api/chat/groups/${id}`, input),
+    deleteGroup: (id: string) => request<{ ok: true }>("DELETE", `/api/chat/groups/${id}`),
+  },
   me: () => request<MeResponse>("GET", "/api/auth/me"),
   /** 塾長は password、生徒・講師は birthDate */
   login: (input: { code: string; password?: string; birthDate?: string }) => request<MeResponse>("POST", "/api/auth/login", input),

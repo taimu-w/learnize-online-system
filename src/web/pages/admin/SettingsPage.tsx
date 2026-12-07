@@ -179,6 +179,23 @@ export function SettingsPage() {
         </label>
       </Card>
 
+      <Card>
+        <h3 className="mb-3 font-bold">チャット</h3>
+        <div className="space-y-3 text-sm">
+          <label className="flex flex-wrap items-center gap-2">
+            既読が付かないまま
+            <TextInput type="number" min={1} max={168} className="w-16" value={s.chatUnreadEmailHours} onChange={(e) => update("chatUnreadEmailHours", Number(e.target.value))} />
+            時間たったら、メールで知らせる
+          </label>
+          <label className="flex flex-wrap items-center gap-2">
+            既読が付かないまま
+            <TextInput type="number" min={1} max={168} className="w-16" value={s.chatUnreadLineHours} onChange={(e) => update("chatUnreadLineHours", Number(e.target.value))} />
+            時間たったら、LINE で知らせる（LINE と連携していない人にはメール）
+          </label>
+          <p className="text-xs text-slate-500">チャットごとに、読んでいない間に1回ずつ送ります。チャットを開くと、また次の新しいメッセージから数えます。</p>
+        </div>
+      </Card>
+
       <AttachmentSettings s={s} update={update} />
 
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
@@ -226,7 +243,7 @@ function AttachmentSettings({ s, update }: { s: SettingsDto; update: <K extends 
           </p>
         )}
         <p className="text-xs text-slate-500">
-          上限に達すると、新しい添付は付けられなくなります（古い添付が消えると、また付けられます）。1回の質問・回答に付けられるのは5つまでです。
+          上限に達すると、新しい添付は付けられなくなります（古い添付が消えると、また付けられます）。上限と使用量は、質問・回答・チャットの添付を合わせて数えます。1回の質問・回答・チャットの発言に付けられるのは5つまでです。
         </p>
       </div>
     </Card>

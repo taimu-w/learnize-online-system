@@ -13,6 +13,7 @@ import { adminSubmissionRoutes, studentRoutes, teacherRoutes } from "./routes/su
 import { adminScheduleRoutes } from "./routes/admin-schedule.js";
 import { lessonRoutes } from "./routes/lessons.js";
 import { adminNotificationRoutes } from "./routes/admin-notifications.js";
+import { chatRoutes } from "./routes/chat.js";
 import { adminAttendanceRoutes, teacherAttendanceRoutes } from "./routes/attendance.js";
 import { adminLineRoutes, lineWebhookRoutes, myLineRoutes } from "./routes/line.js";
 import { notConfiguredLine, type LineClient } from "./line/client.js";
@@ -106,6 +107,7 @@ export async function buildApp(opts: AppOptions) {
   await app.register(studentRoutes(ctx), { prefix: "/api/student" });
   await app.register(lessonRoutes(ctx), { prefix: "/api" });
   await app.register(adminNotificationRoutes(ctx), { prefix: "/api/admin" });
+  await app.register(chatRoutes(ctx), { prefix: "/api/chat" });
   await app.register(teacherAttendanceRoutes(ctx), { prefix: "/api/teacher" });
   await app.register(adminAttendanceRoutes(ctx), { prefix: "/api/admin" });
   await app.register(lineWebhookRoutes(ctx), { prefix: "/api/line" });

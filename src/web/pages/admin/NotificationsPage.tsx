@@ -20,6 +20,8 @@ const KIND_LABEL: Record<string, string> = {
   ANSWER_SUBMITTED: "回答の確認",
   ANSWER_RETURNED: "回答の差し戻し",
   ANSWER_APPROVED: "回答が届いた",
+  CHAT_UNREAD_EMAIL: "チャットの未読（メール）",
+  CHAT_UNREAD_LINE: "チャットの未読（LINE）",
   EMAIL_CHANGED: "メールアドレスの変更",
 };
 const STATUS: Record<string, { label: string; cls: string }> = {

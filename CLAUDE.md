@@ -47,6 +47,7 @@
 | `docs/spec/05-auto-scheduler.md` | 自動調整のルールと検証 |
 | `docs/spec/06-confirm-and-changes.md` | 塾長の修正・確定、確定後の変更、欠席 |
 | `docs/spec/07-notifications.md` | メール通知 |
+| `docs/spec/11-chat.md` | チャット |
 | `docs/spec/08-attendance.md` | 勤怠（後のリリース2） |
 | `docs/spec/09-line.md` | LINE 連携と LINE 通知（後のリリース2） |
 | `docs/spec/10-reflections-and-questions.md` | 振り返りと質問機能（後のリリース3） |

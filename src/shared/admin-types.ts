@@ -104,6 +104,10 @@ export interface SettingsDto {
   attachmentStorageLimitMB: number;
   /** 添付: 保存しておく日数（14まで） */
   attachmentRetentionDays: number;
+  /** チャット: 既読が付かないまま何時間でメール */
+  chatUnreadEmailHours: number;
+  /** チャット: 既読が付かないまま何時間で LINE（LINE 未連携ならメール） */
+  chatUnreadLineHours: number;
 }
 
 export interface AssignmentsDto {

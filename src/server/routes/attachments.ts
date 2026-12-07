@@ -13,7 +13,7 @@ import type { AttachmentConfig, AttachmentDto, AttachmentUsage } from "../../sha
 
 const MB = 1024 * 1024;
 
-/** 添付: 置く（生徒・講師）、見る（見てよい人だけ）、使用量（塾長） */
+/** 添付: 置く（生徒・講師。チャットでは塾長も）、見る（見てよい人だけ）、使用量（塾長） */
 export const attachmentRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -23,8 +23,8 @@ export const attachmentRoutes =
       attachmentUsage(ctx.db, ctx.store, ctx.clock()),
     );
 
-    // ファイルを1つ置く（multipart の file 欄）。質問・回答を送るときに、返した id を付ける
-    app.post("/attachments", { preHandler: requireRole("STUDENT", "TEACHER") }, async (req, reply): Promise<AttachmentDto | void> => {
+    // ファイルを1つ置く（multipart の file 欄）。質問・回答・チャットの発言を送るときに、返した id を付ける
+    app.post("/attachments", { preHandler: requireRole() }, async (req, reply): Promise<AttachmentDto | void> => {
       if (!ctx.store.configured) return reply.code(503).send({ error: "ATTACHMENT", message: "添付の保存先が設定されていません" });
       if (!req.isMultipart()) return reply.code(400).send({ error: "BAD_REQUEST", message: "ファイルを選んでください" });
       const { attachmentMaxFileMB } = await getSettings(ctx.db);

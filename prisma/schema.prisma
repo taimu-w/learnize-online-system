@@ -69,6 +69,11 @@ model User {
   lessonsAsTeacher Lesson[] @relation("LessonTeacher")
 
   notifications NotificationLog[]
+
+  // チャット
+  chatMemberships ChatMember[]
+  chatMessages    ChatMessage[]
+  chatRoomsCreated ChatRoom[] @relation("ChatRoomCreatedBy")
   lineLinkCode  LineLinkCode?
   emailVerification EmailVerification?
 
@@ -210,6 +215,11 @@ model AppSettings {
   attachmentStorageLimitMB Int @default(5000)
   /// 保存しておく日数。過ぎたら R2 から消す（仕様: 1週間、余裕があれば2週間）
   attachmentRetentionDays Int @default(7)
+
+  /// チャット: 既読が付かないまま何時間たったらメールで知らせるか（Q24回答: 24時間）
+  chatUnreadEmailHours Int @default(24)
+  /// チャット: 既読が付かないまま何時間たったら LINE で知らせるか（Q24回答: 48時間。LINE 未連携ならメール）
+  chatUnreadLineHours  Int @default(48)
 
   updatedAt DateTime @updatedAt
 }
@@ -557,6 +567,65 @@ model JobRun {
   summary String?
 }
 
+// ───────── チャット（後のリリース「5. チャット」の最初の段階: 文字とLaTeX） ─────────
+
+enum ChatRoomKind {
+  DIRECT // 1対1（誰でも始められる）
+  GROUP // グループ（塾長だけが作れる）
+}
+
+/// チャットの部屋。1対1もグループも同じ表で持つ
+model ChatRoom {
+  id          String       @id @default(cuid())
+  kind        ChatRoomKind
+  /// グループの名前（1対1は空）
+  name        String       @default("")
+  /// 1対1の2人の id を並べた文字列（"小さい方:大きい方"）。同じ2人の部屋を二重に作らないため。グループは null
+  directKey   String?      @unique
+  createdById String?
+  createdBy   User?        @relation("ChatRoomCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+  /// 最後に発言があった日時（一覧の並び順）
+  lastMessageAt DateTime?
+
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@index([lastMessageAt])
+}
+
+/// 部屋の参加者と、どこまで読んだか（既読表示に使う）
+model ChatMember {
+  roomId     String
+  userId     String
+  room       ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt   DateTime @default(now())
+  /// この日時までの発言を読んだ
+  lastReadAt DateTime @default(now())
+
+  @@id([roomId, userId])
+  @@index([userId])
+}
+
+/// 発言。削除しても本文は残し、印（deletedAt）を付ける。生徒・講師には「削除されました」と出し、塾長は削除前の文を読める（Q26回答）
+model ChatMessage {
+  id        String    @id @default(cuid())
+  roomId    String
+  room      ChatRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User      @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime  @default(now())
+  editedAt  DateTime?
+  deletedAt DateTime?
+
+  /// 画像・PDF（質問機能と同じ添付の仕組み・上限を使う）
+  attachments Attachment[]
+
+  @@index([roomId, createdAt])
+}
+
 // ───────── 添付 ─────────
 
 /// 質問・回答に付けた画像・PDF。本体は Cloudflare R2 に置き、ここには情報だけを持つ。
@@ -573,11 +642,14 @@ model Attachment {
   size        Int
   uploaderId  String?
   uploader    User?           @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
-  /// どの質問・回答に付けたか。どちらも null なら、まだ送っていない（1日で消す）
+  /// どの質問・回答・チャットの発言に付けたか。どれも null なら、まだ送っていない（1日で消す）
   questionId  String?
   question    Question?       @relation(fields: [questionId], references: [id], onDelete: SetNull)
   answerId    String?
   answer      QuestionAnswer? @relation(fields: [answerId], references: [id], onDelete: SetNull)
+  /// チャットの発言に付けたとき
+  chatMessageId String?
+  chatMessage   ChatMessage?  @relation(fields: [chatMessageId], references: [id], onDelete: SetNull)
   createdAt   DateTime
   /// R2 から消した日時
   deletedAt   DateTime?
@@ -585,4 +657,5 @@ model Attachment {
   @@index([deletedAt, createdAt])
   @@index([questionId])
   @@index([answerId])
+  @@index([chatMessageId])
 }

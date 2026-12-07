@@ -6,7 +6,7 @@ import { jstDateTime, toJst } from "../../shared/time.js";
 import type { AttachmentConfig, AttachmentDto, AttachmentUsage } from "../../shared/attachment-types.js";
 
 /**
- * 添付の上限。Cloudflare R2 の無料枠（保存 10GB・書き込みなど 100万回／月・読み込み 1,000万回／月）に収める。
+ * 添付（質問・回答・チャットで共用）の上限。Cloudflare R2 の無料枠（保存 10GB・書き込みなど 100万回／月・読み込み 1,000万回／月）に収める。
  * - 1ファイルの大きさ、保存しておける合計、保存日数は管理画面で変える（合計は 9,000MB まで）
  * - 1か月に保存できるファイルの数は固定（小さいファイルを大量に送られても書き込み回数が無料枠を超えないように）
  */
@@ -129,16 +129,23 @@ export async function checkOwnUnlinked(db: Db, uploaderId: string, ids: string[]
   if (unique.length === 0) return [];
   if (unique.length > MAX_FILES_PER_POST) throw new AttachmentError(`添付は1回に${MAX_FILES_PER_POST}つまでです`);
   const rows = await db.attachment.findMany({ where: { id: { in: unique } } });
-  const ok = rows.filter((a) => a.uploaderId === uploaderId && !a.questionId && !a.answerId && !a.deletedAt);
+  const ok = rows.filter((a) => a.uploaderId === uploaderId && !a.questionId && !a.answerId && !a.chatMessageId && !a.deletedAt);
   if (ok.length !== unique.length) throw new AttachmentError("添付のファイルが見つかりません。付け直してください");
   return unique;
 }
 
-/** 見てよいか: 塾長、置いた本人、質問の生徒、いま割り当てられている講師、承認された回答なら質問の生徒 */
+/**
+ * 見てよいか: 塾長、置いた本人、質問の生徒、いま割り当てられている講師、承認された回答なら質問の生徒、
+ * チャットの発言ならその部屋の参加者（削除された発言の添付は塾長と本人だけ）
+ */
 export async function findViewable(db: Db, viewer: { id: string; role: string }, id: string) {
   const a = await db.attachment.findUnique({
     where: { id },
-    include: { question: true, answer: { include: { question: true } } },
+    include: {
+      question: true,
+      answer: { include: { question: true } },
+      chatMessage: { include: { room: { include: { members: { where: { userId: viewer.id } } } } } },
+    },
   });
   if (!a) return null;
   if (viewer.role === "ADMIN" || a.uploaderId === viewer.id) return a;
@@ -149,6 +156,7 @@ export async function findViewable(db: Db, viewer: { id: string; role: string },
     if (a.answer.teacherId === viewer.id) return a;
     if (a.answer.review === "APPROVED" && a.answer.question.studentId === viewer.id) return a;
   }
+  if (a.chatMessage && !a.chatMessage.deletedAt && a.chatMessage.room.members.length > 0) return a;
   return null;
 }
 
@@ -164,7 +172,7 @@ export async function purgeAttachments(db: Db, store: FileStore, now: Date, limi
   const rows = await db.attachment.findMany({
     where: {
       deletedAt: null,
-      OR: [{ createdAt: { lt: expiredBefore } }, { createdAt: { lt: orphanBefore }, questionId: null, answerId: null }],
+      OR: [{ createdAt: { lt: expiredBefore } }, { createdAt: { lt: orphanBefore }, questionId: null, answerId: null, chatMessageId: null }],
     },
     take: limit,
     orderBy: { createdAt: "asc" },

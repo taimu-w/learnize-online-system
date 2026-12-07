@@ -9,6 +9,7 @@ import { HomeLayout } from "./pages/HomeLayout";
 import { StudentSubmitPage } from "./pages/StudentSubmitPage";
 import { TeacherShiftPage } from "./pages/TeacherShiftPage";
 import { MyLessonsPage } from "./pages/MyLessonsPage";
+import { ChatPage } from "./pages/ChatPage";
 import { MyPage } from "./pages/MyPage";
 import { ReflectionsPage } from "./pages/ReflectionsPage";
 import { StudentQuestionsPage } from "./pages/StudentQuestionsPage";
@@ -61,6 +62,8 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/teacher" element={<RequireRole role="TEACHER"><MyLessonsPage role="TEACHER" /></RequireRole>} />
           <Route path="/student/line" element={<RequireRole role="STUDENT"><LinePage role="STUDENT" /></RequireRole>} />
           <Route path="/teacher/shift" element={<RequireRole role="TEACHER"><TeacherShiftPage /></RequireRole>} />
+          <Route path="/student/chat/:roomId?" element={<RequireRole role="STUDENT"><ChatPage basePath="/student/chat" /></RequireRole>} />
+          <Route path="/teacher/chat/:roomId?" element={<RequireRole role="TEACHER"><ChatPage basePath="/teacher/chat" /></RequireRole>} />
           <Route path="/teacher/attendance" element={<RequireRole role="TEACHER"><TeacherAttendancePage /></RequireRole>} />
           <Route path="/teacher/line" element={<RequireRole role="TEACHER"><LinePage role="TEACHER" /></RequireRole>} />
           <Route path="/teacher/me" element={<RequireRole role="TEACHER"><MyPage /></RequireRole>} />
@@ -78,6 +81,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="attendance" element={<AttendancePage />} />
             <Route path="line" element={<LineAdminPage />} />
             <Route path="submissions" element={<SubmissionsPage />} />
+            <Route path="chat/:roomId?" element={<ChatPage basePath="/admin/chat" />} />
             <Route path="reflections" element={<ReflectionsPage role="ADMIN" />} />
             <Route path="questions" element={<QuestionsPage />} />
           </Route>
