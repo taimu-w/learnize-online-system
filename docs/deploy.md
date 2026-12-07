@@ -27,7 +27,7 @@
 
 ### Render の準備
 
-- learnize-app（無料、シンガポール）。ブランチ `claude/practical-lovelace-s7m27a` を自動でデプロイ
+- learnize-app（無料、シンガポール）。ブランチ `main` を自動でデプロイ（2026-12-07 に作業用のブランチから切り替え）
 - ビルド: `npm ci --include=dev && npm run build`
 - 起動: `npx prisma migrate deploy && npm start`（無料プランはデプロイ前のコマンドが使えないので、起動のときにデータベースの変更を反映する）
 - Environment に入れるもの: `DATABASE_URL`（Supabase）、`ADMIN_LOGIN_CODE`、`ADMIN_INITIAL_PASSWORD`。後で `GMAIL_USER`・`GMAIL_CLIENT_ID`・`GMAIL_CLIENT_SECRET`・`GMAIL_REFRESH_TOKEN`（Gmail API）
