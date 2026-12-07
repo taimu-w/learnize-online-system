@@ -11,4 +11,5 @@ export async function ensureDefaults(db: Db) {
     });
   }
   await db.appSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+  await db.spaceSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
 }

@@ -12,6 +12,8 @@ import { mailerFromEnv } from "./notify/mailer.js";
 import { emailNotifier } from "./notify/email-notifier.js";
 import { lineFromEnv } from "./line/client.js";
 import { storeFromEnv } from "./attachments/store.js";
+import { cloudflareTurn, stunOnly } from "./rtc/ice.js";
+import { closeDanglingVisits } from "./rooms/service.js";
 
 const env = loadEnv();
 const db = createDb(env.DATABASE_URL);
@@ -42,6 +44,15 @@ console.log(line.configured ? "LINE の連携と通知を使います" : "LINE �
 // 添付: Cloudflare R2 が設定されていれば、質問・回答に画像・PDFを付けられる
 const store = storeFromEnv(env);
 console.log(store.configured ? "添付は Cloudflare R2 に置きます" : "添付の保存先は設定されていません（R2_ACCOUNT_ID・R2_ACCESS_KEY_ID・R2_SECRET_ACCESS_KEY・R2_BUCKET）。添付は使えません");
+// ルーム・自習室の通話: STUN で P2P。Cloudflare TURN のキーがあれば、つながらないときに中継する
+const ice =
+  env.CLOUDFLARE_TURN_KEY_ID && env.CLOUDFLARE_TURN_API_TOKEN
+    ? cloudflareTurn(env.CLOUDFLARE_TURN_KEY_ID, env.CLOUDFLARE_TURN_API_TOKEN, { log: (m, e) => console.error(m, e) })
+    : stunOnly;
+console.log(ice.turnConfigured ? "通話の中継に Cloudflare TURN を使います" : "Cloudflare TURN は設定されていません（CLOUDFLARE_TURN_KEY_ID・CLOUDFLARE_TURN_API_TOKEN）。通話は STUN だけでつなぎます");
+// 前の起動で閉じていないルームの入室の記録を閉じる（接続はもう切れている）
+const dangling = await closeDanglingVisits(db, clock());
+if (dangling > 0) console.log(`ルームの入室の記録 ${dangling} 件を閉じました（再起動のため）`);
 let kick = () => {};
 const notifier = emailNotifier(db, { appUrl: env.APP_URL, clock, afterEnqueue: () => kick() });
 
@@ -52,11 +63,14 @@ const app = await buildApp({
   mailer,
   line,
   store,
+  ice,
   secureCookie: env.NODE_ENV === "production",
   webRoot,
   logger: true,
 });
 await app.listen({ port: env.PORT, host: "0.0.0.0" });
+// ルームの片付け・自習室を閉める見回り
+app.hub.start();
 
 // 定時の処理（学年の更新、催促・リマインドのメール、メールの送信）を1分ごとに確かめる
 const scheduler = startJobScheduler(db, clock, mailer, line, {

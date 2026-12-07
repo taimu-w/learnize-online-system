@@ -3,6 +3,7 @@ import { fullName } from "../submission/context.js";
 import { addDays, jstDateTime, toJst } from "../../shared/time.js";
 import type { MyLesson } from "../../shared/lesson-types.js";
 import { previousNote } from "../reflections/service.js";
+import { roomStatesFor } from "../rooms/service.js";
 
 /** 欠席連絡の締め切り（開始の何分前か）。過ぎても連絡はできるが「直前の欠席」になる */
 export const ABSENCE_DEADLINE_MINUTES = 60;
@@ -28,6 +29,9 @@ export async function myLessons(db: Db, user: { id: string; role: string }, now:
     include: { subject: true, student: true },
     orderBy: { startAt: "asc" },
   });
+  // ルームの状態は、今から12時間以内に始まる・始まった確定の授業だけ
+  const near = lessons.filter((l) => l.status === "CONFIRMED" && Math.abs(l.startAt.getTime() - now.getTime()) < 12 * 3600_000).map((l) => l.id);
+  const rooms = await roomStatesFor(db, near, now);
   return Promise.all(lessons.map(async (l) => ({
     id: l.id,
     startAt: l.startAt.toISOString(),
@@ -42,6 +46,7 @@ export async function myLessons(db: Db, user: { id: string; role: string }, now:
     pastAbsenceDeadline: now > deadlineOf(l.startAt),
     previousNote:
       l.status === "CONFIRMED" && now < l.endAt ? await previousNote(db, l, isStudent ? "STUDENT" : "TEACHER") : null,
+    room: rooms.get(l.id) ?? null,
   })));
 }
 

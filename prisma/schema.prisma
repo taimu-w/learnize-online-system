@@ -86,6 +86,10 @@ model User {
   questionsAsked    Question[]       @relation("QuestionStudent")
   questionsAssigned Question[]       @relation("QuestionTeacher")
   questionAnswers   QuestionAnswer[]
+
+  // 専用ルーム・自習室（アバター空間）
+  avatar          Avatar?
+  lessonRoomVisits LessonRoomVisit[]
 }
 
 /// LINE 連携のコード（6桁、30分有効）。本人がアプリで出し、公式アカウントに送ると連携される
@@ -401,6 +405,7 @@ model Lesson {
   attendance LessonAttendance?
   studentReflection StudentReflection?
   teacherReflection TeacherReflection?
+  roomVisits        LessonRoomVisit[]
 
   @@index([startAt])
   @@index([studentId, startAt])
@@ -658,4 +663,49 @@ model Attachment {
   @@index([questionId])
   @@index([answerId])
   @@index([chatMessageId])
+}
+
+// ───────── 専用ルーム・自習室（アバター空間） ─────────
+
+/// 専用ルームと自習室の設定（1行だけ。id = 1）。管理画面から変更する
+model SpaceSettings {
+  id Int @id @default(1)
+  /// リフレクションのルームに入れるのは、開始の何分前から（仕様: 5分）
+  roomOpenMinutesBefore      Int @default(5)
+  /// 予定の終了時刻を過ぎ、生徒と講師の両方が退室してから何分で閉じるか（仕様: 20分）
+  roomCloseMinutesAfterLeave Int @default(20)
+  /// 自習室を開く時間（曜日ごと）。[{ "weekday": 0〜6（0=日）, "open": "15:00", "close": "22:00" }]。載っていない曜日は開かない
+  studyRoomHours Json @default("[{\"weekday\":0,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":1,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":2,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":3,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":4,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":5,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":6,\"open\":\"15:00\",\"close\":\"22:00\"}]")
+  /// 自習室で同時に話せる人数（仕様: 3人まで）
+  studyRoomMaxTalkers Int @default(3)
+  updatedAt DateTime @updatedAt
+}
+
+/// アバターの見た目（自習室で使う）。無ければ初期の見た目
+model Avatar {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 体の色（"#rrggbb"）
+  color     String   @default("#0ea5e9")
+  /// 顔に出す絵文字（空なら名前の1文字目）
+  emoji     String   @default("")
+  /// 自習室に出す名前（空なら「姓 名」）
+  nickname  String   @default("")
+  updatedAt DateTime @updatedAt
+}
+
+/// リフレクションのルームの入退室の記録（ルームを閉じる判定と、延長時間の目安に使う）。録画・スナップショットはしない
+model LessonRoomVisit {
+  id        String    @id @default(cuid())
+  lessonId  String
+  lesson    Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role
+  enteredAt DateTime
+  /// 退室した日時（入室中は null。サーバーが再起動したときは起動の時刻で閉じる）
+  leftAt    DateTime?
+
+  @@index([lessonId])
+  @@index([userId, enteredAt])
 }

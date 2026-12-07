@@ -35,6 +35,12 @@ const EnvSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().optional().or(z.literal("").transform(() => undefined)),
   R2_SECRET_ACCESS_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
   R2_BUCKET: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /**
+   * Cloudflare TURN（ルーム・自習室の通話が P2P でつながらないときの中継。月1,000GBまで無料）。
+   * TURN キーの ID と API トークン。未設定なら STUN だけでつなぐ。手順は docs/rooms-setup.md
+   */
+  CLOUDFLARE_TURN_KEY_ID: z.string().optional().or(z.literal("").transform(() => undefined)),
+  CLOUDFLARE_TURN_API_TOKEN: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** メールに載せるアプリのURL（例: https://xxxx.onrender.com） */
   APP_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
 });

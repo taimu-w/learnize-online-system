@@ -22,6 +22,11 @@ export interface MyLesson {
    * 前回（同じ生徒・同じ教科の一つ前の確定した授業）が無ければ null。前回が未記入なら text は空文字
    */
   previousNote: { lessonStartAt: string; text: string } | null;
+  /**
+   * リフレクションのルーム（確定した授業だけ。今日の前後だけ）。
+   * before: まだ入れない（opensAt から入れる）、open: 入れる、closed: 閉じた
+   */
+  room: { state: "before" | "open" | "closed"; opensAt: string } | null;
 }
 
 export interface MyLessonsView {

@@ -1,0 +1,202 @@
+/**
+ * リアルタイムの中継（WebSocket）。1つの接続は、1度に1つの場所（ルームか自習室）に入る。
+ * サーバーは1台（Render の Web サービス1つ）なので、誰がどこにいるかはメモリに持つ。
+ * 映像・音声は通らない（P2P）。合図は「同じ場所で、送ってよい相手」にだけ中継する
+ */
+import { randomUUID } from "node:crypto";
+import type { Db } from "../db.js";
+import type { Clock } from "../clock.js";
+import type { User } from "../../generated/prisma/client.js";
+import type { ChannelKey, ClientMsg, MediaState, PeerInfo, ServerMsg } from "../../shared/realtime-types.js";
+import type { Role } from "../../shared/roles.js";
+import { LessonRoom } from "./lesson-room.js";
+import { StudyRoom } from "./study-room.js";
+import { checkLessonRoomAccess, personName, RoomError } from "../rooms/service.js";
+
+export interface Client {
+  id: string;
+  user: Pick<User, "id" | "role" | "familyName" | "givenName">;
+  name: string;
+  media: MediaState;
+  space: Space | null;
+  send(msg: ServerMsg): void;
+  /** 接続を切る */
+  close(): void;
+  /** 1秒あたりのメッセージ数の制限（多すぎるものは捨てる） */
+  bucket: { tokens: number; at: number };
+}
+
+/** ルームと自習室に共通の形 */
+export interface Space {
+  key: ChannelKey;
+  clients: Map<string, Client>;
+  remove(c: Client, now: Date): Promise<void>;
+  handle(c: Client, msg: ClientMsg, now: Date): Promise<void>;
+  /** 合図を from から to に送ってよいか */
+  canSignal(from: Client, to: Client): boolean;
+  peerInfo(c: Client): PeerInfo;
+  /** 1分ごとの見回り。片付けてよければ true */
+  tick(now: Date): Promise<boolean>;
+}
+
+export const noMedia = (): MediaState => ({ mic: false, cam: false, screen: null });
+
+const RATE_PER_SEC = 80;
+const RATE_BURST = 200;
+
+export class Hub {
+  readonly spaces = new Map<ChannelKey, Space>();
+  private timer: NodeJS.Timeout | null = null;
+  /** 接続ごとにメッセージを順に処理する（入室の確認が終わる前に次を処理しないため） */
+  private queues = new WeakMap<Client, Promise<void>>();
+
+  constructor(
+    readonly db: Db,
+    readonly clock: Clock,
+    readonly turnConfigured: boolean,
+    private log: (msg: string, err?: unknown) => void = () => {},
+  ) {}
+
+  createClient(user: Client["user"], send: (msg: ServerMsg) => void, close: () => void): Client {
+    return {
+      id: randomUUID().slice(0, 12),
+      user,
+      name: personName(user as { familyName: string; givenName: string; role: Role }),
+      media: noMedia(),
+      space: null,
+      send,
+      close,
+      bucket: { tokens: RATE_BURST, at: Date.now() },
+    };
+  }
+
+  /** 届いたメッセージ（形は確認済み）を順に処理する */
+  receive(c: Client, msg: ClientMsg) {
+    // 量の制限
+    const nowMs = Date.now();
+    c.bucket.tokens = Math.min(RATE_BURST, c.bucket.tokens + ((nowMs - c.bucket.at) / 1000) * RATE_PER_SEC);
+    c.bucket.at = nowMs;
+    if (c.bucket.tokens < 1) return;
+    c.bucket.tokens -= 1;
+
+    const prev = this.queues.get(c) ?? Promise.resolve();
+    const next = prev
+      .then(() => this.process(c, msg))
+      .catch((e) => {
+        this.log("リアルタイムのメッセージの処理に失敗しました", e);
+        c.send({ t: "error", code: "INTERNAL", message: "処理に失敗しました" });
+      });
+    this.queues.set(c, next);
+    return next;
+  }
+
+  private async process(c: Client, msg: ClientMsg) {
+    const now = this.clock();
+    switch (msg.t) {
+      case "ping":
+        c.send({ t: "pong" });
+        return;
+      case "join":
+        await this.join(c, msg.channel, msg.media ?? noMedia(), now);
+        return;
+      case "leave":
+        await this.leaveCurrent(c, now);
+        return;
+      case "signal": {
+        const s = c.space;
+        if (!s) return;
+        const to = s.clients.get(msg.to);
+        if (!to || to === c || !s.canSignal(c, to)) return;
+        to.send({ t: "signal", from: c.id, data: msg.data });
+        return;
+      }
+      default:
+        if (c.space) await c.space.handle(c, msg, now);
+    }
+  }
+
+  private async leaveCurrent(c: Client, now: Date) {
+    const s = c.space;
+    if (!s) return;
+    c.space = null;
+    await s.remove(c, now);
+  }
+
+  private async join(c: Client, key: ChannelKey, media: MediaState, now: Date) {
+    await this.leaveCurrent(c, now);
+    c.media = { ...media, screen: null };
+    try {
+      if (key === "study") {
+        let s = this.spaces.get("study") as StudyRoom | undefined;
+        if (!s) {
+          s = new StudyRoom(this);
+          this.spaces.set("study", s);
+        }
+        await s.add(c, now);
+        return;
+      }
+      const lessonId = key.slice("lesson:".length);
+      const { info } = await checkLessonRoomAccess(this.db, c.user, lessonId, now);
+      let s = this.spaces.get(key) as LessonRoom | undefined;
+      if (!s) {
+        s = new LessonRoom(this, info);
+        this.spaces.set(key, s);
+      }
+      await s.add(c, now);
+    } catch (e) {
+      if (e instanceof RoomError) {
+        c.send({ t: "error", code: e.status === 403 ? "FORBIDDEN" : "NOT_OPEN", message: e.message });
+        return;
+      }
+      throw e;
+    }
+  }
+
+  /** 接続が切れたとき */
+  async disconnect(c: Client) {
+    const prev = this.queues.get(c) ?? Promise.resolve();
+    await prev.catch(() => {});
+    await this.leaveCurrent(c, this.clock());
+  }
+
+  /** ルームに今入っている人（塾長の状況画面・入る前の画面に出す） */
+  insideOf = (lessonId: string) => {
+    const s = this.spaces.get(`lesson:${lessonId}`);
+    return s ? [...s.clients.values()].map((c) => ({ name: c.name, role: c.user.role })) : [];
+  };
+
+  studyPeople() {
+    const s = this.spaces.get("study");
+    return s ? [...s.clients.values()].map((c) => ({ name: c.name, role: c.user.role })) : [];
+  }
+
+  /** 見回り（ルームの片付け、自習室を閉める）を1分ごとに */
+  start(intervalMs = 30_000) {
+    this.timer = setInterval(() => void this.tick(), intervalMs);
+    this.timer.unref?.();
+  }
+
+  async tick() {
+    const now = this.clock();
+    for (const [key, s] of this.spaces) {
+      try {
+        if (await s.tick(now)) this.spaces.delete(key);
+      } catch (e) {
+        this.log(`見回りに失敗しました（${key}）`, e);
+      }
+    }
+  }
+
+  async stop() {
+    if (this.timer) clearInterval(this.timer);
+    const now = this.clock();
+    for (const s of this.spaces.values()) {
+      for (const c of [...s.clients.values()]) {
+        c.space = null;
+        await s.remove(c, now);
+        c.close();
+      }
+    }
+    this.spaces.clear();
+  }
+}

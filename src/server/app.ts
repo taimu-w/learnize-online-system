@@ -19,6 +19,10 @@ import { adminLineRoutes, lineWebhookRoutes, myLineRoutes } from "./routes/line.
 import { notConfiguredLine, type LineClient } from "./line/client.js";
 import { meRoutes } from "./routes/me.js";
 import multipart from "@fastify/multipart";
+import websocket from "@fastify/websocket";
+import { roomRoutes } from "./routes/rooms.js";
+import { Hub } from "./realtime/hub.js";
+import { stunOnly, type IceProvider } from "./rtc/ice.js";
 import { attachmentRoutes } from "./routes/attachments.js";
 import { notConfiguredStore, type FileStore } from "./attachments/store.js";
 import { reflectionRoutes } from "./routes/reflections.js";
@@ -30,6 +34,9 @@ import type { Role } from "../shared/roles.js";
 declare module "fastify" {
   interface FastifyRequest {
     currentUser: User | null;
+  }
+  interface FastifyInstance {
+    hub: Hub;
   }
 }
 
@@ -49,6 +56,10 @@ export interface AppOptions {
   line?: LineClient;
   /** 添付の置き場所（Cloudflare R2）。省略時は添付を使わない */
   store?: FileStore;
+  /** WebRTC の ICE サーバー（省略時は STUN だけ） */
+  ice?: IceProvider;
+  /** ログの出し先（リアルタイムの中継のエラー） */
+  log?: (msg: string, err?: unknown) => void;
 }
 
 export interface AppContext {
@@ -60,6 +71,9 @@ export interface AppContext {
   mailConfigured: boolean;
   line: LineClient;
   store: FileStore;
+  ice: IceProvider;
+  /** リアルタイムの中継（ルーム・自習室） */
+  hub: Hub;
 }
 
 /** ログインしていなければ 401、役割が違えば 403 にする */
@@ -84,12 +98,17 @@ export async function buildApp(opts: AppOptions) {
     mailConfigured: (opts.mailer ?? notConfiguredMailer).configured,
     line: opts.line ?? notConfiguredLine,
     store: opts.store ?? notConfiguredStore,
+    ice: opts.ice ?? stunOnly,
+    hub: null as unknown as Hub,
   };
+  ctx.hub = new Hub(ctx.db, ctx.clock, ctx.ice.turnConfigured, opts.log);
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
 
   await app.register(cookie);
   // 添付のファイル（1回に1つ。大きさの上限は管理画面の設定で、ルートの中で確かめる。ここは最大20MB）
   await app.register(multipart, { limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 5 } });
+  // ルーム・自習室の合図（SDP は大きめなので 512KB まで）
+  await app.register(websocket, { options: { maxPayload: 512 * 1024 } });
   app.decorateRequest("currentUser", null);
 
   // すべてのリクエストでセッションCookieから利用者を引く
@@ -117,6 +136,9 @@ export async function buildApp(opts: AppOptions) {
   await app.register(reflectionRoutes(ctx), { prefix: "/api" });
   await app.register(questionRoutes(ctx), { prefix: "/api" });
   await app.register(attachmentRoutes(ctx), { prefix: "/api" });
+  await app.register(roomRoutes(ctx), { prefix: "/api" });
+  app.decorate("hub", ctx.hub);
+  app.addHook("onClose", async () => ctx.hub.stop());
 
   app.get("/api/health", async () => ({ ok: true }));
 
