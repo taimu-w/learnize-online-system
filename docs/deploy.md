@@ -27,7 +27,7 @@
 
 ### Render の準備
 
-- learnize-app（無料、シンガポール）。ブランチ `claude/practical-lovelace-s7m27a` を自動でデプロイ
+- learnize-app（無料、シンガポール）。ブランチ `main` を自動でデプロイ（2026-12-07 に作業用のブランチから切り替え）
 - ビルド: `npm ci --include=dev && npm run build`
 - 起動: `npx prisma migrate deploy && npm start`（無料プランはデプロイ前のコマンドが使えないので、起動のときにデータベースの変更を反映する）
 - Environment に入れるもの: `DATABASE_URL`（Supabase）、`ADMIN_LOGIN_CODE`、`ADMIN_INITIAL_PASSWORD`。後で `GMAIL_USER`・`GMAIL_CLIENT_ID`・`GMAIL_CLIENT_SECRET`・`GMAIL_REFRESH_TOKEN`（Gmail API）
@@ -100,9 +100,11 @@ Render の無料プランでは SMTP（アプリパスワード）が使えな�
 ### 4. 更新用トークン（refresh token）を取り出す
 
 1. https://developers.google.com/oauthplayground を開く
-2. 右上の歯車 →「Use your own OAuth credentials」にチェック → 3. のクライアント ID とクライアント シークレットを入れる
+2. **先に**右上の歯車 →「Use your own OAuth credentials」にチェック → 3. のクライアント ID とクライアント シークレットを入れる
+   - これをせずに進むと、Playground 自身のクライアントのトークンになり、アプリでは「unauthorized_client」で使えない
 3. 左の「Step 1」の下の入力欄に `https://www.googleapis.com/auth/gmail.send` と入れて →「Authorize APIs」
 4. 塾用の Gmail を選ぶ →「Google で確認されていないアプリ」→「詳細」→「（アプリ名）に移動」→「続行」で許可する
+   - 許可の画面に**自分で付けたアプリ名**（例: 生徒管理アプリ）が出ていれば正しい。「Google OAuth 2.0 Playground」と出ていたら、2. のチェックが外れている
    - 許可するのは「メールの送信」だけ（受信トレイを読む権限は渡さない）
 5. 「Step 2」に戻ったら「Exchange authorization code for tokens」を押す → 表示される **Refresh token** を控える
 6. 歯車の設定は、終わったら閉じてよい（Playground にはトークンを保存しない）
@@ -123,6 +125,7 @@ Render の learnize-app →「Environment」に次の4つを入れて保存（�
 1. 塾長の管理画面「曜日・時間・締め切り」で、塾長のメールアドレスを入れて保存
 2. 「通知の記録」の上の「メールの送信が設定されていません」が消え、「テストメールを送る」ボタンが出る
 3. ボタンを押し、塾長のメールアドレスにテストメールが届くか確かめる（迷惑メールのフォルダも）
+   - 「認証に失敗しました（401）: unauthorized_client」と出たら、更新用トークンが別のクライアントで作られている。4. を、2. のチェックを入れてからやり直し、`GMAIL_REFRESH_TOKEN` を入れ直す。`GMAIL_CLIENT_ID`・`GMAIL_CLIENT_SECRET` が 3. と同じクライアントのものかも確かめる
    - 「認証に失敗しました（invalid_grant）」と出たら、更新用トークンが使えなくなっている。同意画面が「本番環境」か確かめ、4. をやり直して `GMAIL_REFRESH_TOKEN` を入れ直す
 
 ### 補足
