@@ -26,22 +26,24 @@ export function HomeLayout({ children }: { children: ReactNode }) {
   );
 }
 
-/** 生徒・講師の画面の切り替え（授業の予定／提出） */
+/** 生徒・講師の画面の切り替え（授業の予定／提出／振り返り／質問） */
 function UserTabs({ role }: { role: "STUDENT" | "TEACHER" }) {
   const base = role === "STUDENT" ? "/student" : "/teacher";
   const tabs = [
     { to: base, label: "授業の予定", end: true },
     { to: role === "STUDENT" ? "/student/submit" : "/teacher/shift", label: role === "STUDENT" ? "予定の提出" : "シフトの提出" },
+    { to: `${base}/reflections`, label: "振り返り" },
+    { to: `${base}/questions`, label: "質問" },
   ];
   return (
-    <nav className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+    <nav className="mb-4 grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1">
       {tabs.map((t) => (
         <NavLink
           key={t.to}
           to={t.to}
           end={t.end}
           className={({ isActive }) =>
-            `rounded-lg py-2 text-center text-sm font-semibold ${isActive ? "bg-white text-sky-700 shadow-sm" : "text-slate-600"}`
+            `rounded-lg px-1 py-2 text-center text-xs font-semibold sm:text-sm ${isActive ? "bg-white text-sky-700 shadow-sm" : "text-slate-600"}`
           }
         >
           {t.label}

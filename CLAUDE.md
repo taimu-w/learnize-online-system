@@ -47,6 +47,7 @@
 | `docs/spec/05-auto-scheduler.md` | 自動調整のルールと検証 |
 | `docs/spec/06-confirm-and-changes.md` | 塾長の修正・確定、確定後の変更、欠席 |
 | `docs/spec/07-notifications.md` | メール通知 |
+| `docs/spec/08-reflections-and-questions.md` | 振り返りと質問機能 |
 | `docs/future/later-releases.md` | 後のリリースの機能（勤怠、LINE、質問、振り返り、ルーム、チャット、アバター） |
 
 ## 技術スタック（承認済み）
@@ -62,6 +63,7 @@ TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/
 | `src/server/` | Fastify。`app.ts` が組み立て、`routes/` がAPI、`auth/` が認証 |
 | `src/server/jobs/` | 1分ごとの定時の処理（学年の更新、催促・リマインド） |
 | `src/server/notify/` | 通知（出来事 → メールの文面 → 送信待ち → Gmail で送信） |
+| `src/server/reflections/`・`src/server/questions/` | 振り返り・質問機能（見られる項目の出し分けはここ） |
 | `src/scheduler/` | 自動調整（画面・DBに依存しない純粋な処理） |
 | `src/web/` | React の画面。`pages/` に画面ごとのファイル |
 | `src/generated/prisma/` | Prisma が生成するコード（コミットしない） |

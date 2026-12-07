@@ -9,6 +9,10 @@ import { HomeLayout } from "./pages/HomeLayout";
 import { StudentSubmitPage } from "./pages/StudentSubmitPage";
 import { TeacherShiftPage } from "./pages/TeacherShiftPage";
 import { MyLessonsPage } from "./pages/MyLessonsPage";
+import { ReflectionsPage } from "./pages/ReflectionsPage";
+import { StudentQuestionsPage } from "./pages/StudentQuestionsPage";
+import { TeacherQuestionsPage } from "./pages/TeacherQuestionsPage";
+import { QuestionsPage } from "./pages/admin/QuestionsPage";
 import { SubmissionsPage } from "./pages/admin/SubmissionsPage";
 import { SchedulePage } from "./pages/admin/SchedulePage";
 import { NotificationsPage } from "./pages/admin/NotificationsPage";
@@ -46,8 +50,12 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/student" element={<RequireRole role="STUDENT"><MyLessonsPage role="STUDENT" /></RequireRole>} />
           <Route path="/student/submit" element={<RequireRole role="STUDENT"><StudentSubmitPage /></RequireRole>} />
+          <Route path="/student/reflections" element={<RequireRole role="STUDENT"><ReflectionsPage role="STUDENT" /></RequireRole>} />
+          <Route path="/student/questions" element={<RequireRole role="STUDENT"><StudentQuestionsPage /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="TEACHER"><MyLessonsPage role="TEACHER" /></RequireRole>} />
           <Route path="/teacher/shift" element={<RequireRole role="TEACHER"><TeacherShiftPage /></RequireRole>} />
+          <Route path="/teacher/reflections" element={<RequireRole role="TEACHER"><ReflectionsPage role="TEACHER" /></RequireRole>} />
+          <Route path="/teacher/questions" element={<RequireRole role="TEACHER"><TeacherQuestionsPage /></RequireRole>} />
           <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
             <Route index element={<UsersPage />} />
             <Route path="import" element={<ImportPage />} />
@@ -58,6 +66,8 @@ createRoot(document.getElementById("root")!).render(
             <Route path="schedule" element={<SchedulePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="submissions" element={<SubmissionsPage />} />
+            <Route path="reflections" element={<ReflectionsPage role="ADMIN" />} />
+            <Route path="questions" element={<QuestionsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

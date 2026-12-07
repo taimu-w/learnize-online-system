@@ -63,6 +63,15 @@ model User {
   lessonsAsTeacher Lesson[] @relation("LessonTeacher")
 
   notifications NotificationLog[]
+
+  // 振り返り
+  studentReflections StudentReflection[]
+  teacherReflections TeacherReflection[]
+
+  // 質問
+  questionsAsked    Question[]       @relation("QuestionStudent")
+  questionsAssigned Question[]       @relation("QuestionTeacher")
+  questionAnswers   QuestionAnswer[]
 }
 
 /// 生徒だけが持つ項目（アプリ内で表示する）
@@ -152,6 +161,9 @@ model AppSettings {
   lessonReminderMinutesBefore Int    @default(30)
   /// 塾長への通知の宛先（空なら送らない。Q10回答: 管理画面で設定）
   adminEmail                  String @default("")
+
+  /// 質問の回答の期限の目安（日）。過ぎたら塾長の画面に表示する
+  questionDueDays Int @default(3)
 
   updatedAt DateTime @updatedAt
 }
@@ -330,9 +342,117 @@ model Lesson {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
+  studentReflection StudentReflection?
+  teacherReflection TeacherReflection?
+
   @@index([startAt])
   @@index([studentId, startAt])
   @@index([teacherId, startAt])
+}
+
+// ───────── 振り返り ─────────
+
+/// 生徒の振り返り（授業ごとに1つ。記入は任意）
+/// 閲覧: 本人、講師全員、塾長
+model StudentReflection {
+  lessonId  String   @id
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  /// できたところ
+  good      String   @default("")
+  /// できなかったところ（次の授業の前に本人に表示）
+  bad       String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId])
+}
+
+enum Understanding {
+  A
+  B
+  C
+}
+
+/// 講師の振り返り（授業ごとに1つ。記入は任意）
+/// 理解度・コメント → 生徒本人、講師全員、塾長 ／ 引き継ぎ → 講師全員、塾長 ／ 授業報告 → 書いた講師、塾長
+/// 延長時間は勤怠（後のリリース）を作るときに足す
+model TeacherReflection {
+  lessonId      String         @id
+  lesson        Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  /// 書いた講師（授業報告を見られる講師）
+  teacherId     String
+  teacher       User           @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  /// 理解度評価（A・B・C。未記入は null）
+  understanding Understanding?
+  /// 生徒へのコメント
+  comment       String         @default("")
+  /// 次回引き継ぎ（次の授業の前に講師に表示）
+  handover      String         @default("")
+  /// 授業報告
+  report        String         @default("")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([teacherId])
+}
+
+// ───────── 質問 ─────────
+
+enum QuestionStatus {
+  SUBMITTED // 受付済み（塾長が講師に割り当てる前）
+  ASSIGNED // 講師が回答を書いている（生徒には「解答中」）
+  REVIEW // 講師が回答を出し、塾長の確認待ち（生徒には「解答中」）
+  RETURNED // 塾長が差し戻した。講師が書き直す（生徒には「解答中」）
+  ANSWERED // 塾長が承認し、生徒に届いた（生徒には「解答済み」）
+}
+
+/// 生徒の質問。必ず塾長を通してやり取りする。他の生徒には公開しない
+model Question {
+  id         String         @id @default(cuid())
+  studentId  String
+  student    User           @relation("QuestionStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  body       String
+  status     QuestionStatus @default(SUBMITTED)
+  /// 割り当てた講師（生徒には見せない）
+  teacherId  String?
+  teacher    User?          @relation("QuestionTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  assignedAt DateTime?
+  /// 承認して生徒に届いた日時
+  answeredAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  answers QuestionAnswer[]
+
+  @@index([studentId, createdAt])
+  @@index([teacherId, status])
+  @@index([status])
+}
+
+enum AnswerReview {
+  PENDING // 塾長の確認待ち
+  APPROVED // 承認（生徒に届く）
+  RETURNED // 差し戻し
+}
+
+/// 講師の回答。差し戻されると次の回答を足す（やり取りの記録を残す）
+model QuestionAnswer {
+  id            String       @id @default(cuid())
+  questionId    String
+  question      Question     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  teacherId     String
+  teacher       User         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  body          String
+  submittedAt   DateTime
+  review        AnswerReview @default(PENDING)
+  /// 差し戻しのときに塾長が書く「直す点」
+  reviewComment String       @default("")
+  reviewedAt    DateTime?
+
+  @@index([questionId, submittedAt])
+  @@index([teacherId, review, reviewedAt])
 }
 
 // ───────── 通知 ─────────

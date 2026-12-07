@@ -169,6 +169,15 @@ export function SettingsPage() {
         </div>
       </Card>
 
+      <Card>
+        <h3 className="mb-3 font-bold">質問</h3>
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          回答の期限の目安: 質問から
+          <TextInput type="number" min={1} max={30} className="w-16" value={s.questionDueDays} onChange={(e) => update("questionDueDays", Number(e.target.value))} />
+          日（過ぎても承認されていない質問は「質問」タブで目立たせます）
+        </label>
+      </Card>
+
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       <SmallButton onClick={save} disabled={busy}>
         設定を保存

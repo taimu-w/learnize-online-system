@@ -19,6 +19,8 @@ import type {
 import type { LessonCheck, LessonDraft, ScheduleBoard } from "../shared/schedule-types";
 import type { MyLessonsView } from "../shared/lesson-types";
 import type { NotificationsView } from "../shared/notification-types";
+import type { ReflectionListView, StudentReflectionInput, TeacherReflectionInput } from "../shared/reflection-types";
+import type { AdminQuestionsView, AnswerCountsView, StaffQuestion, StudentQuestion } from "../shared/question-types";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -57,12 +59,29 @@ export const api = {
     submission: (week?: string) => request<TeacherSubmissionView>("GET", `/api/teacher/submission${week ? `?week=${week}` : ""}`),
     save: (input: TeacherSubmissionInput) => request<{ ok: true }>("PUT", "/api/teacher/submission", input),
     lessons: () => request<MyLessonsView>("GET", "/api/teacher/lessons"),
+    saveReflection: (lessonId: string, input: TeacherReflectionInput) =>
+      request<{ ok: true }>("PUT", `/api/teacher/reflections/${lessonId}`, input),
+    questions: () => request<StaffQuestion[]>("GET", "/api/teacher/questions"),
+    answer: (id: string, body: string) => request<{ ok: true }>("POST", `/api/teacher/questions/${id}/answer`, { body }),
   },
   student: {
     submission: () => request<StudentSubmissionView>("GET", "/api/student/submission"),
     save: (input: StudentSubmissionInput) => request<{ ok: true }>("PUT", "/api/student/submission", input),
     lessons: () => request<MyLessonsView>("GET", "/api/student/lessons"),
     reportAbsence: (id: string) => request<{ ok: true; late: boolean }>("POST", `/api/student/lessons/${id}/absence`, {}),
+    saveReflection: (lessonId: string, input: StudentReflectionInput) =>
+      request<{ ok: true }>("PUT", `/api/student/reflections/${lessonId}`, input),
+    questions: () => request<StudentQuestion[]>("GET", "/api/student/questions"),
+    ask: (body: string) => request<{ id: string }>("POST", "/api/student/questions", { body }),
+  },
+  reflections: (q: { studentId?: string; subjectId?: string; mine?: boolean; before?: string } = {}) => {
+    const p = new URLSearchParams();
+    if (q.studentId) p.set("studentId", q.studentId);
+    if (q.subjectId) p.set("subjectId", q.subjectId);
+    if (q.mine) p.set("mine", "1");
+    if (q.before) p.set("before", q.before);
+    const qs = p.toString();
+    return request<ReflectionListView>("GET", `/api/reflections${qs ? `?${qs}` : ""}`);
   },
   admin: {
     submissions: (week?: string) => request<SubmissionStatusView>("GET", `/api/admin/submissions${week ? `?week=${week}` : ""}`),
@@ -99,6 +118,13 @@ export const api = {
     deleteLesson: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/lessons/${id}`),
     weekOffs: (week?: string) => request<WeekOffDto>("GET", `/api/admin/week-offs${week ? `?week=${week}` : ""}`),
     saveWeekOffs: (dto: WeekOffDto) => request<WeekOffDto>("PUT", "/api/admin/week-offs", dto),
+    questions: () => request<AdminQuestionsView>("GET", "/api/admin/questions"),
+    assignQuestion: (id: string, teacherId: string) =>
+      request<{ ok: true }>("POST", `/api/admin/questions/${id}/assign`, { teacherId }),
+    approveAnswer: (id: string) => request<{ ok: true }>("POST", `/api/admin/questions/${id}/approve`, {}),
+    returnAnswer: (id: string, comment: string) =>
+      request<{ ok: true }>("POST", `/api/admin/questions/${id}/return`, { comment }),
+    answerCounts: (month: string) => request<AnswerCountsView>("GET", `/api/admin/questions/counts?month=${month}`),
   },
 };
 

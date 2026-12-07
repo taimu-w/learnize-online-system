@@ -28,6 +28,7 @@ export const SettingsSchema = z
     maxWeeklyPerSubject: z.number().int().min(1).max(7),
     morningReminderTime: hhmm,
     lessonReminderMinutesBefore: z.number().int().min(5).max(180),
+    questionDueDays: z.number().int().min(1).max(30),
     adminEmail: z.union([z.literal(""), z.string().trim().email("塾長のメールアドレスの形が正しくありません")]),
   })
   .superRefine((s, ctx) => {

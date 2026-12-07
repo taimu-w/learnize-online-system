@@ -16,6 +16,11 @@ export interface MyLesson {
   absenceDeadline: string;
   /** 欠席連絡の締め切り（開始1時間前）を過ぎている（今、連絡すると「直前の欠席」） */
   pastAbsenceDeadline: boolean;
+  /**
+   * 前回の振り返り（まだ終わっていない確定の授業だけ）。
+   * 講師には前回の「次回引き継ぎ」、生徒には前回の「できなかったところ」
+   */
+  previousNote: { lessonStartAt: string; text: string } | null;
 }
 
 export interface MyLessonsView {

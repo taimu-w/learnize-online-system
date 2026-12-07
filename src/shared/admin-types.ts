@@ -80,6 +80,8 @@ export interface SettingsDto {
   lessonReminderMinutesBefore: number;
   /** 塾長への通知の宛先（空なら送らない） */
   adminEmail: string;
+  /** 質問の回答の期限の目安（日） */
+  questionDueDays: number;
 }
 
 export interface AssignmentsDto {

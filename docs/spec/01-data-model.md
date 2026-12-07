@@ -36,6 +36,8 @@
 | 今週休み（塾長） | `WeekOff` |
 | 授業 | `Lesson` |
 | 通知の記録 | `NotificationLog`（`dedupeKey` で二重送信を防ぐ） |
+| 振り返り | `StudentReflection`、`TeacherReflection`（授業IDが主キー） |
+| 質問 | `Question`、`QuestionAnswer`（説明は `08-reflections-and-questions.md`） |
 
 ## 設計メモ
 
