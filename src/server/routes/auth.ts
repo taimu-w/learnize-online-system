@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppContext } from "../app.js";
-import { login, registerFirstTime, type AuthResult } from "../auth/service.js";
+import { login, type AuthResult } from "../auth/service.js";
 import { deleteSession, SESSION_COOKIE, SESSION_TTL_MS } from "../auth/session.js";
 import type { ApiError, MeResponse } from "../../shared/api.js";
 import type { User } from "../../generated/prisma/client.js";
@@ -18,26 +18,25 @@ export function toMe(user: User): MeResponse {
 
 const ERROR_MESSAGES: Record<string, string> = {
   INVALID_INPUT: "入力の内容を確認してください",
+  INVALID_BIRTH_DATE: "生年月日は8桁の数字で入れてください（例: 2008年4月15日 → 20080415）",
   INVALID_CREDENTIALS: "ログインコードまたは入力内容が違います",
-  NEEDS_REGISTRATION: "はじめてのログインです。初回登録をしてください",
-  ALREADY_REGISTERED: "初回登録は済んでいます。パスワードでログインしてください",
+  NO_BIRTH_DATE: "生年月日が登録されていないため、ログインできません。塾長に連絡してください",
   LOCKED: "続けて間違えたため、一時的にログインできません",
 };
 
 const STATUS: Record<string, number> = {
   INVALID_INPUT: 400,
   INVALID_CREDENTIALS: 401,
-  NEEDS_REGISTRATION: 409,
-  ALREADY_REGISTERED: 409,
+  INVALID_BIRTH_DATE: 400,
+  NO_BIRTH_DATE: 409,
   LOCKED: 423,
 };
 
-const LoginBody = z.object({ code: z.string().trim(), password: z.string() });
-const RegisterBody = z.object({
+/** 塾長は password、生徒・講師は birthDate を送る */
+const LoginBody = z.object({
   code: z.string().trim(),
-  familyNameKana: z.string(),
-  givenNameKana: z.string(),
-  password: z.string().max(200),
+  password: z.string().max(200).optional(),
+  birthDate: z.string().max(40).optional(),
 });
 
 export const authRoutes =
@@ -62,13 +61,7 @@ export const authRoutes =
     app.post("/login", async (req, reply) => {
       const body = LoginBody.safeParse(req.body);
       if (!body.success) return respond(reply, { ok: false, error: "INVALID_INPUT" });
-      return respond(reply, await login(ctx.db, ctx.clock, body.data.code, body.data.password));
-    });
-
-    app.post("/register", async (req, reply) => {
-      const body = RegisterBody.safeParse(req.body);
-      if (!body.success) return respond(reply, { ok: false, error: "INVALID_INPUT" });
-      return respond(reply, await registerFirstTime(ctx.db, ctx.clock, body.data));
+      return respond(reply, await login(ctx.db, ctx.clock, body.data));
     });
 
     app.post("/logout", async (req, reply) => {

@@ -19,6 +19,7 @@ import type {
 import type { LessonCheck, LessonDraft, ScheduleBoard } from "../shared/schedule-types";
 import type { MyLessonsView } from "../shared/lesson-types";
 import type { NotificationsView } from "../shared/notification-types";
+import type { MyProfile } from "../shared/profile-types";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -49,9 +50,14 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 
 export const api = {
   me: () => request<MeResponse>("GET", "/api/auth/me"),
-  login: (code: string, password: string) => request<MeResponse>("POST", "/api/auth/login", { code, password }),
-  register: (input: { code: string; familyNameKana: string; givenNameKana: string; password: string }) =>
-    request<MeResponse>("POST", "/api/auth/register", input),
+  /** 塾長は password、生徒・講師は birthDate */
+  login: (input: { code: string; password?: string; birthDate?: string }) => request<MeResponse>("POST", "/api/auth/login", input),
+  myPage: {
+    profile: () => request<MyProfile>("GET", "/api/me/profile"),
+    startEmailChange: (email: string) => request<{ ok: true; email: string }>("POST", "/api/me/email/start", { email }),
+    verifyEmail: (code: string) => request<{ ok: true; email: string }>("POST", "/api/me/email/verify", { code }),
+    cancelEmailChange: () => request<{ ok: true }>("DELETE", "/api/me/email/pending"),
+  },
   logout: () => request<{ ok: true }>("POST", "/api/auth/logout", {}),
   teacher: {
     submission: (week?: string) => request<TeacherSubmissionView>("GET", `/api/teacher/submission${week ? `?week=${week}` : ""}`),
@@ -71,7 +77,7 @@ export const api = {
       request<{ id: string }>("POST", "/api/admin/users", { role, ...input }),
     updateUser: (id: string, input: UserInput) => request<{ ok: true }>("PATCH", `/api/admin/users/${id}`, input),
     deleteUser: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/users/${id}`),
-    resetPassword: (id: string) => request<{ ok: true }>("POST", `/api/admin/users/${id}/reset-password`, {}),
+    unlockUser: (id: string) => request<{ ok: true }>("POST", `/api/admin/users/${id}/unlock`, {}),
     importCsv: (kind: CsvKind, csv: string, commit: boolean) =>
       request<CsvImportResult>("POST", `/api/admin/import/${kind}`, { csv, commit }),
     subjects: () => request<SubjectRow[]>("GET", "/api/admin/subjects"),

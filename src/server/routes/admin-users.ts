@@ -1,7 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";
-import { resetPassword } from "../auth/service.js";
+import { unlockUser } from "../auth/service.js";
+import { birthDateToYmd } from "../../shared/birthdate.js";
 import { normalizeInput, upsertUser, validateUserInput } from "../admin/users.js";
 import { importCsv } from "../admin/csv-import.js";
 import type { AdminUserRow } from "../../shared/admin-types.js";
@@ -14,12 +15,13 @@ const UserBody = z.object({
   familyNameKana: z.string(),
   givenNameKana: z.string(),
   email: z.string().default(""),
+  birthDate: z.string().default(""),
   track: z.string().optional(),
   school: z.string().optional(),
   grade: z.string().optional(),
 });
 
-/** 塾長: 生徒・講師の一覧・登録・編集・削除・パスワードリセット・CSV取り込み */
+/** 塾長: 生徒・講師の一覧・登録・編集・削除・ロック解除・CSV取り込み */
 export const adminUserRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -45,6 +47,7 @@ export const adminUserRoutes =
         track: u.student?.track ?? "",
         school: u.student?.school ?? "",
         grade: u.student?.grade ?? "",
+        birthDate: birthDateToYmd(u.birthDate),
         registered: u.registeredAt !== null,
         locked: u.lockedUntil !== null && u.lockedUntil > now,
       }));
@@ -55,7 +58,7 @@ export const adminUserRoutes =
       const body = UserBody.safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "入力を確認してください" });
       const input = normalizeInput(body.data);
-      const { errors } = validateUserInput(body.data.role, input);
+      const { errors } = validateUserInput(body.data.role, input, { requireBirthDate: true });
       if (await ctx.db.user.findUnique({ where: { loginCode: input.loginCode } })) {
         errors.push(`ID ${input.loginCode} はすでに使われています`);
       }
@@ -73,7 +76,7 @@ export const adminUserRoutes =
       if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "入力を確認してください" });
       const role = current.role;
       const input = normalizeInput({ ...body.data, loginCode: current.loginCode });
-      const { errors } = validateUserInput(role, input);
+      const { errors } = validateUserInput(role, input, { requireBirthDate: true });
       if (errors.length) return reply.code(400).send({ error: "INVALID_INPUT", message: errors.join("\n") });
       await upsertUser(ctx.db, role, input);
       return reply.send({ ok: true });
@@ -90,9 +93,10 @@ export const adminUserRoutes =
       return reply.send({ ok: true });
     });
 
-    app.post("/users/:id/reset-password", async (req, reply) => {
+    // 10回続けて間違えてロックされた生徒・講師を、30分待たずに解除する
+    app.post("/users/:id/unlock", async (req, reply) => {
       const { id } = req.params as { id: string };
-      const ok = await resetPassword(ctx.db, id);
+      const ok = await unlockUser(ctx.db, id);
       if (!ok) return reply.code(404).send({ error: "NOT_FOUND", message: "生徒・講師が見つかりません" });
       return reply.send({ ok: true });
     });

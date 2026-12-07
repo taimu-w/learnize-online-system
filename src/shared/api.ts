@@ -12,10 +12,10 @@ export interface MeResponse {
 /** 認証APIのエラーコード */
 export type AuthErrorCode =
   | "INVALID_INPUT" // 入力の形がおかしい
-  | "INVALID_CREDENTIALS" // コードかパスワード（またはふりがな）が違う
+  | "INVALID_BIRTH_DATE" // 生年月日の書き方が読めない
+  | "INVALID_CREDENTIALS" // コードかパスワード（塾長）・生年月日（生徒・講師）が違う
+  | "NO_BIRTH_DATE" // 生年月日が登録されていない（塾長が登録するまでログインできない）
   | "LOCKED" // ロック中
-  | "NEEDS_REGISTRATION" // 初回登録がまだ
-  | "ALREADY_REGISTERED" // 初回登録は済んでいる
   | "UNAUTHORIZED"
   | "FORBIDDEN";
 

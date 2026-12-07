@@ -14,6 +14,7 @@ const KIND_LABEL: Record<string, string> = {
   NO_SUBMISSION_NOTICE: "未提出の連絡",
   MORNING_REMINDER: "当日の朝",
   BEFORE_LESSON: "授業の前",
+  EMAIL_CHANGED: "メールアドレスの変更",
 };
 const STATUS: Record<string, { label: string; cls: string }> = {
   SENT: { label: "送信済み", cls: "text-emerald-700" },

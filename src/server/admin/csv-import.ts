@@ -5,8 +5,9 @@ import { normalizeInput, upsertUser, validateUserInput } from "./users.js";
 
 /**
  * 旧システムのCSVの列（1行目は見出し、2行目以降がデータ）
- * 生徒: A ID / B 姓 / C 名 / D ふりがな(みょうじ) / E ふりがな(なまえ) / F メール / G 文理 / H 学校 / I 学年
- * 講師: A ID / B メール / C 姓 / D 名 / E ふりがな(みょうじ) / F ふりがな(なまえ)
+ * 生徒: A ID / B 姓 / C 名 / D ふりがな(みょうじ) / E ふりがな(なまえ) / F メール / G 文理 / H 学校 / I 学年 / J 生年月日
+ * 講師: A ID / B メール / C 姓 / D 名 / E ふりがな(みょうじ) / F ふりがな(なまえ) / G 生年月日
+ * 生年月日は旧システムに無いので最後の列に足す。空でも取り込める（入れるまでログインできない）
  */
 function rowToInput(kind: CsvKind, r: string[]): UserInput {
   const c = (i: number) => r[i] ?? "";
@@ -21,6 +22,7 @@ function rowToInput(kind: CsvKind, r: string[]): UserInput {
       track: c(6),
       school: c(7),
       grade: c(8),
+      birthDate: c(9),
     };
   }
   return {
@@ -30,6 +32,7 @@ function rowToInput(kind: CsvKind, r: string[]): UserInput {
     givenName: c(3),
     familyNameKana: c(4),
     givenNameKana: c(5),
+    birthDate: c(6),
   };
 }
 
@@ -44,7 +47,7 @@ export function parseCsv(text: string): string[][] {
 
 /**
  * CSVを確かめ、commit が true でエラーが0件なら取り込む。
- * 既にあるIDは上書き（パスワードと初回登録の状態は変えない）。
+ * 既にあるIDは上書き（ログインの状態は変えない。生年月日が空なら今の値を残す）。
  */
 export async function importCsv(db: Db, kind: CsvKind, text: string, commit: boolean): Promise<CsvImportResult> {
   const role = kind === "students" ? "STUDENT" : "TEACHER";

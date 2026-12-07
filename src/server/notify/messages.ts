@@ -114,3 +114,35 @@ export function beforeLessonReminder(who: "STUDENT" | "TEACHER", name: string, l
     text: compose(name, [`あと${minutes}分ほどで授業が始まります。`, "", `・${fmtLesson(l, who)}`], appUrl),
   };
 }
+
+/** マイページでのメールアドレスの変更: 新しいアドレスに送る確認コード */
+export function emailVerificationCode(name: string, code: string, minutes: number) {
+  return {
+    subject: "【確認コード】メールアドレスの変更",
+    text: compose(name, [
+      "メールアドレスの変更を受け付けました。",
+      "アプリのマイページで、次の確認コードを入れてください。",
+      "",
+      `確認コード: ${code}`,
+      "",
+      `このコードは${minutes}分間有効です。`,
+      "心当たりがない場合は、このメールを無視してください（メールアドレスは変わりません）。",
+    ]),
+  };
+}
+
+/** メールアドレスが変わったことを、前のアドレスに知らせる */
+export function emailChangedNotice(name: string, newEmail: string, appUrl?: string) {
+  return {
+    subject: "メールアドレスを変更しました",
+    text: compose(
+      name,
+      [
+        `アプリに登録しているメールアドレスを ${newEmail} に変更しました。`,
+        "これからのお知らせは新しいアドレスに届きます。",
+        "心当たりがない場合は、塾長に連絡してください。",
+      ],
+      appUrl,
+    ),
+  };
+}

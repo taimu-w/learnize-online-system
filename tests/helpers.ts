@@ -18,6 +18,9 @@ export function fakeClock(start = new Date("2026-12-07T09:00:00+09:00")) {
 }
 
 export const ADMIN = { code: "9999", password: "admin-pass" };
+/** テスト用の生徒・講師の生年月日（ログインに使う）。架空の値 */
+export const TEST_BIRTH_YMD = "2010-04-15";
+export const TEST_BIRTH = new Date(`${TEST_BIRTH_YMD}T00:00:00Z`);
 
 export async function setupTestApp() {
   const db: Db = createDb(process.env.TEST_DATABASE_URL!);
@@ -43,6 +46,7 @@ export async function resetData(db: Db) {
       familyNameKana: "やまだ",
       givenNameKana: "はなこ",
       email: "student01@example.com",
+      birthDate: TEST_BIRTH,
       student: { create: { grade: "高校1年" } },
     },
   });
@@ -55,6 +59,7 @@ export async function resetData(db: Db) {
       familyNameKana: "さとう",
       givenNameKana: "いちろう",
       email: "teacher101@example.com",
+      birthDate: TEST_BIRTH,
     },
   });
   return { student, teacher };
@@ -70,15 +75,11 @@ export async function adminClient(app: InjectApp) {
     app.inject({ method, url, payload, headers: { cookie: `sid=${sid}` } });
 }
 
-/** 指定のコードでログインし、Cookie付きでリクエストする関数を返す（初回登録もする） */
-export async function userClient(app: InjectApp, code: string, familyNameKana: string, givenNameKana: string) {
-  const res = await app.inject({
-    method: "POST",
-    url: "/api/auth/register",
-    payload: { code, familyNameKana, givenNameKana, password: "pw" },
-  });
-  if (res.statusCode !== 200) throw new Error(`登録できません: ${res.body}`);
+/** 指定のコードと生年月日でログインし、Cookie付きでリクエストする関数を返す */
+export async function userClient(app: InjectApp, code: string, birthDate = TEST_BIRTH_YMD) {
+  const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code, birthDate } });
+  if (res.statusCode !== 200) throw new Error(`ログインできません: ${res.body}`);
   const sid = res.cookies.find((c) => c.name === "sid")!.value;
-  return (method: "GET" | "PUT" | "POST", url: string, payload?: object) =>
+  return (method: "GET" | "PUT" | "POST" | "DELETE", url: string, payload?: object) =>
     app.inject({ method, url, payload, headers: { cookie: `sid=${sid}` } });
 }

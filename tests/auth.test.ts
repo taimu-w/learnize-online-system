@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { ADMIN, resetData, setupTestApp } from "./helpers.js";
+import { ADMIN, resetData, setupTestApp, TEST_BIRTH_YMD } from "./helpers.js";
 
 const { db, clock, app } = await setupTestApp();
 let ids: Awaited<ReturnType<typeof resetData>>;
@@ -20,89 +20,82 @@ function cookieOf(res: { cookies: { name: string; value: string }[] }) {
   return c ? `sid=${c.value}` : "";
 }
 
-const registerStudent = (password = "pass1") =>
-  post("/api/auth/register", { code: "01", familyNameKana: "やまだ", givenNameKana: "はなこ", password });
+const loginStudent = (birthDate = "20100415") => post("/api/auth/login", { code: "01", birthDate });
+const adminCookie = async () => cookieOf(await post("/api/auth/login", { code: ADMIN.code, password: ADMIN.password }));
 
-describe("初回登録", () => {
-  it("未登録の生徒がパスワードでログインしようとすると、初回登録を求められる", async () => {
-    const res = await post("/api/auth/login", { code: "01", password: "x" });
-    expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe("NEEDS_REGISTRATION");
-  });
-
-  it("ひらがなが合えばパスワードを設定してログインできる", async () => {
-    const res = await registerStudent();
+describe("生徒・講師は生年月日でログインする", () => {
+  it("生徒はコード＋生年月日でログインでき、はじめてのログインの日時が残る", async () => {
+    const res = await loginStudent();
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ role: "STUDENT", loginCode: "01" });
     const me = await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: cookieOf(res) } });
     expect(me.json().loginCode).toBe("01");
-
-    const login = await post("/api/auth/login", { code: "01", password: "pass1" });
-    expect(login.statusCode).toBe(200);
-  });
-
-  it("みょうじかなまえの片方でも違えば登録できない", async () => {
-    const res = await post("/api/auth/register", {
-      code: "01",
-      familyNameKana: "やまだ",
-      givenNameKana: "はなこx",
-      password: "p",
-    });
-    expect(res.statusCode).toBe(401);
     const user = await db.user.findUniqueOrThrow({ where: { id: ids.student.id } });
-    expect(user.registeredAt).toBeNull();
-    expect(user.passwordHash).toBeNull();
+    expect(user.registeredAt).not.toBeNull();
   });
 
-  it("登録済みなら、もう一度初回登録はできない（なりすましでパスワードを上書きできない）", async () => {
-    await registerStudent();
-    const res = await registerStudent("other");
-    expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe("ALREADY_REGISTERED");
+  it.each(["2010-04-15", "2010/4/15", "2010年4月15日", "２０１００４１５"])("いろいろな書き方を受け付ける: %s", async (birthDate) => {
+    expect((await loginStudent(birthDate)).statusCode).toBe(200);
   });
 
-  it("講師も3桁のコードで初回登録できる", async () => {
-    const res = await post("/api/auth/register", {
-      code: "101",
-      familyNameKana: "さとう",
-      givenNameKana: "いちろう",
-      password: "t",
-    });
+  it("講師も3桁のコード＋生年月日でログインできる", async () => {
+    const res = await post("/api/auth/login", { code: "101", birthDate: TEST_BIRTH_YMD });
     expect(res.json().role).toBe("TEACHER");
   });
 
-  it("塾長のコードでは初回登録できない", async () => {
-    const res = await post("/api/auth/register", {
-      code: ADMIN.code,
-      familyNameKana: "a",
-      givenNameKana: "b",
-      password: "p",
-    });
+  it("生年月日が違えばログインできない", async () => {
+    const res = await loginStudent("20100416");
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("生年月日の書き方が読めないときは、失敗として数えず書き方を伝える", async () => {
+    const res = await loginStudent("2010415");
     expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe("INVALID_BIRTH_DATE");
+    const user = await db.user.findUniqueOrThrow({ where: { id: ids.student.id } });
+    expect(user.failedLoginCount).toBe(0);
+  });
+
+  it("生年月日が登録されていない生徒はログインできない（塾長に連絡）", async () => {
+    await db.user.update({ where: { id: ids.student.id }, data: { birthDate: null } });
+    const res = await loginStudent();
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe("NO_BIRTH_DATE");
+  });
+
+  it("生徒・講師はパスワードではログインできない", async () => {
+    await db.user.update({ where: { id: ids.student.id }, data: { passwordHash: "x" } });
+    const res = await post("/api/auth/login", { code: "01", password: "x" });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("初回登録の画面・APIはもう無い", async () => {
+    const res = await post("/api/auth/register", { code: "01", familyNameKana: "やまだ", givenNameKana: "はなこ", password: "p" });
+    expect(res.statusCode).toBe(404);
   });
 });
 
-describe("ログイン", () => {
-  it("塾長は環境変数のコードと初期パスワードでログインできる", async () => {
+describe("塾長はパスワードでログインする", () => {
+  it("環境変数のコードと初期パスワードでログインできる", async () => {
     const res = await post("/api/auth/login", { code: ADMIN.code, password: ADMIN.password });
     expect(res.statusCode).toBe(200);
     expect(res.json().role).toBe("ADMIN");
   });
 
-  it("パスワードが違えばログインできない", async () => {
-    await registerStudent();
-    const res = await post("/api/auth/login", { code: "01", password: "wrong" });
-    expect(res.statusCode).toBe(401);
+  it("パスワードが違えば・生年月日では、ログインできない", async () => {
+    expect((await post("/api/auth/login", { code: ADMIN.code, password: "wrong" })).statusCode).toBe(401);
+    expect((await post("/api/auth/login", { code: ADMIN.code, birthDate: TEST_BIRTH_YMD })).statusCode).toBe(401);
   });
+});
 
+describe("ログイン（共通）", () => {
   it("存在しないコード・桁数違いはログインできない", async () => {
-    expect((await post("/api/auth/login", { code: "02", password: "x" })).statusCode).toBe(401);
-    expect((await post("/api/auth/login", { code: "12345", password: "x" })).statusCode).toBe(400);
+    expect((await post("/api/auth/login", { code: "02", birthDate: TEST_BIRTH_YMD })).statusCode).toBe(401);
+    expect((await post("/api/auth/login", { code: "12345", birthDate: TEST_BIRTH_YMD })).statusCode).toBe(400);
   });
 
   it("ログアウトするとセッションが使えなくなる", async () => {
-    const reg = await registerStudent();
-    const cookie = cookieOf(reg);
+    const cookie = cookieOf(await loginStudent());
     await post("/api/auth/logout", {}, cookie);
     const me = await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie } });
     expect(me.statusCode).toBe(401);
@@ -110,72 +103,50 @@ describe("ログイン", () => {
 });
 
 describe("10回連続で間違えると30分ロック", () => {
-  it("9回までは失敗、10回目でロックされ、正しいパスワードでも入れない。30分後に解除される", async () => {
-    await registerStudent();
+  it("9回までは失敗、10回目でロックされ、正しい生年月日でも入れない。30分後に解除される", async () => {
     for (let i = 0; i < 9; i++) {
-      expect((await post("/api/auth/login", { code: "01", password: "wrong" })).statusCode).toBe(401);
+      expect((await loginStudent("20000101")).statusCode).toBe(401);
     }
-    const tenth = await post("/api/auth/login", { code: "01", password: "wrong" });
+    const tenth = await loginStudent("20000101");
     expect(tenth.statusCode).toBe(423);
     expect(tenth.json().lockedUntil).toBeTruthy();
 
-    expect((await post("/api/auth/login", { code: "01", password: "pass1" })).statusCode).toBe(423);
+    expect((await loginStudent()).statusCode).toBe(423);
 
     clock.advance(29 * 60 * 1000);
-    expect((await post("/api/auth/login", { code: "01", password: "pass1" })).statusCode).toBe(423);
+    expect((await loginStudent()).statusCode).toBe(423);
 
     clock.advance(60 * 1000);
-    expect((await post("/api/auth/login", { code: "01", password: "pass1" })).statusCode).toBe(200);
+    expect((await loginStudent()).statusCode).toBe(200);
   });
 
   it("途中で成功すると回数は0に戻る", async () => {
-    await registerStudent();
-    for (let i = 0; i < 9; i++) await post("/api/auth/login", { code: "01", password: "wrong" });
-    expect((await post("/api/auth/login", { code: "01", password: "pass1" })).statusCode).toBe(200);
+    for (let i = 0; i < 9; i++) await loginStudent("20000101");
+    expect((await loginStudent()).statusCode).toBe(200);
     for (let i = 0; i < 9; i++) {
-      expect((await post("/api/auth/login", { code: "01", password: "wrong" })).statusCode).toBe(401);
+      expect((await loginStudent("20000101")).statusCode).toBe(401);
     }
   });
 
-  it("初回登録のふりがな間違いも回数に数える", async () => {
-    for (let i = 0; i < 9; i++) {
-      const r = await post("/api/auth/register", { code: "01", familyNameKana: "x", givenNameKana: "y", password: "p" });
-      expect(r.statusCode).toBe(401);
-    }
-    const r = await post("/api/auth/register", { code: "01", familyNameKana: "x", givenNameKana: "y", password: "p" });
-    expect(r.statusCode).toBe(423);
-    expect((await registerStudent()).statusCode).toBe(423);
+  it("塾長も10回でロックされる", async () => {
+    for (let i = 0; i < 10; i++) await post("/api/auth/login", { code: ADMIN.code, password: "wrong" });
+    expect((await post("/api/auth/login", { code: ADMIN.code, password: ADMIN.password })).statusCode).toBe(423);
   });
 });
 
-describe("塾長によるパスワードのリセット", () => {
-  async function adminCookie() {
-    return cookieOf(await post("/api/auth/login", { code: ADMIN.code, password: ADMIN.password }));
-  }
-
-  it("リセットすると初回登録前に戻り、ログイン中のセッションも切れ、ひらがな照合からやり直せる", async () => {
-    const studentCookie = cookieOf(await registerStudent());
-    const res = await post(`/api/admin/users/${ids.student.id}/reset-password`, {}, await adminCookie());
+describe("塾長によるロック解除", () => {
+  it("ロック中の生徒を、30分待たずに解除できる", async () => {
+    for (let i = 0; i < 10; i++) await loginStudent("20000101");
+    expect((await loginStudent()).statusCode).toBe(423);
+    const res = await post(`/api/admin/users/${ids.student.id}/unlock`, {}, await adminCookie());
     expect(res.statusCode).toBe(200);
-
-    const me = await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: studentCookie } });
-    expect(me.statusCode).toBe(401);
-    expect((await post("/api/auth/login", { code: "01", password: "pass1" })).json().error).toBe("NEEDS_REGISTRATION");
-    expect((await registerStudent("newpass")).statusCode).toBe(200);
+    expect((await loginStudent()).statusCode).toBe(200);
   });
 
-  it("ロック中の生徒もリセットで解除される", async () => {
-    await registerStudent();
-    for (let i = 0; i < 10; i++) await post("/api/auth/login", { code: "01", password: "wrong" });
-    await post(`/api/admin/users/${ids.student.id}/reset-password`, {}, await adminCookie());
-    expect((await registerStudent("again")).statusCode).toBe(200);
-  });
-
-  it("塾長以外はリセットできない", async () => {
-    const studentCookie = cookieOf(await registerStudent());
-    const res = await post(`/api/admin/users/${ids.teacher.id}/reset-password`, {}, studentCookie);
-    expect(res.statusCode).toBe(403);
-    const anon = await post(`/api/admin/users/${ids.teacher.id}/reset-password`, {});
-    expect(anon.statusCode).toBe(401);
+  it("塾長以外は解除できない。パスワードリセットのAPIはもう無い", async () => {
+    const studentCookie = cookieOf(await loginStudent());
+    expect((await post(`/api/admin/users/${ids.teacher.id}/unlock`, {}, studentCookie)).statusCode).toBe(403);
+    expect((await post(`/api/admin/users/${ids.teacher.id}/unlock`, {})).statusCode).toBe(401);
+    expect((await post(`/api/admin/users/${ids.teacher.id}/reset-password`, {}, await adminCookie())).statusCode).toBe(404);
   });
 });

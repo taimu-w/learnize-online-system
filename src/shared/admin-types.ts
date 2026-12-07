@@ -13,6 +13,9 @@ export interface AdminUserRow {
   track: string;
   school: string;
   grade: string;
+  /** 生年月日 "YYYY-MM-DD"（未登録なら null。ログインに使う） */
+  birthDate: string | null;
+  /** 一度でもログインしたか */
   registered: boolean;
   locked: boolean;
 }
@@ -25,6 +28,8 @@ export interface UserInput {
   familyNameKana: string;
   givenNameKana: string;
   email: string;
+  /** 生年月日。入力はいろいろな書き方を受け付け、"YYYY-MM-DD" にそろえる。空ならログインできない */
+  birthDate: string;
   track?: string;
   school?: string;
   grade?: string;

@@ -26,9 +26,9 @@ model User {
   role             Role
   /// ログインコード。先頭0を失わないよう文字列で持つ
   loginCode        String    @unique
-  /// パスワードのハッシュ（argon2）。初回登録前・リセット後は null
+  /// パスワードのハッシュ（argon2）。塾長だけが使う（生徒・講師は生年月日でログインするので null）
   passwordHash     String?
-  /// 初回登録（ひらがな照合＋パスワード設定）が済んだ日時。null なら未登録
+  /// はじめてログインした日時（塾長の画面の「ログイン済み」に使う）。null ならまだ
   registeredAt     DateTime?
   /// 連続で失敗した回数（10回で30分ロック）
   failedLoginCount Int       @default(0)
@@ -39,6 +39,8 @@ model User {
   familyNameKana String  @default("") // ふりがな（みょうじ）
   givenNameKana  String  @default("") // ふりがな（なまえ）
   email          String? // 通知メールの宛先
+  /// 生年月日。生徒・講師はコード＋生年月日でログインする（塾長は使わない）。null ならログインできない
+  birthDate      DateTime? @db.Date
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -63,6 +65,22 @@ model User {
   lessonsAsTeacher Lesson[] @relation("LessonTeacher")
 
   notifications NotificationLog[]
+
+  emailVerification EmailVerification?
+}
+
+/// メールアドレスの変更の確認（マイページから）。新しいアドレスに送った確認コードが合ったら変更する
+model EmailVerification {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  newEmail  String
+  /// 確認コード（6桁）の SHA-256
+  codeHash  String
+  expiresAt DateTime
+  /// 間違えた回数（5回で無効）
+  attempts  Int      @default(0)
+  /// 最後にコードを送った日時（送り直しの間隔を空けるため）
+  sentAt    DateTime
 }
 
 /// 生徒だけが持つ項目（アプリ内で表示する）

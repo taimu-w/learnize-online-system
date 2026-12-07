@@ -2,10 +2,11 @@ import { useState } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton } from "../../ui";
 import type { CsvImportResult, CsvKind } from "../../../shared/admin-types";
+import { formatBirthDate } from "../../../shared/birthdate";
 
 const COLUMNS: Record<CsvKind, string> = {
-  students: "A: ID（2桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年",
-  teachers: "A: ID（3桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ）",
+  students: "A: ID（2桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年 / J: 生年月日",
+  teachers: "A: ID（3桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ） / G: 生年月日",
 };
 
 export function ImportPage() {
@@ -111,6 +112,7 @@ export function ImportPage() {
                 <th>名前</th>
                 <th>ふりがな</th>
                 <th>メール</th>
+                <th>生年月日</th>
                 {kind === "students" && <th>学年</th>}
                 <th>扱い</th>
                 <th>確認</th>
@@ -128,6 +130,7 @@ export function ImportPage() {
                     {r.input.familyNameKana} {r.input.givenNameKana}
                   </td>
                   <td>{r.input.email}</td>
+                  <td className="whitespace-nowrap">{/^\d{4}-\d{2}-\d{2}$/.test(r.input.birthDate) ? formatBirthDate(r.input.birthDate) : r.input.birthDate}</td>
                   {kind === "students" && <td>{r.input.grade}</td>}
                   <td>{r.action === "create" ? "追加" : "上書き"}</td>
                   <td className="text-xs">
