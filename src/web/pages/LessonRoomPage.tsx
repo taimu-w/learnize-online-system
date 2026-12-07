@@ -10,8 +10,8 @@ import { useAuth } from "../auth";
 import { formatDateTime } from "../format";
 import { MathText } from "../MathText";
 import { RealtimeSocket, type SocketStatus } from "../rtc/socket";
-import { canShareScreen, getLocalMedia, listDevices, PeerMesh, preferredDevice, setPreferredDevice, type DeviceKind, type RemoteMedia } from "../rtc/mesh";
-import { ControlButton, MicMeter, StreamAudio, StreamVideo, useSpeaking, VideoTile } from "../room/media-ui";
+import { canShareScreen, getLocalMedia, PeerMesh, preferredDevice, setPreferredDevice, type RemoteMedia } from "../rtc/mesh";
+import { ControlButton, DevicePicker, MicMeter, StreamAudio, StreamVideo, useSpeaking, VideoTile } from "../room/media-ui";
 import { Whiteboard } from "../room/Whiteboard";
 import { applyWbOp, emptyBoard, type WbBoard, type WbItem, type WbOp } from "../../shared/whiteboard";
 import type { LessonRoomInfo, MediaState, PeerInfo, RoomChatMessage, ServerMsg } from "../../shared/realtime-types";
@@ -161,34 +161,6 @@ function Preview({ mic, cam, onMic, onCam }: { mic: boolean; cam: boolean; onMic
   );
 }
 
-/** カメラ・マイクが2つ以上あるときだけ、選ぶ欄を出す */
-function DevicePicker({ kind, value, refreshKey, onChange }: { kind: DeviceKind; value: string; refreshKey: unknown; onChange: (id: string) => void }) {
-  const [devices, setDevices] = useState<{ id: string; label: string }[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    const load = () => listDevices(kind).then((d) => !cancelled && setDevices(d)).catch(() => undefined);
-    load();
-    navigator.mediaDevices?.addEventListener?.("devicechange", load);
-    return () => {
-      cancelled = true;
-      navigator.mediaDevices?.removeEventListener?.("devicechange", load);
-    };
-  }, [kind, refreshKey]);
-  if (devices.length < 2) return null;
-  return (
-    <label className="flex items-center gap-2 text-sm text-slate-300">
-      <span className="w-14 shrink-0">{kind === "videoinput" ? "カメラ" : "マイク"}</span>
-      <select className="min-w-0 flex-1 rounded-lg bg-slate-800 px-2 py-1.5 text-slate-100" value={devices.some((d) => d.id === value) ? value : ""} onChange={(e) => onChange(e.target.value)}>
-        <option value="">いつもの（自動）</option>
-        {devices.map((d) => (
-          <option key={d.id} value={d.id}>
-            {d.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 function EndedScreen({ role, reason, lessonId, onRejoin }: { role: Role; reason: string; lessonId: string; onRejoin: () => void }) {
   const nav = useNavigate();

@@ -1,6 +1,7 @@
 /** ルーム・自習室で共通の小さな部品（ビデオの枠、音声、ボタン） */
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
+import { listDevices, type DeviceKind } from "../rtc/mesh";
 
 /** MediaStream を流す video（自分の映像は muted で左右反転） */
 export function StreamVideo({ stream, muted = true, mirror = false, className = "", contain = false }: { stream: MediaStream | null; muted?: boolean; mirror?: boolean; className?: string; contain?: boolean }) {
@@ -182,5 +183,34 @@ export function MicMeter({ stream }: { stream: MediaStream | null }) {
         <div className="h-full rounded-full bg-emerald-400 transition-[width] duration-100" style={{ width: `${Math.round(level * 100)}%` }} />
       </div>
     </div>
+  );
+}
+
+/** カメラ・マイクが2つ以上あるときだけ、選ぶ欄を出す */
+export function DevicePicker({ kind, value, refreshKey, onChange, light = false }: { kind: DeviceKind; value: string; refreshKey: unknown; onChange: (id: string) => void; light?: boolean }) {
+  const [devices, setDevices] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => listDevices(kind).then((d) => !cancelled && setDevices(d)).catch(() => undefined);
+    load();
+    navigator.mediaDevices?.addEventListener?.("devicechange", load);
+    return () => {
+      cancelled = true;
+      navigator.mediaDevices?.removeEventListener?.("devicechange", load);
+    };
+  }, [kind, refreshKey]);
+  if (devices.length < 2) return null;
+  return (
+    <label className={`flex items-center gap-2 text-sm ${light ? "text-slate-700" : "text-slate-300"}`}>
+      <span className="w-14 shrink-0">{kind === "videoinput" ? "カメラ" : "マイク"}</span>
+      <select className={`min-w-0 flex-1 rounded-lg px-2 py-1.5 ${light ? "border border-slate-300 bg-white text-slate-800" : "bg-slate-800 text-slate-100"}`} value={devices.some((d) => d.id === value) ? value : ""} onChange={(e) => onChange(e.target.value)}>
+        <option value="">いつもの（自動）</option>
+        {devices.map((d) => (
+          <option key={d.id} value={d.id}>
+            {d.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

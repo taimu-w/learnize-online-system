@@ -7,8 +7,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { RealtimeSocket, type SocketStatus } from "../rtc/socket";
-import { getLocalMedia, PeerMesh, type RemoteMedia } from "../rtc/mesh";
-import { ControlButton, StreamAudio, useSpeaking } from "../room/media-ui";
+import { getLocalMedia, PeerMesh, preferredDevice, setPreferredDevice, type RemoteMedia } from "../rtc/mesh";
+import { ControlButton, DevicePicker, StreamAudio, useSpeaking } from "../room/media-ui";
 import { AVATAR_COLORS, AVATAR_EMOJIS, type AvatarDto, type StudySpaceView } from "../../shared/room-types";
 import type { PeerInfo, ServerMsg } from "../../shared/realtime-types";
 import { AVATAR_RADIUS, doorRect, MAP_HEIGHT, MAP_WIDTH, OBSTACLES, stepToward, TALK_RADIUS, ZONES, zoneAt, type Rect } from "../../shared/study-map";
@@ -103,6 +103,7 @@ export function StudySpacePage() {
                   <input type="checkbox" checked={mic} onChange={(e) => setMic(e.target.checked)} />
                   マイクをオンにして入る
                 </label>
+                {mic && <MicChoice />}
                 <button
                   type="button"
                   onClick={() => {
@@ -746,4 +747,20 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
     } else line += ch;
   }
   if (line) ctx.fillText(line, x, yy);
+}
+
+function MicChoice() {
+  const [id, setId] = useState(() => preferredDevice("audioinput") ?? "");
+  return (
+    <DevicePicker
+      kind="audioinput"
+      value={id}
+      refreshKey={null}
+      light
+      onChange={(v) => {
+        setPreferredDevice("audioinput", v || null);
+        setId(v);
+      }}
+    />
+  );
 }
