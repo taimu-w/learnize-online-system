@@ -18,6 +18,7 @@ import type {
 } from "../shared/submission-types";
 import type { LessonCheck, LessonDraft, ScheduleBoard } from "../shared/schedule-types";
 import type { MyLessonsView } from "../shared/lesson-types";
+import type { NotificationsView } from "../shared/notification-types";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -84,6 +85,7 @@ export const api = {
       request<{ teacherIds: string[] }>("PUT", `/api/admin/assignments/${studentId}/${subjectId}`, { teacherIds }),
     settings: () => request<SettingsDto>("GET", "/api/admin/settings"),
     saveSettings: (s: SettingsDto) => request<SettingsDto>("PUT", "/api/admin/settings", s),
+    notifications: () => request<NotificationsView>("GET", "/api/admin/notifications"),
     schedule: (week?: string) => request<ScheduleBoard>("GET", `/api/admin/schedule${week ? `?week=${week}` : ""}`),
     runSchedule: (weekStart: string) =>
       request<{ created: number; unmetFirst: number }>("POST", "/api/admin/schedule/run", { weekStart }),

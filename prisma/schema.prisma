@@ -146,6 +146,13 @@ model AppSettings {
   /// 教科ごとの希望回数の上限（週）
   maxWeeklyPerSubject Int @default(3)
 
+  /// 授業当日の朝のリマインドの時刻（Q9回答）
+  morningReminderTime         String @default("08:00")
+  /// 授業の何分前にリマインドを送るか
+  lessonReminderMinutesBefore Int    @default(30)
+  /// 塾長への通知の宛先（空なら送らない。Q10回答: 管理画面で設定）
+  adminEmail                  String @default("")
+
   updatedAt DateTime @updatedAt
 }
 
@@ -330,15 +337,31 @@ model Lesson {
 
 // ───────── 通知 ─────────
 
-/// 送った通知の記録。dedupeKey が同じものは二度送らない
+/// 通知の記録（送る予定のものも含む）。dedupeKey が同じものは二度送らない
 model NotificationLog {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   kind      String // 例: WEEK_CONFIRMED, TEACHER_REMINDER …
-  dedupeKey String   @unique
+  dedupeKey String    @unique
   userId    String?
-  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   toEmail   String
-  sentAt    DateTime @default(now())
-  status    String   @default("SENT") // SENT / FAILED / SKIPPED
+  subject   String    @default("")
+  body      String    @default("")
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+  /// PENDING（送る前）/ SENT / FAILED（3回失敗）/ NOT_CONFIGURED（Gmail未設定のため送っていない）
+  status    String    @default("PENDING")
+  attempts  Int       @default(0)
   error     String?
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+/// 定時の処理を実行した記録。key が同じものは二度実行しない（例: grade-promotion:2027）
+model JobRun {
+  key     String   @id
+  ranAt   DateTime @default(now())
+  /// 結果の要約（JSON文字列）
+  summary String?
 }

@@ -11,6 +11,7 @@ import { TeacherShiftPage } from "./pages/TeacherShiftPage";
 import { MyLessonsPage } from "./pages/MyLessonsPage";
 import { SubmissionsPage } from "./pages/admin/SubmissionsPage";
 import { SchedulePage } from "./pages/admin/SchedulePage";
+import { NotificationsPage } from "./pages/admin/NotificationsPage";
 import { AdminLayout } from "./pages/admin/AdminLayout";
 import { UsersPage } from "./pages/admin/UsersPage";
 import { ImportPage } from "./pages/admin/ImportPage";
@@ -55,6 +56,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="settings" element={<SettingsPage />} />
             <Route path="week-off" element={<WeekOffPage />} />
             <Route path="schedule" element={<SchedulePage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="submissions" element={<SubmissionsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

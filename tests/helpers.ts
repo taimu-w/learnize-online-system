@@ -30,7 +30,7 @@ export async function setupTestApp() {
 /** テストの前にデータを空にし、塾長とダミーの生徒・講師を作る（実名は使わない） */
 export async function resetData(db: Db) {
   await db.$executeRawUnsafe(
-    `TRUNCATE "User", "Subject", "Week", "AppSettings" CASCADE`,
+    `TRUNCATE "User", "Subject", "Week", "AppSettings", "JobRun" CASCADE`,
   );
   await ensureAdmin(db, { ADMIN_LOGIN_CODE: ADMIN.code, ADMIN_INITIAL_PASSWORD: ADMIN.password });
   await ensureDefaults(db);

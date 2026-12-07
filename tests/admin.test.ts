@@ -242,7 +242,21 @@ describe("設定", () => {
       noSubmissionNoticeTime: "07:00",
       maxParallelLessons: 2,
       maxWeeklyPerSubject: 3,
+      morningReminderTime: "08:00",
+      lessonReminderMinutesBefore: 30,
+      adminEmail: "",
     });
+  });
+
+  it("塾長への通知の宛先を設定・変更できる（空も可）", async () => {
+    const s = (await req("GET", "/api/admin/settings")).json();
+    const ok = await req("PUT", "/api/admin/settings", { ...s, adminEmail: "owner@example.com" });
+    expect(ok.json().adminEmail).toBe("owner@example.com");
+    expect((await req("PUT", "/api/admin/settings", { ...s, adminEmail: "not-an-email" })).statusCode).toBe(400);
+    expect((await req("PUT", "/api/admin/settings", { ...s, adminEmail: "" })).json().adminEmail).toBe("");
+    const late = await req("PUT", "/api/admin/settings", { ...s, morningReminderTime: "17:30" });
+    expect(late.statusCode).toBe(400);
+    expect(late.json().message).toContain("朝のリマインド");
   });
 
   it("変更できる", async () => {

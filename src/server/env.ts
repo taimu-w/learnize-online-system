@@ -8,6 +8,14 @@ const EnvSchema = z.object({
   ADMIN_LOGIN_CODE: z.string().regex(/^[0-9]{4}$/, "ADMIN_LOGIN_CODE は4桁の数字"),
   /** 塾長の初期パスワード。DBに塾長がいないときだけ使う */
   ADMIN_INITIAL_PASSWORD: z.string().min(1),
+  /** メールの送信元（塾用の Gmail アドレス）。未設定ならメールは送らず記録だけ残す */
+  GMAIL_USER: z.string().email().optional().or(z.literal("").transform(() => undefined)),
+  /** Gmail のアプリパスワード（16文字）。コードやチャットには書かない */
+  GMAIL_APP_PASSWORD: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** メールの差出人の表示名 */
+  MAIL_FROM_NAME: z.string().default("オンライン学習塾"),
+  /** メールに載せるアプリのURL（例: https://xxxx.onrender.com） */
+  APP_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

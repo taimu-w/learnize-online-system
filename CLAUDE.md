@@ -60,6 +60,9 @@ TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/
 | `prisma/schema.prisma` | データ設計（説明は `docs/spec/01-data-model.md`） |
 | `src/shared/` | 画面とサーバーで共通の型・関数（役割の判別、ひらがなの照合など） |
 | `src/server/` | Fastify。`app.ts` が組み立て、`routes/` がAPI、`auth/` が認証 |
+| `src/server/jobs/` | 1分ごとの定時の処理（学年の更新、催促・リマインド） |
+| `src/server/notify/` | 通知（出来事 → メールの文面 → 送信待ち → Gmail で送信） |
+| `src/scheduler/` | 自動調整（画面・DBに依存しない純粋な処理） |
 | `src/web/` | React の画面。`pages/` に画面ごとのファイル |
 | `src/generated/prisma/` | Prisma が生成するコード（コミットしない） |
 | `scripts/` | 開発用ダミーデータ、塾長のパスワード再設定 |
@@ -85,4 +88,5 @@ npm run build && npm start  # 本番と同じ形で起動（http://localhost:300
 - `prisma migrate reset` は Prisma がAIの実行を止めるので使わない。テストは `migrate deploy` ＋ 各テストの `resetData()` でデータを片付ける。
 - サーバーの import は `.js` 拡張子付きで書く（NodeNext）。
 - 時刻を扱う処理は `Clock`（`src/server/clock.ts`）を受け取り、テストで時刻を進められるようにする。
+- メールは `GMAIL_USER`・`GMAIL_APP_PASSWORD` が無ければ送らず、管理画面の「通知の記録」に残るだけ。公開の手順は `docs/deploy.md`
 - 画面で締め切りの前後を試すときは、`.env` に `DEV_FAKE_NOW="2026-12-12T16:30:00+09:00"` のように書いて起動する（本番では無視される）。

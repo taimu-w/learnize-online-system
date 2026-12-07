@@ -76,6 +76,10 @@ export interface SettingsDto {
   noSubmissionNoticeTime: string;
   maxParallelLessons: number;
   maxWeeklyPerSubject: number;
+  morningReminderTime: string;
+  lessonReminderMinutesBefore: number;
+  /** 塾長への通知の宛先（空なら送らない） */
+  adminEmail: string;
 }
 
 export interface AssignmentsDto {

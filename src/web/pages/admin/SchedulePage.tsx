@@ -62,7 +62,7 @@ export function SchedulePage() {
     setBusy(true);
     try {
       const r = await api.admin.confirmSchedule(b.weekStart);
-      setInfo(`確定しました（${r.confirmed}コマ）。確定のメールは段階6cで送るようにします。`);
+      setInfo(`確定しました（${r.confirmed}コマ）。生徒・講師に確定のメールを送ります（「通知の記録」タブで確認できます）。`);
       load(b.weekStart);
     } catch (e) {
       setError((e as Error).message);

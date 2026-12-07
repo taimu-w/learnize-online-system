@@ -26,6 +26,9 @@ export const SettingsSchema = z
     noSubmissionNoticeTime: hhmm,
     maxParallelLessons: z.number().int().min(1).max(10),
     maxWeeklyPerSubject: z.number().int().min(1).max(7),
+    morningReminderTime: hhmm,
+    lessonReminderMinutesBefore: z.number().int().min(5).max(180),
+    adminEmail: z.union([z.literal(""), z.string().trim().email("塾長のメールアドレスの形が正しくありません")]),
   })
   .superRefine((s, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message });
@@ -42,6 +45,9 @@ export const SettingsSchema = z
     const sr = at(s.studentReminderDayOffset, s.studentReminderTime);
     if (sr >= at(s.studentDeadlineDayOffset, s.studentDeadlineTime) || sr < at(s.studentOpenDayOffset, s.studentOpenTime)) {
       issue("生徒の催促は、生徒の提出期間の中にしてください");
+    }
+    if (s.dayStartTime && parseHHMM(s.morningReminderTime)! >= parseHHMM(s.dayStartTime)!) {
+      issue("当日の朝のリマインドは、最初の授業の開始より前にしてください");
     }
     if (at(s.noSubmissionNoticeDayOffset, s.noSubmissionNoticeTime) <= at(s.studentDeadlineDayOffset, s.studentDeadlineTime)) {
       issue("未提出の生徒への連絡は、生徒の締め切りより後にしてください");

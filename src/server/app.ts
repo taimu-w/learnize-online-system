@@ -12,6 +12,7 @@ import { adminConfigRoutes } from "./routes/admin-config.js";
 import { adminSubmissionRoutes, studentRoutes, teacherRoutes } from "./routes/submissions.js";
 import { adminScheduleRoutes } from "./routes/admin-schedule.js";
 import { lessonRoutes } from "./routes/lessons.js";
+import { adminNotificationRoutes } from "./routes/admin-notifications.js";
 import { noopNotifier, type Notifier } from "./notify/notifier.js";
 import type { Role } from "../shared/roles.js";
 
@@ -31,6 +32,8 @@ export interface AppOptions {
   logger?: boolean;
   /** 通知の窓口（省略時は何もしない） */
   notifier?: Notifier;
+  /** メールの送信（Gmail）が設定されているか（画面に表示するだけ） */
+  mailConfigured?: boolean;
 }
 
 export interface AppContext {
@@ -38,6 +41,7 @@ export interface AppContext {
   clock: Clock;
   secureCookie: boolean;
   notifier: Notifier;
+  mailConfigured: boolean;
 }
 
 /** ログインしていなければ 401、役割が違えば 403 にする */
@@ -58,6 +62,7 @@ export async function buildApp(opts: AppOptions) {
     clock: opts.clock ?? systemClock,
     secureCookie: opts.secureCookie ?? false,
     notifier: opts.notifier ?? noopNotifier,
+    mailConfigured: opts.mailConfigured ?? false,
   };
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
 
@@ -78,6 +83,7 @@ export async function buildApp(opts: AppOptions) {
   await app.register(teacherRoutes(ctx), { prefix: "/api/teacher" });
   await app.register(studentRoutes(ctx), { prefix: "/api/student" });
   await app.register(lessonRoutes(ctx), { prefix: "/api" });
+  await app.register(adminNotificationRoutes(ctx), { prefix: "/api/admin" });
 
   app.get("/api/health", async () => ({ ok: true }));
 

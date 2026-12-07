@@ -9,6 +9,7 @@ const TABS = [
   { to: "/admin/subjects", label: "教科" },
   { to: "/admin/settings", label: "曜日・時間・締め切り" },
   { to: "/admin/week-off", label: "今週休み" },
+  { to: "/admin/notifications", label: "通知の記録" },
 ];
 
 export function AdminLayout() {

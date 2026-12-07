@@ -122,6 +122,40 @@ export function SettingsPage() {
       </Card>
 
       <Card>
+        <h3 className="mb-3 font-bold">授業前のリマインドと塾長への通知</h3>
+        <div className="space-y-3 text-sm">
+          <label className="flex flex-wrap items-center gap-2">
+            授業当日の朝のリマインド
+            <TextInput type="time" value={s.morningReminderTime} onChange={(e) => update("morningReminderTime", e.target.value)} />
+          </label>
+          <label className="flex flex-wrap items-center gap-2">
+            授業の
+            <TextInput
+              type="number"
+              min={5}
+              max={180}
+              step={5}
+              className="w-20"
+              value={s.lessonReminderMinutesBefore}
+              onChange={(e) => update("lessonReminderMinutesBefore", Number(e.target.value))}
+            />
+            分前にもリマインド
+          </label>
+          <label className="block">
+            <span className="mb-1 block">塾長への通知の宛先（メールアドレス）</span>
+            <TextInput
+              type="email"
+              className="w-80"
+              placeholder="未設定（塾長への通知は送りません）"
+              value={s.adminEmail}
+              onChange={(e) => update("adminEmail", e.target.value)}
+            />
+            <span className="mt-1 block text-xs text-slate-500">確定後の変更・追加などを塾長に知らせる宛先です。空のあいだは送りません。</span>
+          </label>
+        </div>
+      </Card>
+
+      <Card>
         <h3 className="mb-3 font-bold">自動調整</h3>
         <div className="flex flex-wrap items-center gap-6 text-sm">
           <label className="flex items-center gap-2">

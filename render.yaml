@@ -1,0 +1,46 @@
+# Render のブループリント（段階6d）。Render の画面の「New → Blueprint」でこのリポジトリを選ぶと作られる。
+# 費用の目安: Web Service Starter 約7ドル + PostgreSQL Basic-256mb 約6ドル = 約13ドル/月
+# 秘密の値（sync: false）は、作るときに Render の画面で入れる。ここには書かない。
+databases:
+  - name: learnize-db
+    plan: basic-256mb
+    region: singapore
+    databaseName: learnize
+    user: learnize
+
+services:
+  - type: web
+    name: learnize-app
+    runtime: node
+    plan: starter
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    preDeployCommand: npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: TZ
+        value: Asia/Tokyo
+      - key: DATABASE_URL
+        fromDatabase:
+          name: learnize-db
+          property: connectionString
+      # 塾長のログインコード（4桁）と初期パスワード
+      - key: ADMIN_LOGIN_CODE
+        sync: false
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+      # 塾用の Gmail（未設定ならメールは送らず記録だけ）
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: MAIL_FROM_NAME
+        value: オンライン学習塾
+      # メールに載せるアプリのURL（作成後に Render が付けるURL。例: https://learnize-app.onrender.com）
+      - key: APP_URL
+        sync: false
