@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { formatDateTime } from "../format";
-import { Card, Notice, SmallButton, TextInput } from "../ui";
+import { Card, Notice, SmallButton } from "../ui";
 import { ATTENDANCE_RULE_LABEL, formatMinutes, type AttendanceRow, type AttendanceView } from "../../shared/attendance-types";
 import { toJst } from "../../shared/time";
 
@@ -16,7 +16,7 @@ export const shiftMonth = (month: string, n: number) => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 };
 
-/** 講師: 自分の勤怠（月ごと）。長引いた授業は実際の終了時刻を入れる */
+/** 講師: 自分の勤怠（月ごと）を見るだけ。延長時間は振り返りで入れる（Q34回答） */
 export function TeacherAttendancePage() {
   const [month, setMonth] = useState(() => monthOf(new Date()));
   const [v, setV] = useState<AttendanceView | null>(null);
@@ -55,7 +55,7 @@ export function TeacherAttendancePage() {
         </Card>
       )}
       <p className="text-xs text-slate-500">
-        授業が予定より長引いたときは、授業の後に「実際の終了時刻」を入れてください。勤怠に延長として入ります。塾長が直した授業は変えられません（塾長に連絡してください）。
+        授業が予定より長引いたときは、「振り返り」タブの講師の欄で延長時間を入れてください。勤怠に延長として入ります。塾長が直した授業は変えられません（塾長に連絡してください）。
       </p>
       {v && v.rows.length === 0 && (
         <Card>
@@ -63,24 +63,13 @@ export function TeacherAttendancePage() {
         </Card>
       )}
       {v?.rows.map((r) => (
-        <Row key={r.lessonId} r={r} onSaved={(text) => (setMsg({ text, err: false }), load())} onError={(text) => setMsg({ text, err: true })} />
+        <Row key={r.lessonId} r={r} />
       ))}
     </div>
   );
 }
 
-function Row({ r, onSaved, onError }: { r: AttendanceRow; onSaved: (m: string) => void; onError: (m: string) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(r.actualEndAt ? hhmm(r.actualEndAt) : hhmm(r.endAt));
-  const save = async (actualEnd: string | null) => {
-    try {
-      await api.teacher.setActualEnd(r.lessonId, actualEnd);
-      setEditing(false);
-      onSaved(actualEnd ? "実際の終了時刻を保存しました" : "予定どおりに戻しました");
-    } catch (e) {
-      onError((e as Error).message);
-    }
-  };
+function Row({ r }: { r: AttendanceRow }) {
   const dim = r.minutes === 0 ? "text-slate-400" : "";
   return (
     <Card>
@@ -89,7 +78,7 @@ function Row({ r, onSaved, onError }: { r: AttendanceRow; onSaved: (m: string) =
           <div className="text-sm text-slate-500">{formatDateTime(r.startAt).replace(/\d{2}:\d{2}$/, "")}</div>
           <div className="font-bold">
             {hhmm(r.startAt)}〜{hhmm(r.endAt)}
-            {r.actualEndAt && <span className="ml-1 text-sm font-semibold text-amber-700">→ {hhmm(r.actualEndAt)}まで</span>}
+            {r.extensionMinutes > 0 && <span className="ml-1 text-sm font-semibold text-amber-700">＋延長{r.extensionMinutes}分</span>}
           </div>
           <div className="text-sm">
             {r.subjectName} {r.studentName}
@@ -99,25 +88,6 @@ function Row({ r, onSaved, onError }: { r: AttendanceRow; onSaved: (m: string) =
         </div>
         <div className="shrink-0 text-right text-lg font-bold">{formatMinutes(r.minutes)}</div>
       </div>
-      {r.teacherCanEdit &&
-        (editing ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm">
-            <span>実際の終了</span>
-            <TextInput type="time" step={60} value={value} onChange={(e) => setValue(e.target.value)} />
-            <SmallButton onClick={() => save(value)}>保存</SmallButton>
-            {r.actualEndAt && (
-              <SmallButton variant="secondary" onClick={() => save(null)}>
-                予定どおり
-              </SmallButton>
-            )}
-          </div>
-        ) : (
-          <div className="mt-3 border-t border-slate-100 pt-3">
-            <button className="text-sm text-sky-700 underline" onClick={() => setEditing(true)}>
-              {r.actualEndAt ? "実際の終了時刻を直す" : "長引いた（実際の終了時刻を入れる）"}
-            </button>
-          </div>
-        ))}
     </Card>
   );
 }

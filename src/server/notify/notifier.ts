@@ -20,7 +20,16 @@ export type NotifyEvent =
   /** 確定後に塾長が授業を取り消した → 生徒・講師・塾長 */
   | { type: "LESSON_CANCELLED"; lesson: LessonSnapshot }
   /** 生徒が欠席を連絡した（メールで知らせるかは確認中: Q20） */
-  | { type: "ABSENCE_REPORTED"; lesson: LessonSnapshot; reportedAt: Date; late: boolean };
+  | { type: "ABSENCE_REPORTED"; lesson: LessonSnapshot; reportedAt: Date; late: boolean }
+  /**
+   * 質問機能（Q30回答: メールで知らせる。LINE は使わない）
+   * - QUESTION_SUBMITTED: 生徒が質問を送った → 塾長
+   * - QUESTION_ASSIGNED: 塾長が講師に割り当てた → 講師
+   * - ANSWER_SUBMITTED: 講師が回答を出した → 塾長
+   * - ANSWER_RETURNED: 塾長が回答を差し戻した → 講師
+   * - ANSWER_APPROVED: 塾長が回答を承認した → 生徒
+   */
+  | { type: "QUESTION_SUBMITTED" | "QUESTION_ASSIGNED" | "ANSWER_SUBMITTED" | "ANSWER_RETURNED" | "ANSWER_APPROVED"; questionId: string };
 
 export interface Notifier {
   notify(event: NotifyEvent): Promise<void>;

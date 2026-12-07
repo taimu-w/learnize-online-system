@@ -58,8 +58,8 @@ beforeEach(async () => {
   ids.today = (await mk(at("2026-12-14", "17:00"))).id;
   ids.tomorrow = (await mk(at("2026-12-15", "17:00"))).id;
   admin = await adminClient(app);
-  student = await userClient(app, "01", "やまだ", "はなこ");
-  teacher = await userClient(app, "101", "さとう", "いちろう");
+  student = await userClient(app, "01");
+  teacher = await userClient(app, "101");
 });
 
 describe("LINE 連携", () => {
