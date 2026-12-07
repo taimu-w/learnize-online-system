@@ -12,6 +12,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx scripts/seed-dev.ts",
     "admin:set-password": "tsx scripts/set-admin-password.ts",
+    "scheduler:demo": "tsx scripts/scheduler-demo.ts",
     "postinstall": "prisma generate"
   },
   "repository": {
@@ -35,6 +36,7 @@
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
     "fastify": "^5.12.8",
+    "highs": "^1.16.0",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
