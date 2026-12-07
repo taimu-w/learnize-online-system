@@ -7,7 +7,7 @@ import { normalizeInput, upsertUser, validateUserInput } from "./users.js";
  * 旧システムのCSVの列（1行目は見出し、2行目以降がデータ）
  * 生徒: A ID / B 姓 / C 名 / D ふりがな(みょうじ) / E ふりがな(なまえ) / F メール / G 文理 / H 学校 / I 学年 / J 生年月日
  * 講師: A ID / B メール / C 姓 / D 名 / E ふりがな(みょうじ) / F ふりがな(なまえ) / G 生年月日
- * 生年月日は旧システムに無いので最後の列に足す。空でも取り込める（入れるまでログインできない）
+ * 生年月日は旧システムに無いので最後の列に足す（任意）。空なら本人が初回登録で入れる。入っていれば初回登録なしでログインできる
  */
 function rowToInput(kind: CsvKind, r: string[]): UserInput {
   const c = (i: number) => r[i] ?? "";

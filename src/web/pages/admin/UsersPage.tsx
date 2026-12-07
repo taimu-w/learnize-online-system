@@ -30,7 +30,7 @@ function UserForm({
     ["familyNameKana", "ふりがな（みょうじ）"],
     ["givenNameKana", "ふりがな（なまえ）"],
     ["email", "メールアドレス"],
-    ["birthDate", "生年月日（ログインに使う）"],
+    ["birthDate", "生年月日（空なら本人が初回登録で入れる）"],
     ...(role === "STUDENT"
       ? ([
           ["track", "文理選択"],
@@ -194,7 +194,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
                   </td>
                 )}
                 <td className="whitespace-nowrap text-slate-600">
-                  {u.birthDate ? formatBirthDate(u.birthDate) : <span className="text-amber-600">未設定（ログイン不可）</span>}
+                  {u.birthDate ? formatBirthDate(u.birthDate) : <span className="text-slate-400">未登録（初回登録前）</span>}
                 </td>
                 <td className="text-slate-600">{u.email || <span className="text-amber-600">未設定</span>}</td>
                 <td className="whitespace-nowrap">

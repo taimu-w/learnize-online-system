@@ -66,7 +66,7 @@ export const adminUserRoutes =
       const body = UserBody.safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "入力を確認してください" });
       const input = normalizeInput(body.data);
-      const { errors } = validateUserInput(body.data.role, input, { requireBirthDate: true });
+      const { errors } = validateUserInput(body.data.role, input);
       if (await ctx.db.user.findUnique({ where: { loginCode: input.loginCode } })) {
         errors.push(`ID ${input.loginCode} はすでに使われています`);
       }
@@ -84,7 +84,7 @@ export const adminUserRoutes =
       if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "入力を確認してください" });
       const role = current.role;
       const input = normalizeInput({ ...body.data, loginCode: current.loginCode });
-      const { errors } = validateUserInput(role, input, { requireBirthDate: true });
+      const { errors } = validateUserInput(role, input);
       if (errors.length) return reply.code(400).send({ error: "INVALID_INPUT", message: errors.join("\n") });
       await upsertUser(ctx.db, role, input);
       return reply.send({ ok: true });

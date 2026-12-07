@@ -41,7 +41,7 @@
 | `docs/open-questions.md` | 未確定・確認待ちの事項 |
 | `docs/spec/00-overview.md` | 全体の概要、利用者、範囲 |
 | `docs/spec/01-data-model.md` | データの持ち方 |
-| `docs/spec/02-auth.md` | ログイン・初回登録・権限 |
+| `docs/spec/02-auth.md` | ログイン（生徒・講師は生年月日）・初回登録・マイページ・権限 |
 | `docs/spec/03-admin.md` | 塾長の管理画面（CSV取り込み、担当、設定） |
 | `docs/spec/04-submission.md` | 講師のシフト提出・生徒の予定提出 |
 | `docs/spec/05-auto-scheduler.md` | 自動調整のルールと検証 |

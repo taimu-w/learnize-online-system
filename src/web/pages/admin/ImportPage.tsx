@@ -5,8 +5,8 @@ import type { CsvImportResult, CsvKind } from "../../../shared/admin-types";
 import { formatBirthDate } from "../../../shared/birthdate";
 
 const COLUMNS: Record<CsvKind, string> = {
-  students: "A: ID（2桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年 / J: 生年月日",
-  teachers: "A: ID（3桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ） / G: 生年月日",
+  students: "A: ID（2桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年 / J: 生年月日（任意）",
+  teachers: "A: ID（3桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ） / G: 生年月日（任意）",
 };
 
 export function ImportPage() {
@@ -68,6 +68,7 @@ export function ImportPage() {
           <li>メールアドレスが空の行は取り込めません（通知の宛先に必要です）。</li>
           <li>列: {COLUMNS[kind]}</li>
           <li>すでにあるIDは上書きします（ログインの状態はそのまま。生年月日が空の行は今の生年月日を残します）。</li>
+          <li>生年月日は空でかまいません。空の人は、本人が初回登録（ひらがなの名前で本人確認）で生年月日を入れます。</li>
           <li>まず内容を確認し、エラーがなければ「取り込む」を押してください。</li>
         </ul>
         <label className="inline-block cursor-pointer rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">

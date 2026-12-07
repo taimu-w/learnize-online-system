@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatBirthDate, parseBirthDate } from "../src/shared/birthdate.js";
+import { kanaMatches, normalizeKana } from "../src/shared/kana.js";
 import { roleFromLoginCode } from "../src/shared/roles.js";
 
 describe("ログインコードの桁数で役割を判別する", () => {
@@ -35,5 +36,17 @@ describe("生年月日の読み取り", () => {
   it("表示は「2008年4月15日」", () => {
     expect(formatBirthDate("2008-04-05")).toBe("2008年4月5日");
     expect(formatBirthDate(null)).toBe("");
+  });
+});
+
+describe("ひらがなの照合（初回登録）", () => {
+  it("空白・全角半角・カタカナの揺れを許す", () => {
+    expect(normalizeKana(" や まだ　")).toBe("やまだ");
+    expect(kanaMatches("ヤマダ", "やまだ")).toBe(true);
+    expect(kanaMatches("ﾔﾏﾀﾞ", "やまだ")).toBe(true);
+  });
+  it("違う名前・空欄は一致しない", () => {
+    expect(kanaMatches("やまた", "やまだ")).toBe(false);
+    expect(kanaMatches("", "")).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api, ApiRequestError, formatLockedUntil } from "../api";
 import { homePath, useAuth } from "../auth";
 import { Button, Card, ErrorMessage, Field, PageShell } from "../ui";
@@ -8,6 +8,7 @@ import { roleFromLoginCode } from "../../shared/roles";
 /**
  * ログイン画面（全員共通）。コードの桁数で役割を判別し、
  * 生徒（2桁）・講師（3桁）は生年月日、塾長（4桁）はパスワードを入れる。
+ * 生徒・講師で生年月日がまだ登録されていなければ、初回登録の画面に案内する。
  */
 export function LoginPage() {
   const { me, setMe } = useAuth();
@@ -30,6 +31,10 @@ export function LoginPage() {
       setMe(user);
       navigate(homePath(user.role), { replace: true });
     } catch (err) {
+      if (err instanceof ApiRequestError && err.body.error === "NEEDS_REGISTRATION") {
+        navigate(`/register?code=${encodeURIComponent(code.trim())}`);
+        return;
+      }
       if (err instanceof ApiRequestError && err.body.error === "LOCKED") {
         setError(`続けて間違えたため、${formatLockedUntil(err.body.lockedUntil)}までログインできません。`);
       } else {
@@ -81,6 +86,12 @@ export function LoginPage() {
           </Button>
         </form>
       </Card>
+      <p className="mt-6 text-center text-sm">
+        はじめての方は{" "}
+        <Link to="/register" className="font-semibold text-sky-700 underline">
+          初回登録
+        </Link>
+      </p>
     </PageShell>
   );
 }

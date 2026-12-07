@@ -44,13 +44,14 @@ describe("CSV取り込み（生徒）", () => {
     expect(s2.birthDate?.toISOString().slice(0, 10)).toBe("2009-05-03");
   });
 
-  it("生年月日が空の行は警告（取り込めるがログインできない）、読めない生年月日はエラー", async () => {
+  it("生年月日は空でもよい（本人が初回登録で入れる）。読めない生年月日はエラー", async () => {
     const res = await req("POST", "/api/admin/import/students", {
       csv: `${STUDENT_CSV}03,佐々木,三郎,ささき,さぶろう,s03@example.com,,,,2009/2/30\n`,
       commit: false,
     });
     const rows = res.json().rows as { input: { loginCode: string; birthDate: string }; errors: string[]; warnings: string[] }[];
-    expect(rows[0]!.warnings.join()).toContain("生年月日が空");
+    expect(rows[0]!.errors).toEqual([]);
+    expect(rows[0]!.warnings).toEqual([]);
     expect(rows[1]!.input.birthDate).toBe("2009-05-03");
     expect(rows[2]!.errors.join()).toContain("生年月日");
     expect(res.json().errorCount).toBe(1);
@@ -127,10 +128,17 @@ describe("生徒・講師の登録・編集・削除", () => {
     expect(list.find((u: { loginCode: string }) => u.loginCode === "05")).toMatchObject({ grade: "高校3年", birthDate: "2009-07-07", registered: false });
   });
 
-  it("画面から登録・編集するときは生年月日が必須", async () => {
+  it("画面から登録するとき、生年月日は空でもよい（本人が初回登録で入れる）", async () => {
     const res = await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "07", ...base, birthDate: "" });
-    expect(res.statusCode).toBe(400);
-    expect(res.json().message).toContain("生年月日");
+    expect(res.statusCode).toBe(201);
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "07", birthDate: "20090707" } });
+    expect(login.json().error).toBe("NEEDS_REGISTRATION");
+    const reg = await app.inject({
+      method: "POST",
+      url: "/api/auth/register",
+      payload: { code: "07", familyNameKana: "いとう", givenNameKana: "むつこ", birthDate: "20090707" },
+    });
+    expect(reg.statusCode).toBe(200);
   });
 
   it("編集してもIDとログインの状態は変わらない。生年月日を直せる", async () => {

@@ -54,6 +54,9 @@ export const api = {
   me: () => request<MeResponse>("GET", "/api/auth/me"),
   /** 塾長は password、生徒・講師は birthDate */
   login: (input: { code: string; password?: string; birthDate?: string }) => request<MeResponse>("POST", "/api/auth/login", input),
+  /** 初回登録（生徒・講師）: ひらがなの名前で本人確認し、生年月日を登録する */
+  register: (input: { code: string; familyNameKana: string; givenNameKana: string; birthDate: string }) =>
+    request<MeResponse>("POST", "/api/auth/register", input),
   myPage: {
     profile: () => request<MyProfile>("GET", "/api/me/profile"),
     saveProfile: (input: MyProfileUpdate) => request<{ ok: true }>("PATCH", "/api/me/profile", input),

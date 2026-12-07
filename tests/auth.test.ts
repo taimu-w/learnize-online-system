@@ -56,11 +56,11 @@ describe("生徒・講師は生年月日でログインする", () => {
     expect(user.failedLoginCount).toBe(0);
   });
 
-  it("生年月日が登録されていない生徒はログインできない（塾長に連絡）", async () => {
+  it("生年月日がまだ登録されていない生徒は、初回登録を求められる", async () => {
     await db.user.update({ where: { id: ids.student.id }, data: { birthDate: null } });
     const res = await loginStudent();
     expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe("NO_BIRTH_DATE");
+    expect(res.json().error).toBe("NEEDS_REGISTRATION");
   });
 
   it("生徒・講師はパスワードではログインできない", async () => {
@@ -69,9 +69,68 @@ describe("生徒・講師は生年月日でログインする", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it("初回登録の画面・APIはもう無い", async () => {
-    const res = await post("/api/auth/register", { code: "01", familyNameKana: "やまだ", givenNameKana: "はなこ", password: "p" });
-    expect(res.statusCode).toBe(404);
+});
+
+describe("初回登録（ひらがなの名前で本人確認し、生年月日を登録する）", () => {
+  const register = (over: object = {}) =>
+    post("/api/auth/register", { code: "01", familyNameKana: "やまだ", givenNameKana: "はなこ", birthDate: "20100501", ...over });
+
+  beforeEach(async () => {
+    await db.user.updateMany({ where: { role: { not: "ADMIN" } }, data: { birthDate: null } });
+  });
+
+  it("ひらがなが合えば生年月日を登録してログインでき、次からはその生年月日でログインできる", async () => {
+    const res = await register();
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ role: "STUDENT", loginCode: "01" });
+    const me = await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: cookieOf(res) } });
+    expect(me.json().loginCode).toBe("01");
+    const user = await db.user.findUniqueOrThrow({ where: { id: ids.student.id } });
+    expect(user.birthDate?.toISOString().slice(0, 10)).toBe("2010-05-01");
+    expect(user.registeredAt).not.toBeNull();
+    expect((await loginStudent("20100501")).statusCode).toBe(200);
+  });
+
+  it("ひらがなは空白・全角半角・カタカナの揺れを許す", async () => {
+    expect((await register({ familyNameKana: "ヤマダ ", givenNameKana: "ﾊﾅｺ" })).statusCode).toBe(200);
+  });
+
+  it("みょうじかなまえの片方でも違えば登録できない", async () => {
+    const res = await register({ givenNameKana: "はなこx" });
+    expect(res.statusCode).toBe(401);
+    const user = await db.user.findUniqueOrThrow({ where: { id: ids.student.id } });
+    expect(user.birthDate).toBeNull();
+  });
+
+  it("登録済み（生年月日がある）なら、もう一度初回登録はできない（なりすましで上書きできない）", async () => {
+    await register();
+    const res = await register({ birthDate: "20000101" });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe("ALREADY_REGISTERED");
+    const user = await db.user.findUniqueOrThrow({ where: { id: ids.student.id } });
+    expect(user.birthDate?.toISOString().slice(0, 10)).toBe("2010-05-01");
+  });
+
+  it("読めない生年月日では登録できない（失敗として数えない）", async () => {
+    const res = await register({ birthDate: "2010501" });
+    expect(res.json().error).toBe("INVALID_BIRTH_DATE");
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.student.id } })).failedLoginCount).toBe(0);
+  });
+
+  it("講師も3桁のコードで初回登録できる", async () => {
+    const res = await post("/api/auth/register", { code: "101", familyNameKana: "さとう", givenNameKana: "いちろう", birthDate: "19900101" });
+    expect(res.json().role).toBe("TEACHER");
+  });
+
+  it("塾長のコードでは初回登録できない", async () => {
+    const res = await post("/api/auth/register", { code: ADMIN.code, familyNameKana: "a", givenNameKana: "b", birthDate: "19900101" });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("ふりがなの間違いもロックの回数に数える", async () => {
+    for (let i = 0; i < 9; i++) expect((await register({ familyNameKana: "x" })).statusCode).toBe(401);
+    expect((await register({ familyNameKana: "x" })).statusCode).toBe(423);
+    expect((await register()).statusCode).toBe(423);
   });
 });
 

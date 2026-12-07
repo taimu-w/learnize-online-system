@@ -6,9 +6,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * 生徒・講師の入力を確かめる。errors があれば登録できない。warnings は登録できるが注意。
- * 生年月日は、画面からの登録・編集では必須（requireBirthDate）。CSVでは空でもよい（警告だけ。入れるまでログインできない）
+ * 生年月日は空でよい（本人が初回登録で入れる）。入っていれば、初回登録なしでその生年月日でログインできる
  */
-export function validateUserInput(role: "STUDENT" | "TEACHER", input: UserInput, opts: { requireBirthDate?: boolean } = {}) {
+export function validateUserInput(role: "STUDENT" | "TEACHER", input: UserInput) {
   const errors: string[] = [];
   const warnings: string[] = [];
   const digits = role === "STUDENT" ? 2 : 3;
@@ -21,10 +21,7 @@ export function validateUserInput(role: "STUDENT" | "TEACHER", input: UserInput,
   if (!input.givenNameKana) errors.push("ふりがな（なまえ）が空です");
   if (!input.email) errors.push("メールアドレスが空です（通知の宛先に必要です）");
   else if (!EMAIL_RE.test(input.email)) errors.push("メールアドレスの形が正しくありません");
-  if (!input.birthDate) {
-    if (opts.requireBirthDate) errors.push("生年月日が空です（ログインに使います）");
-    else warnings.push("生年月日が空です（入れるまでログインできません）");
-  } else if (!/^\d{4}-\d{2}-\d{2}$/.test(input.birthDate)) {
+  if (input.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.birthDate)) {
     errors.push(`生年月日「${input.birthDate}」を読めません（例: 2008/04/15）`);
   }
   return { errors, warnings };
