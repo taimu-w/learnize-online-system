@@ -3,6 +3,9 @@ import type { Db } from "../db.js";
 import { fullName } from "../submission/context.js";
 import type { LineClient } from "./client.js";
 
+/** Webhook の受け取りの記録（設定の確認に使う。サーバーを再起動すると消える） */
+export const webhookStatus = { lastOkAt: null as Date | null, lastBadSignatureAt: null as Date | null };
+
 /** 連携コードの有効期間 */
 export const LINK_CODE_MINUTES = 30;
 /** 同じ LINE から間違ったコードを何回まで受け付けるか（1時間あたり）。他人のコードを当てずっぽうで試されないように */

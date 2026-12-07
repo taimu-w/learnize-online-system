@@ -3,7 +3,7 @@ import { api } from "../../api";
 import { formatDateTime } from "../../format";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import { LineLinkCard } from "../LineLinkCard";
-import { LINE_FREE_MONTHLY_LIMIT, type AdminLineView } from "../../../shared/line-types";
+import { LINE_FREE_MONTHLY_LIMIT, type AdminLineView, type LineCheckView } from "../../../shared/line-types";
 import type { SettingsDto } from "../../../shared/admin-types";
 
 /** 塾長: LINE 公式アカウントの設定、自分の連携、生徒・講師の連携の状況 */
@@ -46,6 +46,7 @@ export function LineAdminPage() {
         </Notice>
       )}
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
+      {v.configured && <LineCheckCard />}
       <Card>
         <h3 className="mb-1 font-bold">友だち追加のURL</h3>
         <p className="mb-3 text-sm text-slate-600">
@@ -100,5 +101,66 @@ export function LineAdminPage() {
         </table>
       </Card>
     </div>
+  );
+}
+
+/** 設定を確かめる（トークンが使えるか、シークレットの形、Webhook の署名） */
+function LineCheckCard() {
+  const [c, setC] = useState<LineCheckView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      setC(await api.admin.checkLine());
+    } finally {
+      setBusy(false);
+    }
+  };
+  const ok = (b: boolean) => (b ? <span className="font-semibold text-emerald-700">OK</span> : <span className="font-semibold text-red-700">要確認</span>);
+  const badSig = !!c?.lastBadSignatureAt && (!c.lastOkWebhookAt || c.lastBadSignatureAt > c.lastOkWebhookAt);
+  return (
+    <Card>
+      <h3 className="mb-1 font-bold">設定を確かめる</h3>
+      <p className="mb-3 text-sm text-slate-600">連携できないときに押してください。Render に入れた値が正しいかを確かめます（値そのものは表示しません）。</p>
+      <SmallButton onClick={run} disabled={busy}>
+        {busy ? "確かめています…" : "設定を確かめる"}
+      </SmallButton>
+      {c && (
+        <ul className="mt-3 space-y-2 text-sm">
+          <li>
+            チャネルアクセストークン（LINE_CHANNEL_ACCESS_TOKEN）: {ok(c.tokenOk)}
+            {c.tokenOk && (
+              <span className="ml-1 text-slate-600">
+                → 公式アカウント「{c.botName}」{c.basicId}
+              </span>
+            )}
+            {c.error && <div className="text-xs text-red-700">{c.error}</div>}
+          </li>
+          <li>
+            チャネルシークレット（LINE_CHANNEL_SECRET）の形: {ok(c.secretFormatOk)}
+            {!c.secretFormatOk && (
+              <div className="text-xs text-red-700">
+                チャネルシークレットは32文字の英数字（0〜9とa〜f）です。アクセストークン（とても長い文字列）や、別のチャネルの値を入れていないか確かめてください。
+              </div>
+            )}
+          </li>
+          <li>
+            LINE からの受け取り（Webhook）:{" "}
+            {c.lastOkWebhookAt && !badSig ? (
+              <span className="font-semibold text-emerald-700">OK（{formatDateTime(c.lastOkWebhookAt)}）</span>
+            ) : badSig ? (
+              <span className="font-semibold text-red-700">署名が合いません（{formatDateTime(c.lastBadSignatureAt!)}）</span>
+            ) : (
+              <span className="text-slate-500">まだ受け取っていません</span>
+            )}
+            {badSig && (
+              <div className="text-xs text-red-700">
+                LINE_CHANNEL_SECRET が、Webhook URL を設定したチャネルの「チャネル基本設定」→「チャネルシークレット」と違います。値を入れ直して保存し、Render の再起動が終わってから、LINE Developers の「検証」をもう一度押してください。
+              </div>
+            )}
+          </li>
+        </ul>
+      )}
+    </Card>
   );
 }

@@ -1,10 +1,10 @@
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
-import { issueLinkCode, lineWebhookHandler, unlinkLine, type LineEvent } from "../line/link.js";
+import { issueLinkCode, lineWebhookHandler, unlinkLine, webhookStatus, type LineEvent } from "../line/link.js";
 import { getSettings } from "../admin/settings.js";
 import { fullName } from "../submission/context.js";
 import { toJst } from "../../shared/time.js";
-import type { AdminLineView, MyLineView } from "../../shared/line-types.js";
+import type { AdminLineView, LineCheckView, MyLineView } from "../../shared/line-types.js";
 
 /** LINE からの Webhook（署名を確かめる。ログインは不要） */
 export const lineWebhookRoutes =
@@ -17,6 +17,10 @@ export const lineWebhookRoutes =
       const raw = req.body as Buffer;
       if (!ctx.line.configured) return reply.code(503).send({ error: "LINE_NOT_CONFIGURED", message: "LINE が設定されていません" });
       if (!Buffer.isBuffer(raw) || !ctx.line.verifySignature(raw, req.headers["x-line-signature"] as string | undefined)) {
+        webhookStatus.lastBadSignatureAt = ctx.clock();
+        req.log.warn(
+          "LINE の Webhook の署名が合いません。LINE_CHANNEL_SECRET が、Webhook URL を設定した Messaging API チャネルの「チャネルシークレット」と同じか確かめてください",
+        );
         return reply.code(401).send({ error: "BAD_SIGNATURE", message: "署名が正しくありません" });
       }
       let events: LineEvent[] = [];
@@ -25,6 +29,7 @@ export const lineWebhookRoutes =
       } catch {
         return reply.code(400).send({ error: "INVALID_INPUT", message: "本文が正しくありません" });
       }
+      webhookStatus.lastOkAt = ctx.clock();
       await handle(events);
       return { ok: true };
     });
@@ -85,6 +90,15 @@ export const adminLineRoutes =
           linked: !!u.lineUserId,
           linkedAt: u.lineLinkedAt?.toISOString() ?? null,
         })),
+      };
+    });
+    /** 設定の確認（値そのものは返さない） */
+    app.get("/line/check", async (): Promise<LineCheckView> => {
+      const d = await ctx.line.diagnose();
+      return {
+        ...d,
+        lastOkWebhookAt: webhookStatus.lastOkAt?.toISOString() ?? null,
+        lastBadSignatureAt: webhookStatus.lastBadSignatureAt?.toISOString() ?? null,
       };
     });
     /** 塾長が生徒・講師の連携を外す（LINE を替えた・間違えて連携したとき） */

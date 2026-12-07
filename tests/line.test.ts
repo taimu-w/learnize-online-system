@@ -6,7 +6,7 @@ import { buildApp } from "../src/server/app.js";
 import { emailNotifier } from "../src/server/notify/email-notifier.js";
 import { deliverPending } from "../src/server/notify/outbox.js";
 import { memoryMailer } from "../src/server/notify/mailer.js";
-import { memoryLine, lineApiClient, retryKeyOf } from "../src/server/line/client.js";
+import { cleanSecret, memoryLine, lineApiClient, lineFromEnv, retryKeyOf } from "../src/server/line/client.js";
 import { MSG } from "../src/server/line/link.js";
 import { enqueueReminders } from "../src/server/jobs/reminders.js";
 import { getOrCreateWeek } from "../src/server/admin/weeks.js";
@@ -220,5 +220,41 @@ describe("LINE の API", () => {
     const body = Buffer.from('{"events":[]}');
     expect(client.verifySignature(body, createHmac("sha256", "s").update(body).digest("base64"))).toBe(true);
     expect(client.verifySignature(body, "AAAA")).toBe(false);
+  });
+});
+
+describe("LINE の設定の確認", () => {
+  it("値の前後の空白・改行・引用符は取り除く", () => {
+    expect(cleanSecret('  "abc123"\n')).toBe("abc123");
+    expect(cleanSecret("'abc'")).toBe("abc");
+    expect(cleanSecret("   ")).toBeUndefined();
+    expect(lineFromEnv({ LINE_CHANNEL_SECRET: " ", LINE_CHANNEL_ACCESS_TOKEN: "t" }).configured).toBe(false);
+  });
+
+  it("署名が合わなかったことを塾長の「設定を確かめる」に出す", async () => {
+    await webhook([], "wrong-secret");
+    let c = (await admin("GET", "/api/admin/line/check")).json();
+    expect(c).toMatchObject({ configured: true, tokenOk: true, botName: "テスト塾" });
+    expect(c.lastBadSignatureAt).not.toBeNull();
+    clock.advance(60_000);
+    await webhook([]);
+    c = (await admin("GET", "/api/admin/line/check")).json();
+    expect(c.lastOkWebhookAt > c.lastBadSignatureAt).toBe(true);
+    expect((await teacher("GET", "/api/admin/line/check")).statusCode).toBe(403);
+  });
+
+  it("トークンの確認: 公式アカウントの情報が取れるか。シークレットの形も見る", async () => {
+    const ok = lineApiClient({ channelSecret: "0123456789abcdef0123456789abcdef", accessToken: "tok" }, async (url, init) => {
+      expect(url).toBe("https://api.line.me/v2/bot/info");
+      expect(init.headers.Authorization).toBe("Bearer tok");
+      return { ok: true, status: 200, text: async () => JSON.stringify({ displayName: "塾", basicId: "@abc" }) };
+    });
+    expect(await ok.diagnose()).toEqual({ configured: true, secretFormatOk: true, tokenOk: true, botName: "塾", basicId: "@abc" });
+    const bad = lineApiClient({ channelSecret: "not-a-secret", accessToken: "tok" }, async () => ({
+      ok: false,
+      status: 401,
+      text: async () => JSON.stringify({ message: "Authentication failed" }),
+    }));
+    expect(await bad.diagnose()).toMatchObject({ secretFormatOk: false, tokenOk: false, error: "アクセストークンが使えません（401）: Authentication failed" });
   });
 });

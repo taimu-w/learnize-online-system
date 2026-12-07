@@ -12,7 +12,24 @@ export interface LineClient {
   reply(replyToken: string, text: string): Promise<void>;
   /** Webhook の署名（X-Line-Signature）が正しいか */
   verifySignature(rawBody: Buffer, signature: string | undefined): boolean;
+  /** 設定の確認（値そのものは返さない）。トークンで公式アカウントの情報が取れるか、シークレットの形が正しいか */
+  diagnose(): Promise<LineDiagnosis>;
 }
+
+export interface LineDiagnosis {
+  configured: boolean;
+  /** チャネルシークレットが32文字の英数字（0-9a-f）か */
+  secretFormatOk: boolean;
+  /** アクセストークンで公式アカウントの情報が取れたか */
+  tokenOk: boolean;
+  /** 取れた公式アカウントの表示名と ID（@xxxx） */
+  botName?: string;
+  basicId?: string;
+  error?: string;
+}
+
+/** チャネルシークレットの形（32文字の 0-9a-f） */
+export const SECRET_FORMAT = /^[0-9a-f]{32}$/;
 
 export class LineApiError extends Error {
   constructor(
@@ -27,7 +44,7 @@ export class LineApiError extends Error {
   }
 }
 
-type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{
+type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{
   ok: boolean;
   status: number;
   text(): Promise<string>;
@@ -35,6 +52,7 @@ type FetchFn = (url: string, init: { method: string; headers: Record<string, str
 
 const PUSH_URL = "https://api.line.me/v2/bot/message/push";
 const REPLY_URL = "https://api.line.me/v2/bot/message/reply";
+const INFO_URL = "https://api.line.me/v2/bot/info";
 /** LINE のテキストメッセージの上限 */
 const MAX_TEXT = 5000;
 
@@ -57,6 +75,18 @@ export function lineApiClient(cfg: { channelSecret: string; accessToken: string 
     configured: true,
     push: (to, text, retryKey) => post(PUSH_URL, { to, messages: [{ type: "text", text: text.slice(0, MAX_TEXT) }] }, { "X-Line-Retry-Key": retryKey }),
     reply: (replyToken, text) => post(REPLY_URL, { replyToken, messages: [{ type: "text", text: text.slice(0, MAX_TEXT) }] }),
+    async diagnose() {
+      const base = { configured: true, secretFormatOk: SECRET_FORMAT.test(cfg.channelSecret) };
+      try {
+        const res = await fetchFn(INFO_URL, { method: "GET", headers: { Authorization: `Bearer ${cfg.accessToken}` } });
+        const text = await res.text();
+        if (!res.ok) return { ...base, tokenOk: false, error: `アクセストークンが使えません（${res.status}）: ${summary(text)}` };
+        const j = JSON.parse(text) as { displayName?: string; basicId?: string };
+        return { ...base, tokenOk: true, botName: j.displayName, basicId: j.basicId };
+      } catch (e) {
+        return { ...base, tokenOk: false, error: `LINE に接続できませんでした: ${(e as Error).message}` };
+      }
+    },
     verifySignature(rawBody, signature) {
       if (!signature) return false;
       const expected = createHmac("sha256", cfg.channelSecret).update(rawBody).digest();
@@ -84,11 +114,16 @@ export const notConfiguredLine: LineClient = {
   },
   async reply() {},
   verifySignature: () => false,
+  diagnose: async () => ({ configured: false, secretFormatOk: false, tokenOk: false }),
 };
 
+/** 貼り付けで混ざりやすい前後の空白・改行・引用符を取り除く */
+export const cleanSecret = (v: string | undefined) => v?.trim().replace(/^["'](.*)["']$/s, "$1").trim() || undefined;
+
 export function lineFromEnv(env: { LINE_CHANNEL_SECRET?: string; LINE_CHANNEL_ACCESS_TOKEN?: string }): LineClient {
-  if (env.LINE_CHANNEL_SECRET && env.LINE_CHANNEL_ACCESS_TOKEN)
-    return lineApiClient({ channelSecret: env.LINE_CHANNEL_SECRET, accessToken: env.LINE_CHANNEL_ACCESS_TOKEN });
+  const channelSecret = cleanSecret(env.LINE_CHANNEL_SECRET);
+  const accessToken = cleanSecret(env.LINE_CHANNEL_ACCESS_TOKEN);
+  if (channelSecret && accessToken) return lineApiClient({ channelSecret, accessToken });
   return notConfiguredLine;
 }
 
@@ -119,6 +154,9 @@ export function memoryLine(secret = "test-secret") {
     },
     verifySignature(rawBody: Buffer, signature: string | undefined) {
       return signature === createHmac("sha256", secret).update(rawBody).digest("base64");
+    },
+    async diagnose(): Promise<LineDiagnosis> {
+      return { configured: true, secretFormatOk: true, tokenOk: true, botName: "テスト塾", basicId: "@test" };
     },
   };
 }

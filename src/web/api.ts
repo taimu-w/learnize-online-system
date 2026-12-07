@@ -20,7 +20,7 @@ import type { LessonCheck, LessonDraft, ScheduleBoard } from "../shared/schedule
 import type { MyLessonsView } from "../shared/lesson-types";
 import type { NotificationsView } from "../shared/notification-types";
 import type { AttendanceView } from "../shared/attendance-types";
-import type { AdminLineView, MyLineView } from "../shared/line-types";
+import type { AdminLineView, LineCheckView, MyLineView } from "../shared/line-types";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -114,6 +114,7 @@ export const api = {
       request<{ ok: true }>("PUT", `/api/admin/attendance/${lessonId}`, { minutes, reason }),
     attendanceCsvUrl: (from: string, to: string, type: "detail" | "summary") => `/api/admin/attendance.csv?from=${from}&to=${to}&type=${type}`,
     line: () => request<AdminLineView>("GET", "/api/admin/line"),
+    checkLine: () => request<LineCheckView>("GET", "/api/admin/line/check"),
     unlinkLine: (userId: string) => request<{ ok: true }>("DELETE", `/api/admin/line/${userId}`),
   },
 };
