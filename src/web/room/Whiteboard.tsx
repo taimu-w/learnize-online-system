@@ -128,6 +128,7 @@ export function Whiteboard({
   const [width, setWidth] = useState(4);
   const [textSize, setTextSize] = useState(40);
   const [grid, setGrid] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [draft, setDraft] = useState<WbItem | null>(null);
   const [editor, setEditor] = useState<{ x: number; y: number; text: string; editing?: WbText } | null>(null);
   const [undoStack, setUndoStack] = useState<Undo[]>([]);
@@ -360,27 +361,10 @@ export function Whiteboard({
   };
 
   const cursor = tool === "move" ? "grab" : tool === "text" ? "text" : tool === "eraser" ? "cell" : "crosshair";
-
-  return (
-    <div className="flex h-full w-full flex-col gap-2">
-      {/* 道具 */}
-      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-white p-1.5 text-sm shadow-sm ring-1 ring-slate-200">
-        {TOOLS.map((t) => (
-          <button
-            key={t.tool}
-            type="button"
-            title={t.label}
-            aria-label={t.label}
-            aria-pressed={tool === t.tool}
-            onClick={() => {
-              setTool(t.tool);
-              setEditor(null);
-            }}
-            className={`h-8 min-w-8 rounded-lg px-1.5 font-semibold ${tool === t.tool ? "bg-sky-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
-          >
-            {t.icon}
-          </button>
-        ))}
+  // 狭い画面（スマホ）は、色と太さをボタン1つにまとめる
+  const compact = size.w < 640;
+  const palette = (
+    <>
         <span className="mx-1 h-6 w-px bg-slate-200" />
         {WB_COLORS.map((c) => (
           <button
@@ -414,6 +398,48 @@ export function Whiteboard({
               <span className="rounded-full bg-slate-700" style={{ width: Math.min(18, w + 2), height: Math.min(18, w + 2) }} />
             </button>
           ))
+        )}
+    </>
+  );
+
+  return (
+    <div className="flex h-full w-full flex-col gap-2">
+      {/* 道具 */}
+      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-white p-1.5 text-sm shadow-sm ring-1 ring-slate-200">
+        {TOOLS.map((t) => (
+          <button
+            key={t.tool}
+            type="button"
+            title={t.label}
+            aria-label={t.label}
+            aria-pressed={tool === t.tool}
+            onClick={() => {
+              setTool(t.tool);
+              setEditor(null);
+            }}
+            className={`h-8 min-w-8 rounded-lg px-1.5 font-semibold ${tool === t.tool ? "bg-sky-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+          >
+            {t.icon}
+          </button>
+        ))}
+        {compact ? (
+          <span className="relative">
+            <button
+              type="button"
+              aria-label="色と太さ"
+              onClick={() => setPaletteOpen(!paletteOpen)}
+              className="flex h-8 items-center gap-1 rounded-lg px-1.5 hover:bg-slate-100"
+            >
+              <span className="h-5 w-5 rounded-full ring-1 ring-slate-300" style={{ background: color }} />▾
+            </button>
+            {paletteOpen && (
+              <span className="absolute left-0 top-full z-20 mt-1 flex w-60 flex-wrap items-center gap-1 rounded-xl bg-white p-2 shadow-lg ring-1 ring-slate-200" onClick={() => setPaletteOpen(false)}>
+                {palette}
+              </span>
+            )}
+          </span>
+        ) : (
+          palette
         )}
         <span className="mx-1 h-6 w-px bg-slate-200" />
         <button type="button" onClick={undo} disabled={undoStack.length === 0} className="h-8 rounded-lg px-2 text-slate-700 hover:bg-slate-100 disabled:opacity-40" title="元に戻す（Ctrl+Z）">

@@ -52,6 +52,11 @@ services:
         sync: false
       - key: R2_BUCKET
         sync: false
+      # ルーム・自習室の通話の中継 Cloudflare TURN（未設定なら STUN だけ）。手順は docs/rooms-setup.md
+      - key: CLOUDFLARE_TURN_KEY_ID
+        sync: false
+      - key: CLOUDFLARE_TURN_API_TOKEN
+        sync: false
       - key: MAIL_FROM_NAME
         value: オンライン学習塾
       - key: APP_URL

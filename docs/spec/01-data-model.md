@@ -44,6 +44,9 @@
 | チャット | `ChatRoom`、`ChatMember`（既読）、`ChatMessage`。詳細は `docs/spec/11-chat.md` |
 | 振り返り | `StudentReflection`、`TeacherReflection`（授業IDが主キー） |
 | 質問 | `Question`、`QuestionAnswer`（説明は `08-reflections-and-questions.md`） |
+| ルームの入退室（リリース4） | `LessonRoomVisit`（授業・人・役割・入室・退室）。ホワイトボード・ルームのチャットは保存しない → `12-rooms.md` |
+| ルーム・自習室の設定 | `SpaceSettings`（1行。ルームが開く分・閉じる分、自習室の曜日ごとの時間、同時に話せる人数） |
+| アバター（リリース6） | `Avatar`（色・顔・表示名）。位置・会話は保存しない → `13-study-space.md` |
 
 ## 設計メモ
 
