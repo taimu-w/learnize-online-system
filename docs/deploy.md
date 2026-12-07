@@ -1,5 +1,56 @@
 # 公開（Render）の手順
 
+## いまの形（2026-12-07〜）: 無料で公開
+
+ユーザーの判断で、まず無料で公開する。
+
+| もの | どこ | 費用 |
+| --- | --- | --- |
+| アプリ（Web Service） | Render の無料プラン（learnize-app、シンガポール） | 0円 |
+| データベース | **Supabase の無料プラン** | 0円 |
+
+### 無料の制限（知っておくこと）
+
+- **Render の無料プランは、15分アクセスがないと眠る。** 眠っているあいだは1分ごとの処理（催促・リマインド・メール送信・学年の更新）が動かない。次にアクセスがあると30秒〜1分ほどで起きる
+  - 対策: 外部の無料サービス（例: cron-job.org）で、`https://（アプリのURL）/api/health` を10分ごとに開くようにすると、眠らずにすむ
+  - 無料の時間はワークスペース全体で月750時間。**同じワークスペースのほかの無料サービスと合計**なので、ずっと起こしておくと足りなくなることがある
+- **Render の無料プランは、メール（SMTP）の送信ができない場合がある。** Gmail を設定するときは、Render の有料プラン（Starter、約7ドル/月）に上げるのが確実
+- **Supabase の無料プランは、1週間データベースが使われないと一時停止する。** アプリが起きていれば毎分使うので止まらない。止まったら Supabase の画面から再開できる
+- 無料プランでは Render の Shell が使えない（塾長のパスワード再設定は、Supabase の SQL ではなく、有料に上げるか、手元から `DATABASE_URL` を指定して `npm run admin:set-password` を実行する）
+
+### Supabase の準備（ユーザー）
+
+1. Supabase で新しいプロジェクトを作る（地域は Tokyo / Northeast Asia）。データベースのパスワードを決めて控える
+2. プロジェクトの「Connect」→ **Session pooler** の接続文字列（`postgresql://postgres.xxxx:[YOUR-PASSWORD]@aws-…pooler.supabase.com:5432/postgres`）をコピーし、パスワードを入れ、最後に `?sslmode=require` を付ける
+   - Direct connection は IPv6 のみで Render からつながらないので使わない。Transaction pooler（6543番）も使わない
+3. Render の learnize-app → Environment に `DATABASE_URL` として入れる（**チャットには貼らない**）
+
+### Render の準備
+
+- learnize-app（無料、シンガポール）。ブランチ `claude/practical-lovelace-s7m27a` を自動でデプロイ
+- ビルド: `npm ci --include=dev && npm run build`
+- 起動: `npx prisma migrate deploy && npm start`（無料プランはデプロイ前のコマンドが使えないので、起動のときにデータベースの変更を反映する）
+- Environment に入れるもの: `DATABASE_URL`（Supabase）、`ADMIN_LOGIN_CODE`、`ADMIN_INITIAL_PASSWORD`。後で `GMAIL_USER`・`GMAIL_APP_PASSWORD`
+
+## データベースを Render の有料に移す（利用状況に応じて）
+
+Supabase も Render も同じ PostgreSQL なので、**データベースごとコピーできる**。
+
+1. Render で PostgreSQL（Basic-256mb、シンガポール）を作る
+2. 移す作業のあいだはアプリを止める（Render の learnize-app → Suspend）。止めないと、コピー中の変更が失われる
+3. 手元（PostgreSQL のツールが入ったPC）で、Supabase から書き出して Render に入れる
+   ```bash
+   pg_dump "SupabaseのSession poolerのURL" --no-owner --no-privileges --schema=public -Fc -f learnize.dump
+   pg_restore --no-owner --no-privileges -d "RenderのExternal Database URL" learnize.dump
+   ```
+4. learnize-app の `DATABASE_URL` を Render のデータベースの **Internal Database URL** に変える → Resume
+5. アプリで生徒・授業が見えることを確かめてから、Supabase のプロジェクトを消す
+- 所要時間は、この規模なら数分。データ（利用者・提出・授業・通知の記録など）はすべてそのまま移る
+
+## 有料の形（render.yaml）
+
+以下は、アプリとデータベースの両方を Render の有料にした形。
+
 段階6d。費用の目安は **約13ドル/月**（Web Service Starter 約7ドル + PostgreSQL Basic-256mb 約6ドル）。上限の月1万円に収まる。
 設定はリポジトリの `render.yaml`（ブループリント）にまとめてある。
 

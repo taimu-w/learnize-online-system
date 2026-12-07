@@ -1,4 +1,5 @@
-# Render のブループリント（段階6d）。Render の画面の「New → Blueprint」でこのリポジトリを選ぶと作られる。
+# Render のブループリント（段階6d、有料の形）。Render の画面の「New → Blueprint」でこのリポジトリを選ぶと作られる。
+# いまは無料（アプリ: Render 無料、DB: Supabase 無料）で公開している。手順は docs/deploy.md
 # 費用の目安: Web Service Starter 約7ドル + PostgreSQL Basic-256mb 約6ドル = 約13ドル/月
 # 秘密の値（sync: false）は、作るときに Render の画面で入れる。ここには書かない。
 databases:
@@ -15,8 +16,7 @@ services:
     plan: starter
     region: singapore
     buildCommand: npm ci --include=dev && npm run build
-    preDeployCommand: npx prisma migrate deploy
-    startCommand: npm start
+    startCommand: npx prisma migrate deploy && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
