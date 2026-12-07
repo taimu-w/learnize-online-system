@@ -186,7 +186,9 @@ describe("LINE 通知の振り分け", () => {
     line.fail.set("U-student", 429);
     line.fail.set("U-teacher", 500);
     const mailer = memoryMailer();
-    await deliverPending(db, mailer, clock(), line);
+    const warned: string[] = [];
+    await deliverPending(db, mailer, clock(), line, (m) => warned.push(m));
+    expect(warned.some((m) => m.includes("LINE で送れませんでした") && m.includes("429"))).toBe(true);
     let l = await logs();
     const s = l.find((x) => x.userId === ids.s1)!;
     expect(s).toMatchObject({ channel: "EMAIL", status: "SENT" });

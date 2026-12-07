@@ -66,7 +66,7 @@ export const lineText = (subject: string, body: string) => `${subject}\n\n${body
  * - LINE: LINE 側の一時的な不調なら次の機会にもう一度（最大3回）。月の上限（429）・ブロックなどで送れないとき、
  *   3回失敗したとき、LINE が未設定になったときは、メールで送り直す
  */
-export async function deliverPending(db: Db, mailer: Mailer, now: Date, line: LineClient = notConfiguredLine) {
+export async function deliverPending(db: Db, mailer: Mailer, now: Date, line: LineClient = notConfiguredLine, warn: (msg: string) => void = () => {}) {
   const pending = await db.notificationLog.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, take: 100 });
   let sent = 0;
   for (const n of pending) {
@@ -84,6 +84,8 @@ export async function deliverPending(db: Db, mailer: Mailer, now: Date, line: Li
           const attempts = n.attempts + 1;
           const msg = String((e as Error).message ?? e).slice(0, 400);
           const retryable = e instanceof LineApiError ? e.retryable : true;
+          // 宛先や本文は残さず、通知の種類と LINE の答えだけをログに残す
+          warn(`LINE で送れませんでした（${n.kind}、${attempts}回目）: ${msg}`);
           if (retryable && attempts < MAX_ATTEMPTS) {
             await db.notificationLog.update({ where: { id: n.id }, data: { attempts, error: msg } });
             continue;

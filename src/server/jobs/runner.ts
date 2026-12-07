@@ -73,7 +73,7 @@ export function startJobScheduler(
       for (const key of ran) log(`定時の処理を実行しました: ${key}`);
       await enqueueReminders(db, now, opts.appUrl);
       await enqueueChatUnread(db, now, opts.appUrl);
-      const sent = await deliverPending(db, mailer, now, line);
+      const sent = await deliverPending(db, mailer, now, line, (m) => log(m));
       if (sent > 0) log(`通知を${sent}通送りました`);
       if (opts.store) {
         const purged = await purgeAttachments(db, opts.store, now);

@@ -56,11 +56,12 @@ const normalize = (s: string) => s.replace(/[０-９]/g, (c) => String.fromCharC
  * - 6桁のコード: 有効なら、その人のアカウントと LINE を結びつける（ほかの人に結びついていたら付け替える）
  * - ブロック（unfollow）: 連携を外す（以後はメールで届く）
  */
-export function lineWebhookHandler(db: Db, line: LineClient, clock: () => Date) {
+export function lineWebhookHandler(db: Db, line: LineClient, clock: () => Date, warn: (msg: string) => void = () => {}) {
   const wrong = new Map<string, number[]>();
 
   async function reply(e: LineEvent, text: string) {
-    if (e.replyToken) await line.reply(e.replyToken, text).catch(() => {});
+    // 返事に失敗しても連携の処理は止めない。原因（アクセストークンの誤りなど）が分かるようにログに残す
+    if (e.replyToken) await line.reply(e.replyToken, text).catch((err: Error) => warn(`LINE の返事を送れませんでした: ${err.message}`));
   }
 
   async function handle(e: LineEvent) {

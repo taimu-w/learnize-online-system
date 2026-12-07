@@ -12,7 +12,7 @@ export const lineWebhookRoutes =
   async (app) => {
     // 署名の確認には、受け取ったままの本文が要る
     app.addContentTypeParser("application/json", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
-    const handle = lineWebhookHandler(ctx.db, ctx.line, ctx.clock);
+    const handle = lineWebhookHandler(ctx.db, ctx.line, ctx.clock, (m) => app.log.warn(m));
     app.post("/webhook", async (req, reply) => {
       const raw = req.body as Buffer;
       if (!ctx.line.configured) return reply.code(503).send({ error: "LINE_NOT_CONFIGURED", message: "LINE が設定されていません" });
