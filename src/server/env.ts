@@ -10,7 +10,14 @@ const EnvSchema = z.object({
   ADMIN_INITIAL_PASSWORD: z.string().min(1),
   /** メールの送信元（塾用の Gmail アドレス）。未設定ならメールは送らず記録だけ残す */
   GMAIL_USER: z.string().email().optional().or(z.literal("").transform(() => undefined)),
-  /** Gmail のアプリパスワード（16文字）。コードやチャットには書かない */
+  /**
+   * Gmail API で送るための値（Google Cloud の OAuth クライアントと更新用トークン）。Render の無料プランはこちら。
+   * 手順は docs/deploy.md。コードやチャットには書かない
+   */
+  GMAIL_CLIENT_ID: z.string().optional().or(z.literal("").transform(() => undefined)),
+  GMAIL_CLIENT_SECRET: z.string().optional().or(z.literal("").transform(() => undefined)),
+  GMAIL_REFRESH_TOKEN: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** Gmail のアプリパスワード（16文字、SMTP）。Render の無料プランでは使えない。有料にしたときの予備 */
   GMAIL_APP_PASSWORD: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** メールの差出人の表示名 */
   MAIL_FROM_NAME: z.string().default("オンライン学習塾"),

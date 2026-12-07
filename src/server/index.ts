@@ -8,7 +8,7 @@ import { ensureAdmin } from "./auth/admin-bootstrap.js";
 import { ensureDefaults } from "./bootstrap.js";
 import { offsetClock, systemClock } from "./clock.js";
 import { startJobScheduler } from "./jobs/runner.js";
-import { gmailMailer, notConfiguredMailer } from "./notify/mailer.js";
+import { mailerFromEnv } from "./notify/mailer.js";
 import { emailNotifier } from "./notify/email-notifier.js";
 
 const env = loadEnv();
@@ -27,9 +27,13 @@ if (fakeNow) console.warn(`[開発用] 時計を ${fakeNow} に合わせてい�
 const clock = fakeNow ? offsetClock(new Date(fakeNow)) : systemClock;
 
 // メール: 塾用の Gmail が設定されていれば送る。なければ記録だけ（管理画面の「通知の記録」）
-const mailer =
-  env.GMAIL_USER && env.GMAIL_APP_PASSWORD ? gmailMailer(env.GMAIL_USER, env.GMAIL_APP_PASSWORD, env.MAIL_FROM_NAME) : notConfiguredMailer;
-if (!mailer.configured) console.warn("メールの送信は設定されていません（GMAIL_USER・GMAIL_APP_PASSWORD）。通知は記録だけ残します");
+// Gmail API（無料プランでも送れる）を優先し、なければアプリパスワード（SMTP）
+const { mailer, method: mailMethod } = mailerFromEnv(env);
+if (mailMethod === "none") {
+  console.warn("メールの送信は設定されていません（GMAIL_USER と GMAIL_CLIENT_ID・GMAIL_CLIENT_SECRET・GMAIL_REFRESH_TOKEN）。通知は記録だけ残します");
+} else {
+  console.log(`メールは ${mailMethod === "gmail-api" ? "Gmail API" : "Gmail の SMTP"} で送ります`);
+}
 let kick = () => {};
 const notifier = emailNotifier(db, { appUrl: env.APP_URL, clock, afterEnqueue: () => kick() });
 
@@ -37,7 +41,7 @@ const app = await buildApp({
   db,
   clock,
   notifier,
-  mailConfigured: mailer.configured,
+  mailer,
   secureCookie: env.NODE_ENV === "production",
   webRoot,
   logger: true,

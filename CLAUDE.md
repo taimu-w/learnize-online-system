@@ -88,5 +88,5 @@ npm run build && npm start  # 本番と同じ形で起動（http://localhost:300
 - `prisma migrate reset` は Prisma がAIの実行を止めるので使わない。テストは `migrate deploy` ＋ 各テストの `resetData()` でデータを片付ける。
 - サーバーの import は `.js` 拡張子付きで書く（NodeNext）。
 - 時刻を扱う処理は `Clock`（`src/server/clock.ts`）を受け取り、テストで時刻を進められるようにする。
-- メールは `GMAIL_USER`・`GMAIL_APP_PASSWORD` が無ければ送らず、管理画面の「通知の記録」に残るだけ。公開の手順は `docs/deploy.md`
+- メールは Gmail API（`GMAIL_USER`・`GMAIL_CLIENT_ID`・`GMAIL_CLIENT_SECRET`・`GMAIL_REFRESH_TOKEN`）で送る。Render の無料プランは SMTP を止めているため。値が無ければ送らず、管理画面の「通知の記録」に残るだけ。公開の手順は `docs/deploy.md`
 - 画面で締め切りの前後を試すときは、`.env` に `DEV_FAKE_NOW="2026-12-12T16:30:00+09:00"` のように書いて起動する（本番では無視される）。

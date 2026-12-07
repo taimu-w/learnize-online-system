@@ -171,3 +171,36 @@ describe("メール: 定時の通知", () => {
     expect((await logs()).filter((x) => x.toEmail === "s2@example.com")).toHaveLength(0);
   });
 });
+
+describe("テストメール", () => {
+  it("塾長のメールアドレスにすぐ送る。未設定や失敗は理由を返す", async () => {
+    const mailer = memoryMailer();
+    const app2 = await buildApp({ db, clock, mailer });
+    const admin2 = await adminClient(app2);
+
+    // 塾長のメールアドレスが空
+    let res = await admin2("POST", "/api/admin/notifications/test", {});
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe("NO_ADMIN_EMAIL");
+
+    await db.appSettings.updateMany({ data: { adminEmail: "boss@example.com" } });
+    res = await admin2("POST", "/api/admin/notifications/test", {});
+    expect(res.statusCode).toBe(200);
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0]!.to).toBe("boss@example.com");
+    expect((await admin2("GET", "/api/admin/notifications")).json().mailConfigured).toBe(true);
+
+    mailer.fail.add("boss@example.com");
+    res = await admin2("POST", "/api/admin/notifications/test", {});
+    expect(res.statusCode).toBe(502);
+    expect(res.json().message).toContain("送れませんでした");
+    await app2.close();
+  });
+
+  it("メールが未設定なら送らない", async () => {
+    await db.appSettings.updateMany({ data: { adminEmail: "boss@example.com" } });
+    const res = await admin("POST", "/api/admin/notifications/test", {});
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe("MAIL_NOT_CONFIGURED");
+  });
+});

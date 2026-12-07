@@ -86,6 +86,7 @@ export const api = {
     settings: () => request<SettingsDto>("GET", "/api/admin/settings"),
     saveSettings: (s: SettingsDto) => request<SettingsDto>("PUT", "/api/admin/settings", s),
     notifications: () => request<NotificationsView>("GET", "/api/admin/notifications"),
+    sendTestMail: () => request<{ ok: true; to: string }>("POST", "/api/admin/notifications/test", {}),
     schedule: (week?: string) => request<ScheduleBoard>("GET", `/api/admin/schedule${week ? `?week=${week}` : ""}`),
     runSchedule: (weekStart: string) =>
       request<{ created: number; unmetFirst: number }>("POST", "/api/admin/schedule/run", { weekStart }),

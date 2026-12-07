@@ -14,6 +14,7 @@ import { adminScheduleRoutes } from "./routes/admin-schedule.js";
 import { lessonRoutes } from "./routes/lessons.js";
 import { adminNotificationRoutes } from "./routes/admin-notifications.js";
 import { noopNotifier, type Notifier } from "./notify/notifier.js";
+import { notConfiguredMailer, type Mailer } from "./notify/mailer.js";
 import type { Role } from "../shared/roles.js";
 
 declare module "fastify" {
@@ -32,8 +33,8 @@ export interface AppOptions {
   logger?: boolean;
   /** 通知の窓口（省略時は何もしない） */
   notifier?: Notifier;
-  /** メールの送信（Gmail）が設定されているか（画面に表示するだけ） */
-  mailConfigured?: boolean;
+  /** メールの送信（Gmail）。省略時は送らない。テストメールの送信と、設定済みかの表示に使う */
+  mailer?: Mailer;
 }
 
 export interface AppContext {
@@ -41,6 +42,7 @@ export interface AppContext {
   clock: Clock;
   secureCookie: boolean;
   notifier: Notifier;
+  mailer: Mailer;
   mailConfigured: boolean;
 }
 
@@ -62,7 +64,8 @@ export async function buildApp(opts: AppOptions) {
     clock: opts.clock ?? systemClock,
     secureCookie: opts.secureCookie ?? false,
     notifier: opts.notifier ?? noopNotifier,
-    mailConfigured: opts.mailConfigured ?? false,
+    mailer: opts.mailer ?? notConfiguredMailer,
+    mailConfigured: (opts.mailer ?? notConfiguredMailer).configured,
   };
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
 
