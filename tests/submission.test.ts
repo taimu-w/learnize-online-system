@@ -245,6 +245,10 @@ describe("生徒の予定提出", () => {
     const v = (await s1("GET", "/api/student/submission")).json();
     expect(v.subjects.map((s: { name: string }) => s.name)).toEqual(["数学", "英語"]);
     expect(v.maxWeeklyPerSubject).toBe(3);
+    // 希望回数の初期値は1回
+    expect(v.current.requests).toEqual({ [ids.math]: 1, [ids.eng]: 1 });
+    // 受講していない教科（生徒2の英語）は聞かない
+    expect((await s2("GET", "/api/student/submission")).json().subjects.map((s: { name: string }) => s.name)).toEqual(["数学"]);
 
     const ok = await s1("PUT", "/api/student/submission", studentBody([MON_17, TUE_18], { requests: { [ids.math]: 2, [ids.eng]: 0 }, messageToAdmin: "よろしく" }));
     expect(ok.statusCode).toBe(200);
@@ -315,7 +319,7 @@ describe("塾長: 提出状況", () => {
       messageToAdmin: "塾長へ",
       requests: [
         { subject: "数学", count: 1 },
-        { subject: "英語", count: 0 },
+        { subject: "英語", count: 1 }, // 送られなかった教科は初期値の1回
       ],
     });
     expect(v.students.find((s: { id: string }) => s.id === ids.s2)).toMatchObject({ isOffByAdmin: true, submittedAt: null });

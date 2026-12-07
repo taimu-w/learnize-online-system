@@ -109,25 +109,22 @@ export function StudentSubmitPage() {
                 {view.subjects.length === 0 && <p className="text-sm text-slate-500">受講している教科がありません。塾長に連絡してください。</p>}
                 <div className="space-y-2">
                   {view.subjects.map((s) => (
-                    <div key={s.id} className="flex items-center justify-between">
+                    <label key={s.id} className="flex items-center justify-between">
                       <span>{s.name}</span>
-                      <div className="flex items-center gap-2">
+                      <select
+                        aria-label={`${s.name}の希望回数`}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base"
+                        disabled={!editable}
+                        value={requests[s.id] ?? 1}
+                        onChange={(e) => setRequests({ ...requests, [s.id]: Number(e.target.value) })}
+                      >
                         {Array.from({ length: view.maxWeeklyPerSubject + 1 }, (_, n) => (
-                          <button
-                            key={n}
-                            type="button"
-                            disabled={!editable}
-                            aria-label={`${s.name} ${n}回`}
-                            onClick={() => setRequests({ ...requests, [s.id]: n })}
-                            className={`h-10 w-10 rounded-full text-sm font-semibold ${
-                              (requests[s.id] ?? 0) === n ? "bg-sky-600 text-white" : "bg-white ring-1 ring-slate-300"
-                            }`}
-                          >
-                            {n}
-                          </button>
+                          <option key={n} value={n}>
+                            {n === 0 ? "0回（今週は受けない）" : `${n}回`}
+                          </option>
                         ))}
-                      </div>
-                    </div>
+                      </select>
+                    </label>
                   ))}
                 </div>
               </Card>

@@ -6,6 +6,9 @@ import { isOffByAdmin, shiftToThisWeek, weekContext, type WeekContext } from "./
 import { visibleSlotsForStudent } from "./visibility.js";
 import { SubmissionError } from "./teacher.js";
 
+/** 希望回数の初期値 */
+export const DEFAULT_REQUEST_COUNT = 1;
+
 function editState(ctx: WeekContext, now: Date, off: boolean) {
   if (off) return { canEdit: false, lockedReason: "塾長がこの週を「今週休み」に設定しています。予定の提出は必要ありません。" };
   if (now < ctx.studentOpen) return { canEdit: false, lockedReason: "まだ提出の期間ではありません。" };
@@ -62,8 +65,9 @@ export async function getStudentSubmission(db: Db, studentId: string, weekStart:
     .map((s) => shiftToThisWeek(s.startAt, weekStart, ctx.settings))
     .filter((k): k is string => k !== null && visible.has(k));
 
+  // 希望回数の初期値は1回（まだ入力していない教科）
   const requests: Record<string, number> = {};
-  for (const s of subjects) requests[s.id] = sub?.requests.find((r) => r.subjectId === s.id)?.count ?? 0;
+  for (const s of subjects) requests[s.id] = sub?.requests.find((r) => r.subjectId === s.id)?.count ?? DEFAULT_REQUEST_COUNT;
 
   return {
     weekStart,
@@ -119,7 +123,7 @@ export async function saveStudentSubmission(db: Db, studentId: string, input: St
       await tx.studentSlot.createMany({ data: slots.map((k) => ({ submissionId: sub.id, startAt: new Date(k) })) });
     }
     await tx.studentSubjectRequest.createMany({
-      data: subjects.map((s) => ({ submissionId: sub.id, subjectId: s.id, count: input.requests[s.id] ?? 0 })),
+      data: subjects.map((s) => ({ submissionId: sub.id, subjectId: s.id, count: input.requests[s.id] ?? DEFAULT_REQUEST_COUNT })),
     });
   });
 }
