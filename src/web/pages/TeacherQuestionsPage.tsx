@@ -5,6 +5,8 @@ import { Card, Notice, SmallButton } from "../ui";
 import { MATH_HINT, MathText, MathTextarea } from "../MathText";
 import { QUESTION_STATUS_LABEL, type StaffQuestion } from "../../shared/question-types";
 import { AnswerHistory, StatusBadge } from "./QuestionParts";
+import { AttachmentList, AttachmentPicker } from "../Attachments";
+import type { AttachmentDto } from "../../shared/attachment-types";
 
 /** 講師: 割り当てられた質問に回答する（塾長の確認後に生徒へ届く） */
 export function TeacherQuestionsPage() {
@@ -39,13 +41,15 @@ function TeacherQuestionCard({ q, onChanged }: { q: StaffQuestion; onChanged: ()
   const canAnswer = q.status === "ASSIGNED" || q.status === "RETURNED";
   const last = q.answers[q.answers.length - 1];
   const [body, setBody] = useState(q.status === "RETURNED" && last ? last.body : "");
+  const [files, setFiles] = useState<AttachmentDto[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const send = async () => {
     setBusy(true);
     setErr("");
     try {
-      await api.teacher.answer(q.id, body);
+      await api.teacher.answer(q.id, body, files.map((f) => f.id));
+      setFiles([]);
       onChanged();
     } catch (e) {
       setErr((e as Error).message);
@@ -63,11 +67,13 @@ function TeacherQuestionCard({ q, onChanged }: { q: StaffQuestion; onChanged: ()
         <StatusBadge status={q.status} overdue={q.overdue} label={QUESTION_STATUS_LABEL[q.status]} />
       </div>
       <MathText text={q.body} className="text-sm" />
+      <AttachmentList items={q.attachments} />
       <AnswerHistory answers={q.answers} />
       {canAnswer && (
         <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
           {q.status === "RETURNED" && <Notice kind="error">差し戻されました。直す点を確認して、書き直してください。</Notice>}
           <MathTextarea label="回答" value={body} onChange={setBody} rows={6} />
+          <AttachmentPicker value={files} onChange={setFiles} />
           <p className="text-xs text-slate-500">{MATH_HINT}</p>
           {err && <Notice kind="error">{err}</Notice>}
           <SmallButton onClick={send} disabled={busy || !body.trim()}>

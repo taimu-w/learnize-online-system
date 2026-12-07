@@ -4,6 +4,7 @@ import { formatDateTime } from "../../format";
 import { Card, Notice, SmallButton } from "../../ui";
 import { MathText } from "../../MathText";
 import { AnswerHistory, StatusBadge } from "../QuestionParts";
+import { AttachmentList } from "../../Attachments";
 import { toJst } from "../../../shared/time";
 import {
   QUESTION_STATUS_LABEL,
@@ -101,6 +102,7 @@ function AdminQuestionCard({
         <StatusBadge status={q.status} overdue={q.overdue} label={QUESTION_STATUS_LABEL[q.status]} />
       </div>
       <MathText text={q.body} className="text-sm" />
+      <AttachmentList items={q.attachments} />
       <AnswerHistory answers={q.answers} showTeacher />
 
       {q.status !== "ANSWERED" && (

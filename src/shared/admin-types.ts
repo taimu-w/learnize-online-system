@@ -98,6 +98,12 @@ export interface SettingsDto {
   lineFriendUrl: string;
   /** 質問の回答の期限の目安（日） */
   questionDueDays: number;
+  /** 添付: 1ファイルの上限（MB） */
+  attachmentMaxFileMB: number;
+  /** 添付: 保存しておける合計の上限（MB。9,000まで） */
+  attachmentStorageLimitMB: number;
+  /** 添付: 保存しておく日数（14まで） */
+  attachmentRetentionDays: number;
 }
 
 export interface AssignmentsDto {

@@ -1,5 +1,6 @@
 import { formatDateTime } from "../format";
 import { MathText } from "../MathText";
+import { AttachmentList } from "../Attachments";
 import type { AnswerHistoryItem, QuestionStatusCode } from "../../shared/question-types";
 
 const COLOR: Record<QuestionStatusCode, string> = {
@@ -33,6 +34,7 @@ export function AnswerHistory({ answers, showTeacher = false }: { answers: Answe
             {showTeacher && ` ／ ${a.teacherName}`} ／ {REVIEW_LABEL[a.review]}
           </div>
           <MathText text={a.body} />
+          <AttachmentList items={a.attachments} />
           {a.review === "RETURNED" && a.reviewComment && (
             <div className="mt-2 rounded bg-red-50 px-2 py-1 text-xs text-red-800">
               <div className="font-semibold">直す点</div>

@@ -4,6 +4,8 @@ import { formatDateTime } from "../format";
 import { Card, Notice, SmallButton } from "../ui";
 import { MATH_HINT, MathText, MathTextarea } from "../MathText";
 import type { StudentQuestion } from "../../shared/question-types";
+import type { AttachmentDto } from "../../shared/attachment-types";
+import { AttachmentList, AttachmentPicker } from "../Attachments";
 
 const STATUS_COLOR: Record<StudentQuestion["status"], string> = {
   受付済み: "bg-slate-100 text-slate-700",
@@ -15,6 +17,7 @@ const STATUS_COLOR: Record<StudentQuestion["status"], string> = {
 export function StudentQuestionsPage() {
   const [list, setList] = useState<StudentQuestion[] | null>(null);
   const [body, setBody] = useState("");
+  const [files, setFiles] = useState<AttachmentDto[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
 
@@ -31,8 +34,9 @@ export function StudentQuestionsPage() {
     setBusy(true);
     setMsg(null);
     try {
-      await api.student.ask(body);
+      await api.student.ask(body, files.map((f) => f.id));
       setBody("");
+      setFiles([]);
       setMsg({ text: "質問を送りました。回答が届いたらここに表示されます", err: false });
       load();
     } catch (e) {
@@ -48,6 +52,7 @@ export function StudentQuestionsPage() {
       <Card>
         <div className="space-y-3">
           <MathTextarea label="質問の内容" value={body} onChange={setBody} rows={5} placeholder="教科・問題の番号・どこが分からないかを書いてください" />
+          <AttachmentPicker value={files} onChange={setFiles} />
           <p className="text-xs text-slate-500">{MATH_HINT}。質問と回答はほかの生徒には見えません。</p>
           <SmallButton onClick={send} disabled={busy || !body.trim()}>
             質問を送る
@@ -67,12 +72,14 @@ export function StudentQuestionsPage() {
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_COLOR[q.status]}`}>{q.status}</span>
             </div>
             <MathText text={q.body} className="text-sm" />
+            <AttachmentList items={q.attachments} />
             {q.answer !== null && (
               <div className="mt-3 rounded-lg bg-emerald-50 p-3">
                 <div className="mb-1 text-xs font-semibold text-emerald-800">
                   回答{q.answeredAt ? `（${formatDateTime(q.answeredAt)}）` : ""}
                 </div>
                 <MathText text={q.answer} className="text-sm" />
+                <AttachmentList items={q.answerAttachments} />
               </div>
             )}
           </Card>

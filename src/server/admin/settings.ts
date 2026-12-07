@@ -30,6 +30,10 @@ export const SettingsSchema = z
     lessonReminderMinutesBefore: z.number().int().min(5).max(180),
     lineFriendUrl: z.union([z.literal(""), z.string().trim().url("友だち追加のURLの形が正しくありません").refine((u) => u.startsWith("https://"), "友だち追加のURLは https:// で始まるものを入力してください")]).default(""),
     questionDueDays: z.number().int().min(1).max(30),
+    attachmentMaxFileMB: z.number().int().min(1, "1ファイルの上限は1MB以上にしてください").max(20, "1ファイルの上限は20MBまでです"),
+    // R2 の無料枠は 10GB。余裕を残して 9,000MB まで
+    attachmentStorageLimitMB: z.number().int().min(100, "添付の合計の上限は100MB以上にしてください").max(9000, "添付の合計の上限は9,000MBまでです（R2 の無料枠 10GB に収めるため）"),
+    attachmentRetentionDays: z.number().int().min(1, "添付の保存日数は1日以上にしてください").max(14, "添付の保存日数は14日までです"),
     adminEmail: z.union([z.literal(""), z.string().trim().email("塾長のメールアドレスの形が正しくありません")]),
   })
   .superRefine((s, ctx) => {

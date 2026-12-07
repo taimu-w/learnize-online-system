@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { AttachmentUsage } from "../../../shared/attachment-types";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import type { SettingsDto } from "../../../shared/admin-types";
@@ -178,6 +179,8 @@ export function SettingsPage() {
         </label>
       </Card>
 
+      <AttachmentSettings s={s} update={update} />
+
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       <SmallButton onClick={save} disabled={busy}>
         設定を保存
@@ -185,3 +188,48 @@ export function SettingsPage() {
     </div>
   );
 }
+
+/** 添付（画像・PDF）の上限。Cloudflare R2 の無料枠（保存10GB）に収める */
+function AttachmentSettings({ s, update }: { s: SettingsDto; update: <K extends keyof SettingsDto>(k: K, v: SettingsDto[K]) => void }) {
+  const [usage, setUsage] = useState<AttachmentUsage | null>(null);
+  useEffect(() => {
+    api.admin.attachmentUsage().then(setUsage).catch(() => setUsage(null));
+  }, []);
+  const usedMB = usage ? usage.storedBytes / (1024 * 1024) : 0;
+  return (
+    <Card>
+      <h3 className="mb-3 font-bold">添付（画像・PDF）</h3>
+      {usage && !usage.enabled && (
+        <p className="mb-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          保存先（Cloudflare R2）が設定されていないため、いまは添付を使えません。手順は docs/r2-setup.md
+        </p>
+      )}
+      <div className="space-y-3 text-sm">
+        <label className="flex flex-wrap items-center gap-2">
+          1ファイルの上限
+          <TextInput type="number" min={1} max={20} className="w-16" value={s.attachmentMaxFileMB} onChange={(e) => update("attachmentMaxFileMB", Number(e.target.value))} />
+          MB（20MBまで）
+        </label>
+        <label className="flex flex-wrap items-center gap-2">
+          保存しておける合計の上限
+          <TextInput type="number" min={100} max={9000} step={100} className="w-24" value={s.attachmentStorageLimitMB} onChange={(e) => update("attachmentStorageLimitMB", Number(e.target.value))} />
+          MB（9,000MBまで。無料枠は10GB）
+        </label>
+        <label className="flex flex-wrap items-center gap-2">
+          保存しておく日数
+          <TextInput type="number" min={1} max={14} className="w-16" value={s.attachmentRetentionDays} onChange={(e) => update("attachmentRetentionDays", Number(e.target.value))} />
+          日（14日まで。過ぎたら自動で消します）
+        </label>
+        {usage && (
+          <p className="text-slate-600">
+            いまの使用量: {usedMB.toFixed(1)}MB ／ {usage.storageLimitMB.toLocaleString()}MB、今月のファイル {usage.monthlyFiles.toLocaleString()} ／ {usage.monthlyFileLimit.toLocaleString()}件
+          </p>
+        )}
+        <p className="text-xs text-slate-500">
+          上限に達すると、新しい添付は付けられなくなります（古い添付が消えると、また付けられます）。1回の質問・回答に付けられるのは5つまでです。
+        </p>
+      </div>
+    </Card>
+  );
+}
+

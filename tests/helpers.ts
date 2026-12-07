@@ -2,6 +2,7 @@ import { createDb, type Db } from "../src/server/db.js";
 import { buildApp } from "../src/server/app.js";
 import { ensureAdmin } from "../src/server/auth/admin-bootstrap.js";
 import { ensureDefaults } from "../src/server/bootstrap.js";
+import type { FileStore } from "../src/server/attachments/store.js";
 import { recordingNotifier } from "../src/server/notify/notifier.js";
 
 /** 時刻を自由に進められる時計 */
@@ -22,11 +23,11 @@ export const ADMIN = { code: "9999", password: "admin-pass" };
 export const TEST_BIRTH_YMD = "2010-04-15";
 export const TEST_BIRTH = new Date(`${TEST_BIRTH_YMD}T00:00:00Z`);
 
-export async function setupTestApp() {
+export async function setupTestApp(opts: { store?: FileStore } = {}) {
   const db: Db = createDb(process.env.TEST_DATABASE_URL!);
   const clock = fakeClock();
   const notifier = recordingNotifier();
-  const app = await buildApp({ db, clock, notifier });
+  const app = await buildApp({ db, clock, notifier, store: opts.store });
   return { db, clock, app, notifier };
 }
 

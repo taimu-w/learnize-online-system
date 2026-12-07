@@ -11,6 +11,7 @@ import { startJobScheduler } from "./jobs/runner.js";
 import { mailerFromEnv } from "./notify/mailer.js";
 import { emailNotifier } from "./notify/email-notifier.js";
 import { lineFromEnv } from "./line/client.js";
+import { storeFromEnv } from "./attachments/store.js";
 
 const env = loadEnv();
 const db = createDb(env.DATABASE_URL);
@@ -38,6 +39,9 @@ if (mailMethod === "none") {
 // LINE: チャネルシークレットとアクセストークンがあれば、連携した人に一部の通知を LINE で送る
 const line = lineFromEnv(env);
 console.log(line.configured ? "LINE の連携と通知を使います" : "LINE は設定されていません（LINE_CHANNEL_SECRET・LINE_CHANNEL_ACCESS_TOKEN）。通知はメールだけで送ります");
+// 添付: Cloudflare R2 が設定されていれば、質問・回答に画像・PDFを付けられる
+const store = storeFromEnv(env);
+console.log(store.configured ? "添付は Cloudflare R2 に置きます" : "添付の保存先は設定されていません（R2_ACCOUNT_ID・R2_ACCESS_KEY_ID・R2_SECRET_ACCESS_KEY・R2_BUCKET）。添付は使えません");
 let kick = () => {};
 const notifier = emailNotifier(db, { appUrl: env.APP_URL, clock, afterEnqueue: () => kick() });
 
@@ -47,6 +51,7 @@ const app = await buildApp({
   notifier,
   mailer,
   line,
+  store,
   secureCookie: env.NODE_ENV === "production",
   webRoot,
   logger: true,
@@ -56,6 +61,7 @@ await app.listen({ port: env.PORT, host: "0.0.0.0" });
 // 定時の処理（学年の更新、催促・リマインドのメール、メールの送信）を1分ごとに確かめる
 const scheduler = startJobScheduler(db, clock, mailer, line, {
   appUrl: env.APP_URL,
+  store,
   log: (msg, err) => (err ? app.log.error({ err }, msg) : app.log.info(msg)),
 });
 kick = scheduler.kick;

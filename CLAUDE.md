@@ -47,13 +47,11 @@
 | `docs/spec/05-auto-scheduler.md` | 自動調整のルールと検証 |
 | `docs/spec/06-confirm-and-changes.md` | 塾長の修正・確定、確定後の変更、欠席 |
 | `docs/spec/07-notifications.md` | メール通知 |
-<<<<<<< HEAD
-=======
 | `docs/spec/08-attendance.md` | 勤怠（後のリリース2） |
 | `docs/spec/09-line.md` | LINE 連携と LINE 通知（後のリリース2） |
 | `docs/spec/10-reflections-and-questions.md` | 振り返りと質問機能（後のリリース3） |
 | `docs/line-setup.md` | LINE 公式アカウントの準備の手順 |
->>>>>>> origin/main
+| `docs/r2-setup.md` | Cloudflare R2（添付の置き場所）の準備と、無料枠に収める上限 |
 | `docs/future/later-releases.md` | 後のリリースの機能（勤怠、LINE、質問、振り返り、ルーム、チャット、アバター） |
 
 ## 技術スタック（承認済み）
@@ -68,14 +66,11 @@ TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/
 | `src/shared/` | 画面とサーバーで共通の型・関数（役割の判別、ひらがなの照合など） |
 | `src/server/` | Fastify。`app.ts` が組み立て、`routes/` がAPI、`auth/` が認証 |
 | `src/server/jobs/` | 1分ごとの定時の処理（学年の更新、催促・リマインド） |
-<<<<<<< HEAD
-| `src/server/notify/` | 通知（出来事 → メールの文面 → 送信待ち → Gmail で送信） |
-| `src/server/reflections/`・`src/server/questions/` | 振り返り・質問機能（見られる項目の出し分けはここ） |
-=======
 | `src/server/notify/` | 通知（出来事 → 文面 → 送信待ち → LINE か Gmail で送信） |
 | `src/server/attendance/` | 勤怠の計算、CSV |
 | `src/server/line/` | LINE（送信・署名の確認・連携コード） |
->>>>>>> origin/main
+| `src/server/reflections/`・`src/server/questions/` | 振り返り・質問機能（見られる項目の出し分けはここ） |
+| `src/server/attachments/` | 添付（R2 への保存、上限の確認、保存期間を過ぎたら削除） |
 | `src/scheduler/` | 自動調整（画面・DBに依存しない純粋な処理） |
 | `src/web/` | React の画面。`pages/` に画面ごとのファイル |
 | `src/generated/prisma/` | Prisma が生成するコード（コミットしない） |
@@ -103,5 +98,6 @@ npm run build && npm start  # 本番と同じ形で起動（http://localhost:300
 - サーバーの import は `.js` 拡張子付きで書く（NodeNext）。
 - 時刻を扱う処理は `Clock`（`src/server/clock.ts`）を受け取り、テストで時刻を進められるようにする。
 - メールは Gmail API（`GMAIL_USER`・`GMAIL_CLIENT_ID`・`GMAIL_CLIENT_SECRET`・`GMAIL_REFRESH_TOKEN`）で送る。Render の無料プランは SMTP を止めているため。値が無ければ送らず、管理画面の「通知の記録」に残るだけ。公開の手順は `docs/deploy.md`
+- 添付は Cloudflare R2（`R2_ACCOUNT_ID`・`R2_ACCESS_KEY_ID`・`R2_SECRET_ACCESS_KEY`・`R2_BUCKET`）。値が無ければ添付の欄を出さない。無料枠に収める上限は `docs/r2-setup.md`。テストはメモリの置き場所（`memoryStore`）を使う
 - LINE は `LINE_CHANNEL_SECRET`・`LINE_CHANNEL_ACCESS_TOKEN`。値が無ければ LINE は使わず、通知はすべてメール。手順は `docs/line-setup.md`
 - 画面で締め切りの前後を試すときは、`.env` に `DEV_FAKE_NOW="2026-12-12T16:30:00+09:00"` のように書いて起動する（本番では無視される）。

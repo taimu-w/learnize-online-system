@@ -27,6 +27,14 @@ const EnvSchema = z.object({
    */
   LINE_CHANNEL_SECRET: z.string().optional().or(z.literal("").transform(() => undefined)),
   LINE_CHANNEL_ACCESS_TOKEN: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /**
+   * 添付（画像・PDF）の置き場所: Cloudflare R2。未設定なら添付は使えない（画面に欄を出さない）。
+   * 手順は docs/r2-setup.md。キーはコードやチャットに書かない
+   */
+  R2_ACCOUNT_ID: z.string().optional().or(z.literal("").transform(() => undefined)),
+  R2_ACCESS_KEY_ID: z.string().optional().or(z.literal("").transform(() => undefined)),
+  R2_SECRET_ACCESS_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
+  R2_BUCKET: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** メールに載せるアプリのURL（例: https://xxxx.onrender.com） */
   APP_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
 });

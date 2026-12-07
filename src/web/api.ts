@@ -23,6 +23,7 @@ import type { AttendanceView } from "../shared/attendance-types";
 import type { AdminLineView, MyLineView } from "../shared/line-types";
 import type { MyProfile, MyProfileUpdate } from "../shared/profile-types";
 import type { ReflectionListView, StudentReflectionInput, TeacherReflectionInput } from "../shared/reflection-types";
+import type { AttachmentUsage } from "../shared/attachment-types";
 import type { AdminQuestionsView, AnswerCountsView, StaffQuestion, StudentQuestion } from "../shared/question-types";
 
 export class ApiRequestError extends Error {
@@ -74,7 +75,8 @@ export const api = {
     saveReflection: (lessonId: string, input: TeacherReflectionInput) =>
       request<{ ok: true }>("PUT", `/api/teacher/reflections/${lessonId}`, input),
     questions: () => request<StaffQuestion[]>("GET", "/api/teacher/questions"),
-    answer: (id: string, body: string) => request<{ ok: true }>("POST", `/api/teacher/questions/${id}/answer`, { body }),
+    answer: (id: string, body: string, attachmentIds: string[] = []) =>
+      request<{ ok: true }>("POST", `/api/teacher/questions/${id}/answer`, { body, attachmentIds }),
     attendance: (month: string) => request<AttendanceView>("GET", `/api/teacher/attendance?month=${month}`),
     setActualEnd: (lessonId: string, actualEnd: string | null) =>
       request<{ ok: true }>("PUT", `/api/teacher/attendance/${lessonId}`, { actualEnd }),
@@ -92,7 +94,7 @@ export const api = {
     saveReflection: (lessonId: string, input: StudentReflectionInput) =>
       request<{ ok: true }>("PUT", `/api/student/reflections/${lessonId}`, input),
     questions: () => request<StudentQuestion[]>("GET", "/api/student/questions"),
-    ask: (body: string) => request<{ id: string }>("POST", "/api/student/questions", { body }),
+    ask: (body: string, attachmentIds: string[] = []) => request<{ id: string }>("POST", "/api/student/questions", { body, attachmentIds }),
   },
   reflections: (q: { studentId?: string; subjectId?: string; mine?: boolean; before?: string } = {}) => {
     const p = new URLSearchParams();
@@ -150,6 +152,7 @@ export const api = {
     approveAnswer: (id: string) => request<{ ok: true }>("POST", `/api/admin/questions/${id}/approve`, {}),
     returnAnswer: (id: string, comment: string) =>
       request<{ ok: true }>("POST", `/api/admin/questions/${id}/return`, { comment }),
+    attachmentUsage: () => request<AttachmentUsage>("GET", "/api/admin/attachments/usage"),
     answerCounts: (month: string) => request<AnswerCountsView>("GET", `/api/admin/questions/counts?month=${month}`),
   },
 };

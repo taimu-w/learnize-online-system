@@ -16,6 +16,7 @@ import {
   teacherQuestions,
 } from "../questions/service.js";
 import { toJst } from "../../shared/time.js";
+import { AttachmentError } from "../attachments/service.js";
 import type { AdminQuestionsView, AnswerCountsView, StaffQuestion, StudentQuestion } from "../../shared/question-types.js";
 
 const bad = (reply: FastifyReply, message: string) => reply.code(400).send({ error: "BAD_REQUEST", message });
@@ -27,6 +28,7 @@ async function guard(reply: FastifyReply, fn: () => Promise<unknown>) {
     return { ok: true };
   } catch (e) {
     if (e instanceof QuestionError) return reply.code(409).send({ error: "QUESTION", message: e.message });
+    if (e instanceof AttachmentError) return reply.code(e.status).send({ error: "ATTACHMENT", message: e.message });
     throw e;
   }
 }
@@ -42,8 +44,13 @@ export const questionRoutes =
     app.post("/student/questions", { preHandler: requireRole("STUDENT") }, async (req, reply) => {
       const b = BodySchema.safeParse(req.body);
       if (!b.success) return bad(reply, b.error.issues[0]!.message);
-      const q = await createQuestion(ctx.db, req.currentUser!.id, b.data.body, ctx.clock());
-      return { id: q.id };
+      try {
+        const q = await createQuestion(ctx.db, req.currentUser!.id, b.data.body, ctx.clock(), b.data.attachmentIds);
+        return { id: q.id };
+      } catch (e) {
+        if (e instanceof AttachmentError) return reply.code(e.status).send({ error: "ATTACHMENT", message: e.message });
+        throw e;
+      }
     });
 
     // 講師
@@ -53,7 +60,7 @@ export const questionRoutes =
     app.post("/teacher/questions/:id/answer", { preHandler: requireRole("TEACHER") }, async (req, reply) => {
       const b = BodySchema.safeParse(req.body);
       if (!b.success) return bad(reply, b.error.issues[0]!.message);
-      return guard(reply, () => submitAnswer(ctx.db, req.currentUser!.id, (req.params as { id: string }).id, b.data.body, ctx.clock()));
+      return guard(reply, () => submitAnswer(ctx.db, req.currentUser!.id, (req.params as { id: string }).id, b.data.body, ctx.clock(), b.data.attachmentIds));
     });
 
     // 塾長

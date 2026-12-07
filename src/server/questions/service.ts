@@ -4,6 +4,7 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { fullName } from "../submission/context.js";
 import { getSettings } from "../admin/settings.js";
 import { jstDateTime } from "../../shared/time.js";
+import { checkOwnUnlinked, MAX_FILES_PER_POST, toDto } from "../attachments/service.js";
 import {
   studentStatusOf,
   type AnswerCountsView,
@@ -22,25 +23,39 @@ const body = z
   .trim()
   .min(1, "内容を書いてください")
   .max(QUESTION_MAX_LENGTH, `${QUESTION_MAX_LENGTH}文字以内で書いてください`);
-export const BodySchema = z.object({ body });
+export const BodySchema = z.object({ body, attachmentIds: z.array(z.string()).max(MAX_FILES_PER_POST).default([]) });
 export const ReturnSchema = z.object({ comment: body });
 export const AssignSchema = z.object({ teacherId: z.string().min(1) });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const include = { student: { include: { student: true } }, teacher: true, answers: { include: { teacher: true }, orderBy: { submittedAt: "asc" } } } as const;
+const byCreated = { orderBy: { createdAt: "asc" } } as const;
+const include = {
+  student: { include: { student: true } },
+  teacher: true,
+  attachments: byCreated,
+  answers: { include: { teacher: true, attachments: byCreated }, orderBy: { submittedAt: "asc" } },
+} as const;
 type QuestionFull = Prisma.QuestionGetPayload<{ include: typeof include }>;
 
 // ───────── 生徒 ─────────
 
-export async function createQuestion(db: Db, studentId: string, text: string, now: Date) {
-  return db.question.create({ data: { studentId, body: text, createdAt: now } });
+export async function createQuestion(db: Db, studentId: string, text: string, now: Date, attachmentIds: string[] = []) {
+  const ids = await checkOwnUnlinked(db, studentId, attachmentIds);
+  return db.$transaction(async (tx) => {
+    const q = await tx.question.create({ data: { studentId, body: text, createdAt: now } });
+    if (ids.length) await tx.attachment.updateMany({ where: { id: { in: ids } }, data: { questionId: q.id } });
+    return q;
+  });
 }
 
 /** 生徒の自分の質問（新しい順）。回答した講師は分からないようにする */
 export async function studentQuestions(db: Db, studentId: string): Promise<StudentQuestion[]> {
   const rows = await db.question.findMany({
     where: { studentId },
-    include: { answers: { where: { review: "APPROVED" }, orderBy: { reviewedAt: "desc" }, take: 1 } },
+    include: {
+      attachments: byCreated,
+      answers: { where: { review: "APPROVED" }, orderBy: { reviewedAt: "desc" }, take: 1, include: { attachments: byCreated } },
+    },
     orderBy: { createdAt: "desc" },
   });
   return rows.map((q) => ({
@@ -50,6 +65,8 @@ export async function studentQuestions(db: Db, studentId: string): Promise<Stude
     status: studentStatusOf(q.status),
     answer: q.status === "ANSWERED" ? (q.answers[0]?.body ?? null) : null,
     answeredAt: q.status === "ANSWERED" ? (q.answeredAt?.toISOString() ?? null) : null,
+    attachments: q.attachments.map(toDto),
+    answerAttachments: q.status === "ANSWERED" ? (q.answers[0]?.attachments ?? []).map(toDto) : [],
   }));
 }
 
@@ -71,6 +88,7 @@ function toStaff(q: QuestionFull, dueDays: number, now: Date): StaffQuestion {
     answeredAt: q.answeredAt?.toISOString() ?? null,
     dueAt: dueAt.toISOString(),
     overdue: q.status !== "ANSWERED" && now > dueAt,
+    attachments: q.attachments.map(toDto),
     answers: q.answers.map((a) => ({
       id: a.id,
       teacherName: fullName(a.teacher),
@@ -79,6 +97,7 @@ function toStaff(q: QuestionFull, dueDays: number, now: Date): StaffQuestion {
       review: a.review,
       reviewComment: a.reviewComment,
       reviewedAt: a.reviewedAt?.toISOString() ?? null,
+      attachments: a.attachments.map(toDto),
     })),
   };
 }
@@ -133,15 +152,17 @@ export async function assignQuestion(db: Db, questionId: string, teacherId: stri
 }
 
 /** 講師: 回答を出す（回答待ち・差し戻しのとき）。塾長の確認待ちになる */
-export async function submitAnswer(db: Db, teacherId: string, questionId: string, text: string, now: Date) {
+export async function submitAnswer(db: Db, teacherId: string, questionId: string, text: string, now: Date, attachmentIds: string[] = []) {
   const q = await db.question.findUnique({ where: { id: questionId } });
   if (!q || q.teacherId !== teacherId) throw new QuestionError("質問が見つかりません");
   if (q.status === "REVIEW") throw new QuestionError("塾長の確認待ちです。差し戻されたら書き直せます");
   if (q.status !== "ASSIGNED" && q.status !== "RETURNED") throw new QuestionError("この質問には回答できません");
-  await db.$transaction([
-    db.questionAnswer.create({ data: { questionId, teacherId, body: text, submittedAt: now } }),
-    db.question.update({ where: { id: questionId }, data: { status: "REVIEW" } }),
-  ]);
+  const ids = await checkOwnUnlinked(db, teacherId, attachmentIds);
+  await db.$transaction(async (tx) => {
+    const a = await tx.questionAnswer.create({ data: { questionId, teacherId, body: text, submittedAt: now } });
+    if (ids.length) await tx.attachment.updateMany({ where: { id: { in: ids } }, data: { answerId: a.id } });
+    await tx.question.update({ where: { id: questionId }, data: { status: "REVIEW" } });
+  });
 }
 
 async function pendingAnswer(db: Db, questionId: string) {

@@ -1,5 +1,7 @@
 /** 質問機能（仕様書「質問機能」） */
 
+import type { AttachmentDto } from "./attachment-types.js";
+
 export type QuestionStatusCode = "SUBMITTED" | "ASSIGNED" | "REVIEW" | "RETURNED" | "ANSWERED";
 
 /** 生徒に見せる状況（3つだけ） */
@@ -29,6 +31,10 @@ export interface StudentQuestion {
   /** 承認された回答（解答済みのときだけ） */
   answer: string | null;
   answeredAt: string | null;
+  /** 質問に付けた添付 */
+  attachments: AttachmentDto[];
+  /** 承認された回答の添付（解答済みのときだけ） */
+  answerAttachments: AttachmentDto[];
 }
 
 export interface AnswerHistoryItem {
@@ -39,6 +45,7 @@ export interface AnswerHistoryItem {
   review: "PENDING" | "APPROVED" | "RETURNED";
   reviewComment: string;
   reviewedAt: string | null;
+  attachments: AttachmentDto[];
 }
 
 /** 講師・塾長が見る質問 */
@@ -58,6 +65,8 @@ export interface StaffQuestion {
   dueAt: string;
   /** 期限の目安を過ぎていて、まだ承認されていない */
   overdue: boolean;
+  /** 質問に付けた添付 */
+  attachments: AttachmentDto[];
   /** 回答のやり取り（古い順） */
   answers: AnswerHistoryItem[];
 }
