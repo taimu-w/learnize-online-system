@@ -11,6 +11,8 @@ import { adminUserRoutes } from "./routes/admin-users.js";
 import { adminConfigRoutes } from "./routes/admin-config.js";
 import { adminSubmissionRoutes, studentRoutes, teacherRoutes } from "./routes/submissions.js";
 import { adminScheduleRoutes } from "./routes/admin-schedule.js";
+import { lessonRoutes } from "./routes/lessons.js";
+import { noopNotifier, type Notifier } from "./notify/notifier.js";
 import type { Role } from "../shared/roles.js";
 
 declare module "fastify" {
@@ -27,12 +29,15 @@ export interface AppOptions {
   /** ビルド済みの画面（dist/web）の場所。あれば配信する */
   webRoot?: string;
   logger?: boolean;
+  /** 通知の窓口（省略時は何もしない） */
+  notifier?: Notifier;
 }
 
 export interface AppContext {
   db: Db;
   clock: Clock;
   secureCookie: boolean;
+  notifier: Notifier;
 }
 
 /** ログインしていなければ 401、役割が違えば 403 にする */
@@ -52,6 +57,7 @@ export async function buildApp(opts: AppOptions) {
     db: opts.db,
     clock: opts.clock ?? systemClock,
     secureCookie: opts.secureCookie ?? false,
+    notifier: opts.notifier ?? noopNotifier,
   };
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
 
@@ -71,6 +77,7 @@ export async function buildApp(opts: AppOptions) {
   await app.register(adminScheduleRoutes(ctx), { prefix: "/api/admin" });
   await app.register(teacherRoutes(ctx), { prefix: "/api/teacher" });
   await app.register(studentRoutes(ctx), { prefix: "/api/student" });
+  await app.register(lessonRoutes(ctx), { prefix: "/api" });
 
   app.get("/api/health", async () => ({ ok: true }));
 

@@ -231,7 +231,7 @@ export async function createLesson(db: Db, draft: LessonDraft) {
       status: week.status === "CONFIRMED" ? "CONFIRMED" : "TENTATIVE",
     },
   });
-  return { id: lesson.id, warnings: check.warnings };
+  return { id: lesson.id, warnings: check.warnings, lesson };
 }
 
 /** 授業を変える（時間・生徒・教科・講師） */
@@ -245,7 +245,7 @@ export async function updateLesson(db: Db, id: string, draft: LessonDraft) {
   if (check.errors.length) throw new ScheduleError(check.errors.join(" / "), check);
   const subject = d.subjects.find((s) => s.id === draft.subjectId)!;
   const start = new Date(draft.startAt);
-  await db.lesson.update({
+  const after = await db.lesson.update({
     where: { id },
     data: {
       startAt: start,
@@ -256,7 +256,7 @@ export async function updateLesson(db: Db, id: string, draft: LessonDraft) {
       kind: existing.kind === "SPECIAL" ? "SPECIAL" : subject.autoSchedule ? "REFLECTION" : "MANUAL",
     },
   });
-  return { id, warnings: check.warnings };
+  return { id, warnings: check.warnings, before: existing, after };
 }
 
 /** 授業を消す。確定前は削除、確定後は「取消」にする（記録を残す） */
@@ -266,6 +266,7 @@ export async function deleteLesson(db: Db, id: string) {
   if (!isActive(lesson.status)) throw new ScheduleError("欠席・取消の授業は消せません");
   if (lesson.status === "TENTATIVE") await db.lesson.delete({ where: { id } });
   else await db.lesson.update({ where: { id }, data: { status: "CANCELLED" } });
+  return lesson;
 }
 
 /** 週を確定する。「仮」の授業をすべて「確定」にする */
@@ -276,5 +277,5 @@ export async function confirmWeek(db: Db, weekStart: string) {
     db.lesson.updateMany({ where: { weekId: week.id, status: "TENTATIVE" }, data: { status: "CONFIRMED" } }),
     db.week.update({ where: { id: week.id }, data: { status: "CONFIRMED" } }),
   ]);
-  return { confirmed: updated.count };
+  return { confirmed: updated.count, weekId: week.id };
 }

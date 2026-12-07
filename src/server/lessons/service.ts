@@ -1,0 +1,57 @@
+import type { Db } from "../db.js";
+import { fullName } from "../submission/context.js";
+import { addDays, jstDateTime, toJst } from "../../shared/time.js";
+import type { MyLesson } from "../../shared/lesson-types.js";
+
+/** 欠席連絡の締め切り（開始の何分前か）。過ぎても連絡はできるが「直前の欠席」になる */
+export const ABSENCE_DEADLINE_MINUTES = 60;
+/** 自分の授業を何日先まで見せるか */
+const DAYS_AHEAD = 28;
+
+export class LessonError extends Error {}
+
+const deadlineOf = (startAt: Date) => new Date(startAt.getTime() - ABSENCE_DEADLINE_MINUTES * 60_000);
+
+/** 生徒・講師の自分の授業（今日から4週間）。「仮」は見せない */
+export async function myLessons(db: Db, user: { id: string; role: string }, now: Date): Promise<MyLesson[]> {
+  const today = toJst(now).dateKey;
+  const from = jstDateTime(today, "00:00");
+  const to = jstDateTime(addDays(today, DAYS_AHEAD), "00:00");
+  const isStudent = user.role === "STUDENT";
+  const lessons = await db.lesson.findMany({
+    where: {
+      ...(isStudent ? { studentId: user.id } : { teacherId: user.id }),
+      status: { in: ["CONFIRMED", "ABSENT", "CANCELLED"] },
+      startAt: { gte: from, lt: to },
+    },
+    include: { subject: true, student: true },
+    orderBy: { startAt: "asc" },
+  });
+  return lessons.map((l) => ({
+    id: l.id,
+    startAt: l.startAt.toISOString(),
+    endAt: l.endAt.toISOString(),
+    subjectName: l.subject.name,
+    partnerName: isStudent ? "" : fullName(l.student),
+    status: l.status as MyLesson["status"],
+    absenceReportedAt: l.absenceReportedAt?.toISOString() ?? null,
+    lateAbsence: !!l.absenceReportedAt && l.absenceReportedAt > deadlineOf(l.startAt),
+    canReportAbsence: isStudent && l.status === "CONFIRMED" && now < l.startAt,
+    absenceDeadline: deadlineOf(l.startAt).toISOString(),
+    pastAbsenceDeadline: now > deadlineOf(l.startAt),
+  }));
+}
+
+/** 生徒の欠席連絡。開始前ならいつでもできる（1時間を切ったら「直前の欠席」として記録。Q11回答） */
+export async function reportAbsence(db: Db, studentId: string, lessonId: string, now: Date) {
+  const lesson = await db.lesson.findUnique({ where: { id: lessonId } });
+  if (!lesson || lesson.studentId !== studentId) throw new LessonError("授業が見つかりません");
+  if (lesson.status === "ABSENT") throw new LessonError("すでに欠席の連絡をしています");
+  if (lesson.status !== "CONFIRMED") throw new LessonError("この授業は欠席の連絡ができません");
+  if (now >= lesson.startAt) throw new LessonError("授業が始まった後は欠席の連絡ができません。塾長に連絡してください");
+  const updated = await db.lesson.update({
+    where: { id: lessonId },
+    data: { status: "ABSENT", absenceReportedAt: now },
+  });
+  return { lesson: updated, late: now > deadlineOf(lesson.startAt) };
+}

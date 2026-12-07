@@ -2,6 +2,7 @@ import { createDb, type Db } from "../src/server/db.js";
 import { buildApp } from "../src/server/app.js";
 import { ensureAdmin } from "../src/server/auth/admin-bootstrap.js";
 import { ensureDefaults } from "../src/server/bootstrap.js";
+import { recordingNotifier } from "../src/server/notify/notifier.js";
 
 /** 時刻を自由に進められる時計 */
 export function fakeClock(start = new Date("2026-12-07T09:00:00+09:00")) {
@@ -21,8 +22,9 @@ export const ADMIN = { code: "9999", password: "admin-pass" };
 export async function setupTestApp() {
   const db: Db = createDb(process.env.TEST_DATABASE_URL!);
   const clock = fakeClock();
-  const app = await buildApp({ db, clock });
-  return { db, clock, app };
+  const notifier = recordingNotifier();
+  const app = await buildApp({ db, clock, notifier });
+  return { db, clock, app, notifier };
 }
 
 /** テストの前にデータを空にし、塾長とダミーの生徒・講師を作る（実名は使わない） */
@@ -77,6 +79,6 @@ export async function userClient(app: InjectApp, code: string, familyNameKana: s
   });
   if (res.statusCode !== 200) throw new Error(`登録できません: ${res.body}`);
   const sid = res.cookies.find((c) => c.name === "sid")!.value;
-  return (method: "GET" | "PUT", url: string, payload?: object) =>
+  return (method: "GET" | "PUT" | "POST", url: string, payload?: object) =>
     app.inject({ method, url, payload, headers: { cookie: `sid=${sid}` } });
 }

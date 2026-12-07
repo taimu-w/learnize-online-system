@@ -17,6 +17,7 @@ import type {
   TeacherSubmissionView,
 } from "../shared/submission-types";
 import type { LessonCheck, LessonDraft, ScheduleBoard } from "../shared/schedule-types";
+import type { MyLessonsView } from "../shared/lesson-types";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -54,10 +55,13 @@ export const api = {
   teacher: {
     submission: (week?: string) => request<TeacherSubmissionView>("GET", `/api/teacher/submission${week ? `?week=${week}` : ""}`),
     save: (input: TeacherSubmissionInput) => request<{ ok: true }>("PUT", "/api/teacher/submission", input),
+    lessons: () => request<MyLessonsView>("GET", "/api/teacher/lessons"),
   },
   student: {
     submission: () => request<StudentSubmissionView>("GET", "/api/student/submission"),
     save: (input: StudentSubmissionInput) => request<{ ok: true }>("PUT", "/api/student/submission", input),
+    lessons: () => request<MyLessonsView>("GET", "/api/student/lessons"),
+    reportAbsence: (id: string) => request<{ ok: true; late: boolean }>("POST", `/api/student/lessons/${id}/absence`, {}),
   },
   admin: {
     submissions: (week?: string) => request<SubmissionStatusView>("GET", `/api/admin/submissions${week ? `?week=${week}` : ""}`),

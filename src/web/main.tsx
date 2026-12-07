@@ -8,6 +8,7 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { HomeLayout } from "./pages/HomeLayout";
 import { StudentSubmitPage } from "./pages/StudentSubmitPage";
 import { TeacherShiftPage } from "./pages/TeacherShiftPage";
+import { MyLessonsPage } from "./pages/MyLessonsPage";
 import { SubmissionsPage } from "./pages/admin/SubmissionsPage";
 import { SchedulePage } from "./pages/admin/SchedulePage";
 import { AdminLayout } from "./pages/admin/AdminLayout";
@@ -42,8 +43,10 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/" element={<Root />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/student" element={<RequireRole role="STUDENT"><StudentSubmitPage /></RequireRole>} />
-          <Route path="/teacher" element={<RequireRole role="TEACHER"><TeacherShiftPage /></RequireRole>} />
+          <Route path="/student" element={<RequireRole role="STUDENT"><MyLessonsPage role="STUDENT" /></RequireRole>} />
+          <Route path="/student/submit" element={<RequireRole role="STUDENT"><StudentSubmitPage /></RequireRole>} />
+          <Route path="/teacher" element={<RequireRole role="TEACHER"><MyLessonsPage role="TEACHER" /></RequireRole>} />
+          <Route path="/teacher/shift" element={<RequireRole role="TEACHER"><TeacherShiftPage /></RequireRole>} />
           <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
             <Route index element={<UsersPage />} />
             <Route path="import" element={<ImportPage />} />

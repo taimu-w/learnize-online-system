@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";
 import { resolveWeek } from "../submission/context.js";
+import { snapshot } from "../notify/notifier.js";
 import {
   checkLesson,
   confirmWeek,
@@ -55,7 +56,11 @@ export const adminScheduleRoutes =
     app.post("/schedule/confirm", async (req, reply) => {
       const body = WeekBody.safeParse(req.body);
       if (!body.success || !resolveWeek(body.data.weekStart, ctx.clock())) return bad(reply, "週の指定が正しくありません");
-      return handle(reply, () => confirmWeek(ctx.db, body.data.weekStart));
+      return handle(reply, async () => {
+        const r = await confirmWeek(ctx.db, body.data.weekStart);
+        await ctx.notifier.notify({ type: "WEEK_CONFIRMED", weekId: r.weekId });
+        return { confirmed: r.confirmed };
+      });
     });
 
     app.post("/lessons/check", async (req, reply) => {
@@ -68,18 +73,34 @@ export const adminScheduleRoutes =
     app.post("/lessons", async (req, reply) => {
       const body = Draft.safeParse(req.body);
       if (!body.success) return bad(reply, "入力が正しくありません");
-      return handle(reply, () => createLesson(ctx.db, normalize(body.data)));
+      return handle(reply, async () => {
+        const r = await createLesson(ctx.db, normalize(body.data));
+        // 確定後の追加だけ知らせる（確定前は確定のときにまとめて知らせる）
+        if (r.lesson.status === "CONFIRMED") await ctx.notifier.notify({ type: "LESSON_ADDED", lesson: snapshot(r.lesson) });
+        return { id: r.id, warnings: r.warnings };
+      });
     });
 
     app.patch("/lessons/:id", async (req, reply) => {
       const body = Draft.safeParse(req.body);
       if (!body.success) return bad(reply, "入力が正しくありません");
-      return handle(reply, () => updateLesson(ctx.db, (req.params as { id: string }).id, normalize(body.data)));
+      return handle(reply, async () => {
+        const r = await updateLesson(ctx.db, (req.params as { id: string }).id, normalize(body.data));
+        const changed =
+          r.before.startAt.getTime() !== r.after.startAt.getTime() ||
+          r.before.studentId !== r.after.studentId ||
+          r.before.subjectId !== r.after.subjectId ||
+          r.before.teacherId !== r.after.teacherId;
+        if (r.after.status === "CONFIRMED" && changed)
+          await ctx.notifier.notify({ type: "LESSON_CHANGED", before: snapshot(r.before), after: snapshot(r.after) });
+        return { id: r.id, warnings: r.warnings };
+      });
     });
 
     app.delete("/lessons/:id", async (req, reply) =>
       handle(reply, async () => {
-        await deleteLesson(ctx.db, (req.params as { id: string }).id);
+        const lesson = await deleteLesson(ctx.db, (req.params as { id: string }).id);
+        if (lesson.status === "CONFIRMED") await ctx.notifier.notify({ type: "LESSON_CANCELLED", lesson: snapshot(lesson) });
         return { ok: true };
       }),
     );
