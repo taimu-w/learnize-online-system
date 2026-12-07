@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { formatDateTime, formatWeek } from "../format";
 import { cellClass, SlotGrid } from "../SlotGrid";
@@ -14,6 +15,7 @@ export function StudentSubmitPage() {
   const [messageToAdmin, setMessageToAdmin] = useState("");
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
 
   const load = useCallback(() => {
     api.student
@@ -46,8 +48,8 @@ export function StudentSubmitPage() {
     setMsg(null);
     try {
       await api.student.save({ weekStart: view!.weekStart, isOff, messageToAdmin, slots: [...selected], requests });
-      setMsg({ text: "提出しました", err: false });
-      load();
+      const again = !!view!.submittedAt;
+      navigate("/student", { state: { flash: again ? "予定の変更を提出しました" : "予定を提出しました" } });
     } catch (e) {
       setMsg({ text: (e as Error).message, err: true });
     } finally {
@@ -57,10 +59,7 @@ export function StudentSubmitPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-bold">予定の提出</h2>
-        <p className="text-sm text-slate-600">{formatWeek(view.weekStart)}</p>
-      </div>
+      <p className="text-sm font-semibold text-slate-600">{formatWeek(view.weekStart)}</p>
 
       <Card>
         <p className="text-sm">
@@ -181,9 +180,11 @@ export function StudentSubmitPage() {
 
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       {editable && (
-        <Button onClick={submit} disabled={busy}>
-          {view.submittedAt ? "変更を提出する" : "提出する"}
-        </Button>
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-3 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent px-3 pb-1 pt-4">
+          <Button onClick={submit} disabled={busy} className="shadow-lg">
+            {busy ? "送信中…" : view.submittedAt ? "変更を提出する" : "提出する"}
+          </Button>
+        </div>
       )}
     </div>
   );

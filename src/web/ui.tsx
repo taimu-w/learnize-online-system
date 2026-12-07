@@ -1,7 +1,8 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 export function Card({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">{children}</div>;
+  return <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-6">{children}</div>;
 }
 
 export function Field({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
@@ -54,9 +55,9 @@ export function SmallButton({ className = "", variant = "primary", ...props }: B
   return <button {...props} className={`rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 ${color} ${className}`} />;
 }
 
-export function Notice({ kind = "info", children }: { kind?: "info" | "error"; children: ReactNode }) {
+export function Notice({ kind = "info", children }: { kind?: "info" | "error" | "success"; children: ReactNode }) {
   if (!children) return null;
-  const color = kind === "error" ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-800";
+  const color = kind === "error" ? "bg-red-50 text-red-700" : kind === "success" ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200" : "bg-sky-50 text-sky-800";
   return <p role={kind === "error" ? "alert" : "status"} className={`whitespace-pre-line rounded-lg px-3 py-2 text-sm ${color}`}>{children}</p>;
 }
 
@@ -67,4 +68,19 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
       className={`rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200 ${props.className ?? ""}`}
     />
   );
+}
+
+/**
+ * 前の画面から渡された「〜しました」のお知らせ（navigate の state.flash）を1回だけ出す。
+ * 再読み込みで同じお知らせが出ないように、受け取ったら state を消す。
+ */
+export function useFlash(): string | null {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const incoming = (location.state as { flash?: string } | null)?.flash ?? null;
+  const [flash] = useState(incoming);
+  useEffect(() => {
+    if (incoming) navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [incoming, location.pathname, location.search, navigate]);
+  return flash;
 }

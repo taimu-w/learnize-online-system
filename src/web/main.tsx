@@ -19,6 +19,8 @@ import { AssignmentsPage } from "./pages/admin/AssignmentsPage";
 import { SubjectsPage } from "./pages/admin/SubjectsPage";
 import { SettingsPage } from "./pages/admin/SettingsPage";
 import { WeekOffPage } from "./pages/admin/WeekOffPage";
+import { LessonEditPage } from "./pages/admin/LessonEditPage";
+import { UserSettingsPage } from "./pages/UserSettingsPage";
 import type { Role } from "../shared/roles";
 import type { ReactNode } from "react";
 
@@ -27,7 +29,7 @@ function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;
   if (!me) return <Navigate to="/login" replace />;
   if (me.role !== role) return <Navigate to={homePath(me.role)} replace />;
-  return <HomeLayout>{children}</HomeLayout>;
+  return <>{children}</>;
 }
 
 function Root() {
@@ -44,12 +46,21 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/" element={<Root />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/student" element={<RequireRole role="STUDENT"><MyLessonsPage role="STUDENT" /></RequireRole>} />
-          <Route path="/student/submit" element={<RequireRole role="STUDENT"><StudentSubmitPage /></RequireRole>} />
-          <Route path="/teacher" element={<RequireRole role="TEACHER"><MyLessonsPage role="TEACHER" /></RequireRole>} />
-          <Route path="/teacher/shift" element={<RequireRole role="TEACHER"><TeacherShiftPage /></RequireRole>} />
+          <Route path="/student" element={<RequireRole role="STUDENT"><HomeLayout /></RequireRole>}>
+            <Route index element={<MyLessonsPage role="STUDENT" />} />
+            <Route path="submit" element={<StudentSubmitPage />} />
+            <Route path="settings" element={<UserSettingsPage />} />
+          </Route>
+          <Route path="/teacher" element={<RequireRole role="TEACHER"><HomeLayout /></RequireRole>}>
+            <Route index element={<MyLessonsPage role="TEACHER" />} />
+            <Route path="shift" element={<TeacherShiftPage />} />
+            <Route path="settings" element={<UserSettingsPage />} />
+          </Route>
           <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
-            <Route index element={<UsersPage />} />
+            <Route index element={<Navigate to="/admin/schedule" replace />} />
+            <Route path="users" element={<UsersPage />} />
+            <Route path="schedule/new" element={<LessonEditPage />} />
+            <Route path="schedule/lessons/:id" element={<LessonEditPage />} />
             <Route path="import" element={<ImportPage />} />
             <Route path="assignments" element={<AssignmentsPage />} />
             <Route path="subjects" element={<SubjectsPage />} />

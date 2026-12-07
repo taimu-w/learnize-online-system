@@ -1,52 +1,72 @@
-import type { ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import type { ComponentType, SVGProps } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
+import { EditIcon, HomeIcon, SettingsIcon } from "../icons";
 import { ROLE_LABEL } from "../../shared/roles";
 
-export function HomeLayout({ children }: { children: ReactNode }) {
-  const { me, logout } = useAuth();
-  if (!me) return null;
-  const name = `${me.familyName} ${me.givenName}`.trim();
-  return (
-    <div className="min-h-screen">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
-        <div className="text-sm">
-          <span className="mr-2 rounded bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">{ROLE_LABEL[me.role]}</span>
-          {name}
-        </div>
-        <button onClick={logout} className="text-sm text-slate-600 underline">
-          ログアウト
-        </button>
-      </header>
-      <main className={`mx-auto px-4 py-6 ${me.role === "ADMIN" ? "max-w-5xl" : "max-w-md"}`}>
-        {me.role !== "ADMIN" && <UserTabs role={me.role} />}
-        {children}
-      </main>
-    </div>
-  );
+type NavItem = { to: string; label: string; title: string; icon: ComponentType<SVGProps<SVGSVGElement>>; end?: boolean };
+
+export function userNav(role: "STUDENT" | "TEACHER"): NavItem[] {
+  const base = role === "STUDENT" ? "/student" : "/teacher";
+  return [
+    { to: base, label: "ホーム", title: "授業の予定", icon: HomeIcon, end: true },
+    role === "STUDENT"
+      ? { to: `${base}/submit`, label: "予定の提出", title: "予定の提出", icon: EditIcon }
+      : { to: `${base}/shift`, label: "シフト提出", title: "シフトの提出", icon: EditIcon },
+    { to: `${base}/settings`, label: "設定", title: "設定", icon: SettingsIcon },
+  ];
 }
 
-/** 生徒・講師の画面の切り替え（授業の予定／提出） */
-function UserTabs({ role }: { role: "STUDENT" | "TEACHER" }) {
-  const base = role === "STUDENT" ? "/student" : "/teacher";
-  const tabs = [
-    { to: base, label: "授業の予定", end: true },
-    { to: role === "STUDENT" ? "/student/submit" : "/teacher/shift", label: role === "STUDENT" ? "予定の提出" : "シフトの提出" },
-  ];
+/**
+ * 生徒・講師の画面の枠（スマホ前提）。
+ * 上は画面の名前だけの細いバー、切り替えは画面の下に固定したナビ（親指で押せる位置）。
+ */
+export function HomeLayout() {
+  const { me } = useAuth();
+  const { pathname } = useLocation();
+  if (!me || me.role === "ADMIN") return null;
+  const items = userNav(me.role);
+  const current = [...items].sort((a, b) => b.to.length - a.to.length).find((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
   return (
-    <nav className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-      {tabs.map((t) => (
-        <NavLink
-          key={t.to}
-          to={t.to}
-          end={t.end}
-          className={({ isActive }) =>
-            `rounded-lg py-2 text-center text-sm font-semibold ${isActive ? "bg-white text-sky-700 shadow-sm" : "text-slate-600"}`
-          }
-        >
-          {t.label}
-        </NavLink>
-      ))}
-    </nav>
+    <div className="min-h-screen bg-slate-50">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex h-12 max-w-md items-center justify-between px-4">
+          <h1 className="text-base font-bold">{current?.title ?? ""}</h1>
+          <span className="flex items-center gap-2 text-xs text-slate-600">
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-800">{ROLE_LABEL[me.role]}</span>
+            {`${me.familyName} ${me.givenName}`.trim()}
+          </span>
+        </div>
+      </header>
+      <main className="mx-auto max-w-md px-3 pb-28 pt-4">
+        <Outlet />
+      </main>
+      <nav
+        aria-label="メニュー"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-3">
+          {items.map((i) => (
+            <NavLink
+              key={i.to}
+              to={i.to}
+              end={i.end}
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${isActive ? "text-sky-700" : "text-slate-500"}`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <span className={`flex h-7 w-12 items-center justify-center rounded-full text-xl ${isActive ? "bg-sky-100" : ""}`}>
+                    <i.icon />
+                  </span>
+                  {i.label}
+                </>
+              )}
+            </NavLink>
+          ))}
+        </div>
+      </nav>
+    </div>
   );
 }

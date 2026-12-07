@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { formatDateTime, formatWeek } from "../format";
 import { cellClass, SlotGrid } from "../SlotGrid";
@@ -30,6 +31,7 @@ export function TeacherShiftPage() {
   const [filterTarget, setFilterTarget] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
 
   const load = useCallback((week?: string) => {
     api.teacher
@@ -71,8 +73,8 @@ export function TeacherShiftPage() {
     setMsg(null);
     try {
       await api.teacher.save({ weekStart: view!.weekStart, slots: [...slots.values()], messages, messageToAdmin });
-      setMsg({ text: "提出しました", err: false });
-      load(view!.weekStart);
+      const again = !!view!.submittedAt;
+      navigate("/teacher", { state: { flash: again ? "シフトの変更を提出しました" : "シフトを提出しました" } });
     } catch (e) {
       setMsg({ text: (e as Error).message, err: true });
     } finally {
@@ -85,10 +87,10 @@ export function TeacherShiftPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold">シフトの提出</h2>
+      <div>
         <select
-          className="rounded-md border border-slate-300 px-2 py-1 text-sm"
+          aria-label="提出する週"
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
           value={view.weekStart}
           onChange={(e) => load(e.target.value)}
         >
@@ -280,9 +282,11 @@ export function TeacherShiftPage() {
 
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       {editable && (
-        <Button onClick={submit} disabled={busy}>
-          {view.submittedAt ? "変更を提出する" : "提出する"}
-        </Button>
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-3 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent px-3 pb-1 pt-4">
+          <Button onClick={submit} disabled={busy} className="shadow-lg">
+            {busy ? "送信中…" : view.submittedAt ? "変更を提出する" : "提出する"}
+          </Button>
+        </div>
       )}
     </div>
   );

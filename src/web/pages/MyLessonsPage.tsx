@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
-import { formatDateTime } from "../format";
-import { Card, Notice, SmallButton } from "../ui";
+import { formatDateTime, formatWeek } from "../format";
+import { CheckIcon, ChevronRightIcon } from "../icons";
+import { Card, Notice, SmallButton, useFlash } from "../ui";
 import type { MyLesson } from "../../shared/lesson-types";
 import { toJst } from "../../shared/time";
 
@@ -25,6 +27,7 @@ function StatusBadge({ l }: { l: MyLesson }) {
 export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
   const [lessons, setLessons] = useState<MyLesson[] | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
+  const flash = useFlash();
   const load = useCallback(() => {
     (role === "STUDENT" ? api.student.lessons() : api.teacher.lessons())
       .then((v) => setLessons(v.lessons))
@@ -59,7 +62,9 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-bold">授業の予定</h2>
+      {flash && <Notice kind="success">{flash}</Notice>}
+      <SubmissionStatusCard role={role} />
+      <h2 className="pt-2 text-sm font-semibold text-slate-500">確定した授業（4週間先まで）</h2>
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       {lessons.length === 0 ? (
         <Card>
@@ -106,5 +111,43 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
         ))
       )}
     </div>
+  );
+}
+
+/** ホームの上に出す「次の週の提出」の状況と、提出の画面への入り口 */
+function SubmissionStatusCard({ role }: { role: "STUDENT" | "TEACHER" }) {
+  const [v, setV] = useState<{ weekStart: string; submittedAt: string | null; deadline: string; canEdit: boolean; offByAdmin: boolean } | null>(null);
+  useEffect(() => {
+    const p =
+      role === "STUDENT"
+        ? api.student.submission().then((x) => ({ weekStart: x.weekStart, submittedAt: x.submittedAt, deadline: x.deadline, canEdit: x.canEdit, offByAdmin: x.isOffByAdmin }))
+        : api.teacher.submission().then((x) => ({ weekStart: x.weekStart, submittedAt: x.submittedAt, deadline: x.deadline, canEdit: x.canEdit, offByAdmin: x.isOffByAdmin }));
+    p.then(setV).catch(() => setV(null));
+  }, [role]);
+  if (!v) return null;
+  const what = role === "STUDENT" ? "予定" : "シフト";
+  const to = role === "STUDENT" ? "/student/submit" : "/teacher/shift";
+  const done = !!v.submittedAt;
+  const label = v.offByAdmin ? "今週はお休みです" : done ? `${what}は提出済みです` : `${what}をまだ提出していません`;
+  const sub = v.offByAdmin ? "" : done ? (v.canEdit ? `締め切り ${formatDateTime(v.deadline)} までは直せます` : "") : `締め切り ${formatDateTime(v.deadline)}`;
+  return (
+    <Link
+      to={to}
+      className={`flex items-center gap-3 rounded-2xl p-4 shadow-sm ring-1 ${done || v.offByAdmin ? "bg-white ring-slate-200" : "bg-amber-50 ring-amber-200"}`}
+    >
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl ${
+          done ? "bg-emerald-100 text-emerald-700" : v.offByAdmin ? "bg-slate-100 text-slate-500" : "bg-amber-100 text-amber-700"
+        }`}
+      >
+        {done ? <CheckIcon /> : "!"}
+      </span>
+      <span className="flex-1">
+        <span className="block text-xs text-slate-500">{formatWeek(v.weekStart)}</span>
+        <span className="block font-bold">{label}</span>
+        {sub && <span className="block text-xs text-slate-600">{sub}</span>}
+      </span>
+      <ChevronRightIcon className="text-xl text-slate-400" />
+    </Link>
   );
 }
