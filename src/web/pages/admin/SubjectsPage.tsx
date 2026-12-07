@@ -32,6 +32,17 @@ export function SubjectsPage() {
     }
   }
 
+  async function remove(s: SubjectRow) {
+    if (!confirm(`教科「${s.name}」を削除しますか？\n\nこの教科の担当・希望回数・授業の記録もすべて消えます。元に戻せません。`)) return;
+    try {
+      await api.admin.deleteSubject(s.id);
+      setMsg({ text: `「${s.name}」を削除しました`, err: false });
+      load();
+    } catch (e) {
+      setMsg({ text: (e as Error).message, err: true });
+    }
+  }
+
   return (
     <Card>
       <h3 className="mb-1 font-bold">教科</h3>
@@ -43,10 +54,15 @@ export function SubjectsPage() {
         {subjects.map((s) => (
           <li key={s.id} className="flex items-center justify-between py-2 text-sm">
             <span className="font-medium">{s.name}</span>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={s.autoSchedule} onChange={() => toggleAuto(s)} />
-              自動調整
-            </label>
+            <span className="flex items-center gap-6">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={s.autoSchedule} onChange={() => toggleAuto(s)} />
+                自動調整
+              </label>
+              <button className="text-red-600 underline" onClick={() => remove(s)}>
+                削除
+              </button>
+            </span>
           </li>
         ))}
       </ul>

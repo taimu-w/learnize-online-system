@@ -48,7 +48,7 @@ describe("CSV取り込み（生徒）", () => {
   });
 
   it("エラーが1行でもあれば、全体を取り込まない", async () => {
-    const csv = `${STUDENT_CSV}3,佐藤,三郎,さとう,さぶろう,bad-email,,,\n02,重複,太郎,じゅうふく,たろう,,,,\n`;
+    const csv = `${STUDENT_CSV}3,佐藤,三郎,さとう,さぶろう,bad-email,,,\n02,重複,太郎,じゅうふく,たろう,d@example.com,,,\n`;
     const res = await req("POST", "/api/admin/import/students", { csv, commit: true });
     const body = res.json();
     expect(body.applied).toBe(false);
@@ -60,14 +60,14 @@ describe("CSV取り込み（生徒）", () => {
     expect(await db.user.count({ where: { role: "STUDENT" } })).toBe(1);
   });
 
-  it("メールが空の行は警告だけで取り込める", async () => {
+  it("メールが空の行は取り込めない", async () => {
     const res = await req("POST", "/api/admin/import/students", {
       csv: "見出し\n03,田中,四郎,たなか,しろう,,,,\n",
       commit: true,
     });
     const body = res.json();
-    expect(body.applied).toBe(true);
-    expect(body.rows[0].warnings[0]).toContain("メールアドレスが空");
+    expect(body.applied).toBe(false);
+    expect(body.rows[0].errors.join()).toContain("メールアドレスが空");
   });
 
   it("データの行がなければエラー", async () => {
@@ -92,7 +92,7 @@ describe("CSV取り込み（講師）", () => {
 });
 
 describe("生徒・講師の登録・編集・削除", () => {
-  const base = { familyName: "伊藤", givenName: "六子", familyNameKana: "いとう", givenNameKana: "むつこ", email: "" };
+  const base = { familyName: "伊藤", givenName: "六子", familyNameKana: "いとう", givenNameKana: "むつこ", email: "ito@example.com" };
 
   it("手動で登録できる。使われているIDは登録できない", async () => {
     expect((await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "05", grade: "高校3年", ...base })).statusCode).toBe(201);
@@ -140,8 +140,38 @@ describe("生徒・講師の登録・編集・削除", () => {
     expect(await db.weekOff.count()).toBe(0);
   });
 
-  it("講師は削除できない（仕様にないため）", async () => {
-    expect((await req("DELETE", `/api/admin/users/${ids.teacher.id}`)).statusCode).toBe(404);
+  it("旧システムにいない新しい生徒も、画面から個別に登録してログインできる", async () => {
+    expect((await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "42", grade: "高校1年", ...base })).statusCode).toBe(201);
+    const reg = await app.inject({
+      method: "POST",
+      url: "/api/auth/register",
+      payload: { code: "42", familyNameKana: "いとう", givenNameKana: "むつこ", password: "p" },
+    });
+    expect(reg.statusCode).toBe(200);
+  });
+
+  it("メールアドレスが空だと手動でも登録できない", async () => {
+    const res = await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "06", ...base, email: "" });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain("メールアドレス");
+  });
+
+  it("講師を削除すると、担当・授業の記録も消える", async () => {
+    const subject = await db.subject.findFirstOrThrow();
+    await db.assignment.create({ data: { studentId: ids.student.id, subjectId: subject.id, teacherId: ids.teacher.id } });
+    await db.lesson.create({
+      data: { startAt: new Date(), endAt: new Date(), studentId: ids.student.id, subjectId: subject.id, teacherId: ids.teacher.id },
+    });
+    expect((await req("DELETE", `/api/admin/users/${ids.teacher.id}`)).statusCode).toBe(200);
+    expect(await db.user.findUnique({ where: { id: ids.teacher.id } })).toBeNull();
+    expect(await db.assignment.count()).toBe(0);
+    expect(await db.lesson.count()).toBe(0);
+    expect(await db.user.findUnique({ where: { id: ids.student.id } })).not.toBeNull();
+  });
+
+  it("塾長は削除できない", async () => {
+    const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+    expect((await req("DELETE", `/api/admin/users/${admin.id}`)).statusCode).toBe(404);
   });
 });
 
@@ -170,6 +200,19 @@ describe("教科と担当", () => {
     await req("PUT", url, { teacherIds: [] });
     dto = (await req("GET", "/api/admin/assignments")).json();
     expect(dto.assignments[ids.student.id]).toBeUndefined();
+  });
+
+  it("教科を削除すると、その教科の担当・授業の記録も消える", async () => {
+    const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
+    await db.assignment.create({ data: { studentId: ids.student.id, subjectId: math.id, teacherId: ids.teacher.id } });
+    await db.lesson.create({
+      data: { startAt: new Date(), endAt: new Date(), studentId: ids.student.id, subjectId: math.id, teacherId: ids.teacher.id },
+    });
+    expect((await req("DELETE", `/api/admin/subjects/${math.id}`)).statusCode).toBe(200);
+    expect(await db.subject.count()).toBe(1);
+    expect(await db.assignment.count()).toBe(0);
+    expect(await db.lesson.count()).toBe(0);
+    expect((await req("DELETE", `/api/admin/subjects/${math.id}`)).statusCode).toBe(404);
   });
 
   it("講師でない人は担当にできない", async () => {

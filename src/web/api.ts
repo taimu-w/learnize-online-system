@@ -57,6 +57,7 @@ export const api = {
       request<SubjectRow>("POST", "/api/admin/subjects", { name, autoSchedule }),
     updateSubject: (id: string, name: string, autoSchedule: boolean) =>
       request<SubjectRow>("PATCH", `/api/admin/subjects/${id}`, { name, autoSchedule }),
+    deleteSubject: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/subjects/${id}`),
     assignments: () => request<AssignmentsDto>("GET", "/api/admin/assignments"),
     setAssignment: (studentId: string, subjectId: string, teacherIds: string[]) =>
       request<{ teacherIds: string[] }>("PUT", `/api/admin/assignments/${studentId}/${subjectId}`, { teacherIds }),

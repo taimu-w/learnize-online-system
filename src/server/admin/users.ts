@@ -15,7 +15,7 @@ export function validateUserInput(role: "STUDENT" | "TEACHER", input: UserInput)
   if (!input.givenName) errors.push("名前（名）が空です");
   if (!input.familyNameKana) errors.push("ふりがな（みょうじ）が空です");
   if (!input.givenNameKana) errors.push("ふりがな（なまえ）が空です");
-  if (!input.email) warnings.push("メールアドレスが空です（通知が届きません）");
+  if (!input.email) errors.push("メールアドレスが空です（通知の宛先に必要です）");
   else if (!EMAIL_RE.test(input.email)) errors.push("メールアドレスの形が正しくありません");
   return { errors, warnings };
 }

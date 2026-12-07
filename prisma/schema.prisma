@@ -313,9 +313,9 @@ model Lesson {
   studentId String
   student   User         @relation("LessonStudent", fields: [studentId], references: [id], onDelete: Cascade)
   subjectId String
-  subject   Subject      @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  subject   Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   teacherId String
-  teacher   User         @relation("LessonTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
+  teacher   User         @relation("LessonTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
   kind      LessonKind   @default(REFLECTION)
   status    LessonStatus @default(TENTATIVE)
   /// 欠席連絡をした日時（1時間前より前か後かを後で勤怠に使う）

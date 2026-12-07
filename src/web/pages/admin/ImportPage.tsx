@@ -60,7 +60,11 @@ export function ImportPage() {
           ))}
         </div>
         <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-slate-600">
+          <li>
+            <strong>旧システムからの移行用</strong>です。新しく入った生徒・講師は「生徒・講師」のタブから1人ずつ登録してください。
+          </li>
           <li>旧システムのCSV（UTF-8）を選んでください。1行目は見出しとして読み飛ばします。</li>
+          <li>メールアドレスが空の行は取り込めません（通知の宛先に必要です）。</li>
           <li>列: {COLUMNS[kind]}</li>
           <li>すでにあるIDは上書きします（パスワードと初回登録の状態はそのまま）。</li>
           <li>まず内容を確認し、エラーがなければ「取り込む」を押してください。</li>

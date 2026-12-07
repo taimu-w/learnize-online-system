@@ -79,12 +79,12 @@ export const adminUserRoutes =
       return reply.send({ ok: true });
     });
 
-    // 退塾・休塾した生徒の削除（完全削除。提出・授業などの記録も消える）
+    // 生徒（退塾・休塾）・講師の削除。完全削除で、担当・提出・授業などの記録も消える
     app.delete("/users/:id", async (req, reply) => {
       const { id } = req.params as { id: string };
       const user = await ctx.db.user.findUnique({ where: { id } });
-      if (!user || user.role !== "STUDENT") {
-        return reply.code(404).send({ error: "NOT_FOUND", message: "削除できるのは生徒だけです" });
+      if (!user || user.role === "ADMIN") {
+        return reply.code(404).send({ error: "NOT_FOUND", message: "生徒・講師が見つかりません" });
       }
       await ctx.db.user.delete({ where: { id } });
       return reply.send({ ok: true });

@@ -43,6 +43,14 @@ export const adminConfigRoutes =
       return ctx.db.subject.update({ where: { id }, data: body.data });
     });
 
+    // 教科の削除。その教科の担当・希望回数・授業の記録も消える
+    app.delete("/subjects/:id", async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const deleted = await ctx.db.subject.deleteMany({ where: { id } });
+      if (deleted.count === 0) return reply.code(404).send({ error: "NOT_FOUND", message: "教科が見つかりません" });
+      return reply.send({ ok: true });
+    });
+
     // ── 担当 ──
     app.get("/assignments", async (): Promise<AssignmentsDto> => {
       const [students, teachers, subjects, rows] = await Promise.all([

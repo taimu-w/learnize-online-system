@@ -74,6 +74,14 @@ function UserForm({
   );
 }
 
+/** 新しく登録するときのIDの候補（いま使われている最大のIDの次） */
+function nextCode(role: Role, users: AdminUserRow[]): string {
+  const digits = role === "STUDENT" ? 2 : 3;
+  const max = Math.max(role === "STUDENT" ? 0 : 100, ...users.map((u) => Number(u.loginCode)));
+  const next = max + 1;
+  return String(next).length > digits ? "" : String(next).padStart(digits, "0");
+}
+
 function Section({ role, users, reload, notify }: { role: Role; users: AdminUserRow[]; reload: () => void; notify: (m: string, err?: boolean) => void }) {
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const label = role === "STUDENT" ? "生徒" : "講師";
@@ -101,7 +109,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
   async function remove(u: AdminUserRow) {
     if (
       !confirm(
-        `${name(u)}（${u.loginCode}）を削除しますか？\n\nこの生徒の担当・提出・授業などの記録もすべて消えます。元に戻せません。`,
+        `${label}「${name(u)}」（${u.loginCode}）を削除しますか？\n\nこの${label}の担当・提出・授業などの記録もすべて消えます。元に戻せません。`,
       )
     )
       return;
@@ -117,10 +125,23 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
           {label}（{users.length}人）
         </h3>
         <SmallButton variant="secondary" onClick={() => setEditing("new")}>
-          ＋ {label}を登録
+          ＋ {label}を1人登録
         </SmallButton>
       </div>
-      {editing === "new" && <UserForm role={role} initial={EMPTY} isNew onSubmit={(v) => save(null, v)} onCancel={() => setEditing(null)} />}
+      {role === "STUDENT" && (
+        <p className="mb-3 text-xs text-slate-500">
+          新しく入塾した生徒は「＋ 生徒を1人登録」から登録します（CSV取り込みは旧システムからの移行用です）。IDには今の最大の番号の次が入ります（変えても構いません）。
+        </p>
+      )}
+      {editing === "new" && (
+        <UserForm
+          role={role}
+          initial={{ ...EMPTY, loginCode: nextCode(role, users) }}
+          isNew
+          onSubmit={(v) => save(null, v)}
+          onCancel={() => setEditing(null)}
+        />
+      )}
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
@@ -162,11 +183,9 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
                   <button className="text-sky-700 underline" onClick={() => reset(u)}>
                     パスワードをリセット
                   </button>
-                  {role === "STUDENT" && (
-                    <button className="text-red-600 underline" onClick={() => remove(u)}>
-                      削除
-                    </button>
-                  )}
+                  <button className="text-red-600 underline" onClick={() => remove(u)}>
+                    削除
+                  </button>
                 </td>
               </tr>
             ),
