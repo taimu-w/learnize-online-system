@@ -1,21 +1,16 @@
-# Render のブループリント（段階6d、有料の形）。Render の画面の「New → Blueprint」でこのリポジトリを選ぶと作られる。
-# いまは無料（アプリ: Render 無料、DB: Supabase 無料）で公開している。手順は docs/deploy.md
-# 費用の目安: Web Service Starter 約7ドル + PostgreSQL Basic-256mb 約6ドル = 約13ドル/月
-# 秘密の値（sync: false）は、作るときに Render の画面で入れる。ここには書かない。
-databases:
-  - name: learnize-db
-    plan: basic-256mb
-    region: singapore
-    databaseName: learnize
-    user: learnize
-
+# Render のブループリント（無料の形）。いま動いている learnize-app と同じ設定。
+# ユーザーの指示（2026-12-07）: 有料のサービスは現時点では使わない。plan を有料に変えたり、databases を足したりしないこと。
+# データベースは Supabase の無料プラン。接続先は Render の画面で DATABASE_URL に入れる。手順は docs/deploy.md
+# 秘密の値（sync: false）は Render の画面で入れる。ここには書かない。
 services:
   - type: web
     name: learnize-app
     runtime: node
-    plan: starter
+    plan: free
     region: singapore
+    branch: claude/practical-lovelace-s7m27a
     buildCommand: npm ci --include=dev && npm run build
+    # 無料プランはデプロイ前のコマンドが使えないので、起動のときにデータベースの変更を反映する
     startCommand: npx prisma migrate deploy && npm start
     healthCheckPath: /api/health
     envVars:
@@ -25,10 +20,9 @@ services:
         value: "22"
       - key: TZ
         value: Asia/Tokyo
+      # Supabase の Session pooler の接続文字列 + ?sslmode=require
       - key: DATABASE_URL
-        fromDatabase:
-          name: learnize-db
-          property: connectionString
+        sync: false
       # 塾長のログインコード（4桁）と初期パスワード
       - key: ADMIN_LOGIN_CODE
         sync: false
@@ -41,6 +35,5 @@ services:
         sync: false
       - key: MAIL_FROM_NAME
         value: オンライン学習塾
-      # メールに載せるアプリのURL（作成後に Render が付けるURL。例: https://learnize-app.onrender.com）
       - key: APP_URL
-        sync: false
+        value: https://learnize-app.onrender.com
