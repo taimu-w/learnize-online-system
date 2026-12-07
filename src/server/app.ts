@@ -9,6 +9,7 @@ import { findSessionUser, SESSION_COOKIE } from "./auth/session.js";
 import { authRoutes } from "./routes/auth.js";
 import { adminUserRoutes } from "./routes/admin-users.js";
 import { adminConfigRoutes } from "./routes/admin-config.js";
+import { adminSubmissionRoutes, studentRoutes, teacherRoutes } from "./routes/submissions.js";
 import type { Role } from "../shared/roles.js";
 
 declare module "fastify" {
@@ -65,6 +66,9 @@ export async function buildApp(opts: AppOptions) {
   await app.register(authRoutes(ctx), { prefix: "/api/auth" });
   await app.register(adminUserRoutes(ctx), { prefix: "/api/admin" });
   await app.register(adminConfigRoutes(ctx), { prefix: "/api/admin" });
+  await app.register(adminSubmissionRoutes(ctx), { prefix: "/api/admin" });
+  await app.register(teacherRoutes(ctx), { prefix: "/api/teacher" });
+  await app.register(studentRoutes(ctx), { prefix: "/api/student" });
 
   app.get("/api/health", async () => ({ ok: true }));
 

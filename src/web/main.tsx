@@ -6,8 +6,9 @@ import { AuthProvider, homePath, useAuth } from "./auth";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { HomeLayout } from "./pages/HomeLayout";
-import { StudentHome } from "./pages/StudentHome";
-import { TeacherHome } from "./pages/TeacherHome";
+import { StudentSubmitPage } from "./pages/StudentSubmitPage";
+import { TeacherShiftPage } from "./pages/TeacherShiftPage";
+import { SubmissionsPage } from "./pages/admin/SubmissionsPage";
 import { AdminLayout } from "./pages/admin/AdminLayout";
 import { UsersPage } from "./pages/admin/UsersPage";
 import { ImportPage } from "./pages/admin/ImportPage";
@@ -40,8 +41,8 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/" element={<Root />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/student" element={<RequireRole role="STUDENT"><StudentHome /></RequireRole>} />
-          <Route path="/teacher" element={<RequireRole role="TEACHER"><TeacherHome /></RequireRole>} />
+          <Route path="/student" element={<RequireRole role="STUDENT"><StudentSubmitPage /></RequireRole>} />
+          <Route path="/teacher" element={<RequireRole role="TEACHER"><TeacherShiftPage /></RequireRole>} />
           <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
             <Route index element={<UsersPage />} />
             <Route path="import" element={<ImportPage />} />
@@ -49,6 +50,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="subjects" element={<SubjectsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="week-off" element={<WeekOffPage />} />
+            <Route path="submissions" element={<SubmissionsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -10,6 +10,9 @@ export function fakeClock(start = new Date("2026-12-07T09:00:00+09:00")) {
   clock.advance = (ms: number) => {
     now += ms;
   };
+  clock.set = (d: Date) => {
+    now = d.getTime();
+  };
   return clock;
 }
 
@@ -62,5 +65,18 @@ export async function adminClient(app: InjectApp) {
   const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: ADMIN.code, password: ADMIN.password } });
   const sid = res.cookies.find((c) => c.name === "sid")!.value;
   return (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, payload?: object) =>
+    app.inject({ method, url, payload, headers: { cookie: `sid=${sid}` } });
+}
+
+/** 指定のコードでログインし、Cookie付きでリクエストする関数を返す（初回登録もする） */
+export async function userClient(app: InjectApp, code: string, familyNameKana: string, givenNameKana: string) {
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/auth/register",
+    payload: { code, familyNameKana, givenNameKana, password: "pw" },
+  });
+  if (res.statusCode !== 200) throw new Error(`登録できません: ${res.body}`);
+  const sid = res.cookies.find((c) => c.name === "sid")!.value;
+  return (method: "GET" | "PUT", url: string, payload?: object) =>
     app.inject({ method, url, payload, headers: { cookie: `sid=${sid}` } });
 }

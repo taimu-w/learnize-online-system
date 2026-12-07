@@ -9,6 +9,13 @@ import type {
   UserInput,
   WeekOffDto,
 } from "../shared/admin-types";
+import type {
+  StudentSubmissionInput,
+  StudentSubmissionView,
+  SubmissionStatusView,
+  TeacherSubmissionInput,
+  TeacherSubmissionView,
+} from "../shared/submission-types";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -43,7 +50,16 @@ export const api = {
   register: (input: { code: string; familyNameKana: string; givenNameKana: string; password: string }) =>
     request<MeResponse>("POST", "/api/auth/register", input),
   logout: () => request<{ ok: true }>("POST", "/api/auth/logout", {}),
+  teacher: {
+    submission: (week?: string) => request<TeacherSubmissionView>("GET", `/api/teacher/submission${week ? `?week=${week}` : ""}`),
+    save: (input: TeacherSubmissionInput) => request<{ ok: true }>("PUT", "/api/teacher/submission", input),
+  },
+  student: {
+    submission: () => request<StudentSubmissionView>("GET", "/api/student/submission"),
+    save: (input: StudentSubmissionInput) => request<{ ok: true }>("PUT", "/api/student/submission", input),
+  },
   admin: {
+    submissions: (week?: string) => request<SubmissionStatusView>("GET", `/api/admin/submissions${week ? `?week=${week}` : ""}`),
     users: () => request<AdminUserRow[]>("GET", "/api/admin/users"),
     createUser: (role: "STUDENT" | "TEACHER", input: UserInput) =>
       request<{ id: string }>("POST", "/api/admin/users", { role, ...input }),
