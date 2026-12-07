@@ -178,12 +178,48 @@ export class PeerMesh {
 }
 
 /** カメラ・マイクを取る。取れなかったものは無しにする（カメラが無い PC、許可しなかったなど） */
+const DEVICE_KEYS = { audioinput: "learnize.micDevice", videoinput: "learnize.camDevice" } as const;
+export type DeviceKind = keyof typeof DEVICE_KEYS;
+
+/** 選んだカメラ・マイク（この端末のブラウザにだけ覚える） */
+export function preferredDevice(kind: DeviceKind): string | null {
+  try {
+    return localStorage.getItem(DEVICE_KEYS[kind]);
+  } catch {
+    return null;
+  }
+}
+export function setPreferredDevice(kind: DeviceKind, id: string | null) {
+  try {
+    if (id) localStorage.setItem(DEVICE_KEYS[kind], id);
+    else localStorage.removeItem(DEVICE_KEYS[kind]);
+  } catch {
+    // 保存できなくても続ける
+  }
+}
+/** 使えるカメラ・マイクの一覧（許可の後でないと名前が空のことがある） */
+export async function listDevices(kind: DeviceKind): Promise<{ id: string; label: string }[]> {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  const all = await navigator.mediaDevices.enumerateDevices();
+  return all
+    .filter((d) => d.kind === kind && d.deviceId)
+    .map((d, i) => ({ id: d.deviceId, label: d.label || (kind === "videoinput" ? `カメラ ${i + 1}` : `マイク ${i + 1}`) }));
+}
+
 export async function getLocalMedia(want: { audio: boolean; video: boolean }): Promise<{ stream: MediaStream; error: string | null }> {
   const stream = new MediaStream();
   if (!navigator.mediaDevices?.getUserMedia) return { stream, error: "このブラウザではカメラ・マイクを使えません（https で開いているか確かめてください）" };
   const errors: string[] = [];
-  const video: MediaTrackConstraints = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 }, facingMode: "user" };
-  const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const camId = preferredDevice("videoinput");
+  const micId = preferredDevice("audioinput");
+  // 選んだ機器が無くなっていても失敗しないよう ideal で指定する
+  const video: MediaTrackConstraints = {
+    width: { ideal: 640 },
+    height: { ideal: 480 },
+    frameRate: { ideal: 24, max: 30 },
+    ...(camId ? { deviceId: { ideal: camId } } : { facingMode: "user" }),
+  };
+  const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(micId ? { deviceId: { ideal: micId } } : {}) };
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: want.audio ? audio : false, video: want.video ? video : false });
     s.getTracks().forEach((t) => stream.addTrack(t));

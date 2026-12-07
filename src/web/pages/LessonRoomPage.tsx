@@ -10,8 +10,8 @@ import { useAuth } from "../auth";
 import { formatDateTime } from "../format";
 import { MathText } from "../MathText";
 import { RealtimeSocket, type SocketStatus } from "../rtc/socket";
-import { canShareScreen, getLocalMedia, PeerMesh, type RemoteMedia } from "../rtc/mesh";
-import { ControlButton, StreamAudio, StreamVideo, useSpeaking, VideoTile } from "../room/media-ui";
+import { canShareScreen, getLocalMedia, listDevices, PeerMesh, preferredDevice, setPreferredDevice, type DeviceKind, type RemoteMedia } from "../rtc/mesh";
+import { ControlButton, MicMeter, StreamAudio, StreamVideo, useSpeaking, VideoTile } from "../room/media-ui";
 import { Whiteboard } from "../room/Whiteboard";
 import { applyWbOp, emptyBoard, type WbBoard, type WbItem, type WbOp } from "../../shared/whiteboard";
 import type { LessonRoomInfo, MediaState, PeerInfo, RoomChatMessage, ServerMsg } from "../../shared/realtime-types";
@@ -112,14 +112,17 @@ export function LessonRoomPage() {
 function Preview({ mic, cam, onMic, onCam }: { mic: boolean; cam: boolean; onMic: (v: boolean) => void; onCam: (v: boolean) => void }) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [camDevice, setCamDevice] = useState(() => preferredDevice("videoinput") ?? "");
+  const [micDevice, setMicDevice] = useState(() => preferredDevice("audioinput") ?? "");
   useEffect(() => {
     let s: MediaStream | null = null;
     let cancelled = false;
-    if (!cam) {
+    if (!cam && !mic) {
       setStream(null);
+      setErr(null);
       return;
     }
-    getLocalMedia({ audio: false, video: true }).then((r) => {
+    getLocalMedia({ audio: mic, video: cam }).then((r) => {
       if (cancelled) {
         r.stream.getTracks().forEach((t) => t.stop());
         return;
@@ -132,7 +135,7 @@ function Preview({ mic, cam, onMic, onCam }: { mic: boolean; cam: boolean; onMic
       cancelled = true;
       s?.getTracks().forEach((t) => t.stop());
     };
-  }, [cam]);
+  }, [cam, mic, camDevice, micDevice]);
   return (
     <div className="space-y-2">
       <div className="relative aspect-video overflow-hidden rounded-2xl bg-slate-800">
@@ -151,7 +154,39 @@ function Preview({ mic, cam, onMic, onCam }: { mic: boolean; cam: boolean; onMic
           {cam ? "📷" : "🚫"}
         </ControlButton>
       </div>
+      {mic && <MicMeter stream={stream} />}
+      <DevicePicker kind="videoinput" value={camDevice} refreshKey={stream} onChange={(id) => { setPreferredDevice("videoinput", id || null); setCamDevice(id); }} />
+      <DevicePicker kind="audioinput" value={micDevice} refreshKey={stream} onChange={(id) => { setPreferredDevice("audioinput", id || null); setMicDevice(id); }} />
     </div>
+  );
+}
+
+/** カメラ・マイクが2つ以上あるときだけ、選ぶ欄を出す */
+function DevicePicker({ kind, value, refreshKey, onChange }: { kind: DeviceKind; value: string; refreshKey: unknown; onChange: (id: string) => void }) {
+  const [devices, setDevices] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => listDevices(kind).then((d) => !cancelled && setDevices(d)).catch(() => undefined);
+    load();
+    navigator.mediaDevices?.addEventListener?.("devicechange", load);
+    return () => {
+      cancelled = true;
+      navigator.mediaDevices?.removeEventListener?.("devicechange", load);
+    };
+  }, [kind, refreshKey]);
+  if (devices.length < 2) return null;
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-300">
+      <span className="w-14 shrink-0">{kind === "videoinput" ? "カメラ" : "マイク"}</span>
+      <select className="min-w-0 flex-1 rounded-lg bg-slate-800 px-2 py-1.5 text-slate-100" value={devices.some((d) => d.id === value) ? value : ""} onChange={(e) => onChange(e.target.value)}>
+        <option value="">いつもの（自動）</option>
+        {devices.map((d) => (
+          <option key={d.id} value={d.id}>
+            {d.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

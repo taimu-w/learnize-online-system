@@ -1,5 +1,5 @@
 /** ルーム・自習室で共通の小さな部品（ビデオの枠、音声、ボタン） */
-import { useEffect, useReducer, useRef, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
 
 /** MediaStream を流す video（自分の映像は muted で左右反転） */
@@ -148,4 +148,39 @@ export function useSpeaking(streams: { id: string; stream: MediaStream | null }[
 function useStateTick(): [number, () => void] {
   const [n, inc] = useReducer((x: number) => x + 1, 0);
   return [n, inc];
+}
+
+/** マイクの音の大きさ（入る前の確認用） */
+export function MicMeter({ stream }: { stream: MediaStream | null }) {
+  const [level, setLevel] = useState(0);
+  const trackId = stream?.getAudioTracks()[0]?.id ?? "";
+  useEffect(() => {
+    if (!stream || !trackId) return;
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const an = ctx.createAnalyser();
+    an.fftSize = 512;
+    ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const timer = window.setInterval(() => {
+      an.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += (v - 128) ** 2;
+      setLevel(Math.min(1, Math.sqrt(sum / buf.length) / 40));
+    }, 100);
+    return () => {
+      clearInterval(timer);
+      ctx.close().catch(() => {});
+    };
+  }, [stream, trackId]);
+  if (!trackId) return null;
+  return (
+    <div className="flex items-center gap-2 text-xs text-slate-400" aria-label="マイクの音の大きさ">
+      <span className="w-14 shrink-0">音量</span>
+      <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-700">
+        <div className="h-full rounded-full bg-emerald-400 transition-[width] duration-100" style={{ width: `${Math.round(level * 100)}%` }} />
+      </div>
+    </div>
+  );
 }
