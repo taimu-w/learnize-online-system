@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth";
 import { ROLE_LABEL } from "../../shared/roles";
+import { UnreadBadge, useChatUnread } from "../chat/useChatUnread";
 
 export function HomeLayout({ children }: { children: ReactNode }) {
   const { me, logout } = useAuth();
@@ -29,12 +30,14 @@ export function HomeLayout({ children }: { children: ReactNode }) {
 /** 生徒・講師の画面の切り替え（授業の予定／提出） */
 function UserTabs({ role }: { role: "STUDENT" | "TEACHER" }) {
   const base = role === "STUDENT" ? "/student" : "/teacher";
+  const unread = useChatUnread();
   const tabs = [
     { to: base, label: "授業の予定", end: true },
     { to: role === "STUDENT" ? "/student/submit" : "/teacher/shift", label: role === "STUDENT" ? "予定の提出" : "シフトの提出" },
+    { to: `${base}/chat`, label: "チャット", badge: unread },
   ];
   return (
-    <nav className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+    <nav className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
       {tabs.map((t) => (
         <NavLink
           key={t.to}
@@ -45,6 +48,7 @@ function UserTabs({ role }: { role: "STUDENT" | "TEACHER" }) {
           }
         >
           {t.label}
+          {"badge" in t && <UnreadBadge count={t.badge ?? 0} />}
         </NavLink>
       ))}
     </nav>

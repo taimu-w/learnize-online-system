@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { UnreadBadge, useChatUnread } from "../../chat/useChatUnread";
 
 const TABS = [
   { to: "/admin/schedule", label: "日程調整" },
@@ -10,9 +11,11 @@ const TABS = [
   { to: "/admin/settings", label: "曜日・時間・締め切り" },
   { to: "/admin/week-off", label: "今週休み" },
   { to: "/admin/notifications", label: "通知の記録" },
+  { to: "/admin/chat", label: "チャット", chat: true },
 ];
 
 export function AdminLayout() {
+  const unread = useChatUnread();
   return (
     <div className="space-y-6">
       <nav className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
@@ -26,6 +29,7 @@ export function AdminLayout() {
             }
           >
             {t.label}
+            {"chat" in t && <UnreadBadge count={unread} />}
           </NavLink>
         ))}
       </nav>

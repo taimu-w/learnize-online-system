@@ -63,6 +63,11 @@ model User {
   lessonsAsTeacher Lesson[] @relation("LessonTeacher")
 
   notifications NotificationLog[]
+
+  // チャット
+  chatMemberships ChatMember[]
+  chatMessages    ChatMessage[]
+  chatRoomsCreated ChatRoom[] @relation("ChatRoomCreatedBy")
 }
 
 /// 生徒だけが持つ項目（アプリ内で表示する）
@@ -364,4 +369,60 @@ model JobRun {
   ranAt   DateTime @default(now())
   /// 結果の要約（JSON文字列）
   summary String?
+}
+
+// ───────── チャット（後のリリース「5. チャット」の最初の段階: 文字とLaTeX） ─────────
+
+enum ChatRoomKind {
+  DIRECT // 1対1（誰でも始められる）
+  GROUP // グループ（塾長だけが作れる）
+}
+
+/// チャットの部屋。1対1もグループも同じ表で持つ
+model ChatRoom {
+  id          String       @id @default(cuid())
+  kind        ChatRoomKind
+  /// グループの名前（1対1は空）
+  name        String       @default("")
+  /// 1対1の2人の id を並べた文字列（"小さい方:大きい方"）。同じ2人の部屋を二重に作らないため。グループは null
+  directKey   String?      @unique
+  createdById String?
+  createdBy   User?        @relation("ChatRoomCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+  /// 最後に発言があった日時（一覧の並び順）
+  lastMessageAt DateTime?
+
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@index([lastMessageAt])
+}
+
+/// 部屋の参加者と、どこまで読んだか（既読表示に使う）
+model ChatMember {
+  roomId     String
+  userId     String
+  room       ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt   DateTime @default(now())
+  /// この日時までの発言を読んだ
+  lastReadAt DateTime @default(now())
+
+  @@id([roomId, userId])
+  @@index([userId])
+}
+
+/// 発言。削除は本文を消して印だけ残す（「削除されました」と表示）。後で画像・PDFの添付をこの id から参照する
+model ChatMessage {
+  id        String    @id @default(cuid())
+  roomId    String
+  room      ChatRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User      @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime  @default(now())
+  editedAt  DateTime?
+  deletedAt DateTime?
+
+  @@index([roomId, createdAt])
 }

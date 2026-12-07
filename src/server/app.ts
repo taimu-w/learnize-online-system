@@ -13,6 +13,7 @@ import { adminSubmissionRoutes, studentRoutes, teacherRoutes } from "./routes/su
 import { adminScheduleRoutes } from "./routes/admin-schedule.js";
 import { lessonRoutes } from "./routes/lessons.js";
 import { adminNotificationRoutes } from "./routes/admin-notifications.js";
+import { chatRoutes } from "./routes/chat.js";
 import { noopNotifier, type Notifier } from "./notify/notifier.js";
 import { notConfiguredMailer, type Mailer } from "./notify/mailer.js";
 import type { Role } from "../shared/roles.js";
@@ -87,6 +88,7 @@ export async function buildApp(opts: AppOptions) {
   await app.register(studentRoutes(ctx), { prefix: "/api/student" });
   await app.register(lessonRoutes(ctx), { prefix: "/api" });
   await app.register(adminNotificationRoutes(ctx), { prefix: "/api/admin" });
+  await app.register(chatRoutes(ctx), { prefix: "/api/chat" });
 
   app.get("/api/health", async () => ({ ok: true }));
 

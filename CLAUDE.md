@@ -47,6 +47,7 @@
 | `docs/spec/05-auto-scheduler.md` | 自動調整のルールと検証 |
 | `docs/spec/06-confirm-and-changes.md` | 塾長の修正・確定、確定後の変更、欠席 |
 | `docs/spec/07-notifications.md` | メール通知 |
+| `docs/spec/08-chat.md` | チャット（後のリリースの機能を先に作った最初の段階） |
 | `docs/future/later-releases.md` | 後のリリースの機能（勤怠、LINE、質問、振り返り、ルーム、チャット、アバター） |
 
 ## 技術スタック（承認済み）

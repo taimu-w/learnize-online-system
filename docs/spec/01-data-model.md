@@ -36,6 +36,7 @@
 | 今週休み（塾長） | `WeekOff` |
 | 授業 | `Lesson` |
 | 通知の記録 | `NotificationLog`（`dedupeKey` で二重送信を防ぐ） |
+| チャット（後のリリース） | `ChatRoom`、`ChatMember`（既読）、`ChatMessage`。詳細は `docs/spec/08-chat.md` |
 
 ## 設計メモ
 

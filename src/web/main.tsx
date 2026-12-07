@@ -9,6 +9,7 @@ import { HomeLayout } from "./pages/HomeLayout";
 import { StudentSubmitPage } from "./pages/StudentSubmitPage";
 import { TeacherShiftPage } from "./pages/TeacherShiftPage";
 import { MyLessonsPage } from "./pages/MyLessonsPage";
+import { ChatPage } from "./pages/ChatPage";
 import { SubmissionsPage } from "./pages/admin/SubmissionsPage";
 import { SchedulePage } from "./pages/admin/SchedulePage";
 import { NotificationsPage } from "./pages/admin/NotificationsPage";
@@ -48,6 +49,8 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/student/submit" element={<RequireRole role="STUDENT"><StudentSubmitPage /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="TEACHER"><MyLessonsPage role="TEACHER" /></RequireRole>} />
           <Route path="/teacher/shift" element={<RequireRole role="TEACHER"><TeacherShiftPage /></RequireRole>} />
+          <Route path="/student/chat/:roomId?" element={<RequireRole role="STUDENT"><ChatPage basePath="/student/chat" /></RequireRole>} />
+          <Route path="/teacher/chat/:roomId?" element={<RequireRole role="TEACHER"><ChatPage basePath="/teacher/chat" /></RequireRole>} />
           <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
             <Route index element={<UsersPage />} />
             <Route path="import" element={<ImportPage />} />
@@ -58,6 +61,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="schedule" element={<SchedulePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="submissions" element={<SubmissionsPage />} />
+            <Route path="chat/:roomId?" element={<ChatPage basePath="/admin/chat" />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
