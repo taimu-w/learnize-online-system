@@ -17,6 +17,7 @@ const NOTICE_WINDOW_MS = 12 * 60 * 60_000;
  * - いずれも塾長が「今週休み」にした人には送らない
  * - 当日の朝: その時刻を過ぎたら、今日これから始まる確定の授業がある生徒・講師へ1通
  * - 授業の前: 開始の◯分前〜開始のあいだ、生徒・講師へ
+ * 催促と未提出の連絡は、LINE と連携している人には LINE で送る。授業のリマインドはメールだけ（仕様書「通知」）
  */
 export async function enqueueReminders(db: Db, now: Date, appUrl?: string): Promise<number> {
   const s = await getSettings(db);
@@ -51,14 +52,14 @@ export async function enqueueReminders(db: Db, now: Date, appUrl?: string): Prom
 
     if (doTeacher)
       for (const u of teachers.filter((u) => !offIds.has(u.id) && !submittedTeachers.has(u.id)))
-        items.push({ kind: "TEACHER_REMINDER", dedupeKey: `teacher-reminder:${weekStart}:${u.id}`, userId: u.id, to: u.email ?? "", ...M.teacherReminder(fullName(u), label, td, appUrl) });
+        items.push({ kind: "TEACHER_REMINDER", preferLine: true, dedupeKey: `teacher-reminder:${weekStart}:${u.id}`, userId: u.id, to: u.email ?? "", ...M.teacherReminder(fullName(u), label, td, appUrl) });
     const notSubmitted = students.filter((u) => !offIds.has(u.id) && !submittedStudents.has(u.id));
     if (doStudent)
       for (const u of notSubmitted)
-        items.push({ kind: "STUDENT_REMINDER", dedupeKey: `student-reminder:${weekStart}:${u.id}`, userId: u.id, to: u.email ?? "", ...M.studentReminder(fullName(u), label, sd, appUrl) });
+        items.push({ kind: "STUDENT_REMINDER", preferLine: true, dedupeKey: `student-reminder:${weekStart}:${u.id}`, userId: u.id, to: u.email ?? "", ...M.studentReminder(fullName(u), label, sd, appUrl) });
     if (doNotice)
       for (const u of notSubmitted)
-        items.push({ kind: "NO_SUBMISSION_NOTICE", dedupeKey: `no-submission:${weekStart}:${u.id}`, userId: u.id, to: u.email ?? "", ...M.noSubmissionNotice(fullName(u), label, appUrl) });
+        items.push({ kind: "NO_SUBMISSION_NOTICE", preferLine: true, dedupeKey: `no-submission:${weekStart}:${u.id}`, userId: u.id, to: u.email ?? "", ...M.noSubmissionNotice(fullName(u), label, appUrl) });
   }
 
   // 授業のリマインド

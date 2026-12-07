@@ -115,6 +115,23 @@ export function beforeLessonReminder(who: "STUDENT" | "TEACHER", name: string, l
   };
 }
 
+/** 生徒の欠席連絡（講師・塾長へ。Q20） */
+export function absenceReported(who: "TEACHER" | "ADMIN", name: string | null, l: LessonInfo, reportedAt: Date, late: boolean, appUrl?: string) {
+  return {
+    subject: `【欠席連絡】${fmtDateTime(l.startAt)} ${l.subjectName} ${l.studentName}`,
+    text: compose(
+      name,
+      [
+        `${l.studentName}さんから欠席の連絡がありました。`,
+        "",
+        `・${fmtLesson(l, who)}`,
+        `・連絡: ${fmtDateTime(reportedAt)}${late ? "（開始1時間を切ってからの直前の欠席）" : ""}`,
+      ],
+      appUrl,
+    ),
+  };
+}
+
 /** マイページでのメールアドレスの変更: 新しいアドレスに送る確認コード */
 export function emailVerificationCode(name: string, code: string, minutes: number) {
   return {

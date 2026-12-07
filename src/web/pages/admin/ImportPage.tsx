@@ -67,7 +67,7 @@ export function ImportPage() {
           <li>旧システムのCSV（UTF-8）を選んでください。1行目は見出しとして読み飛ばします。</li>
           <li>メールアドレスが空の行は取り込めません（通知の宛先に必要です）。</li>
           <li>列: {COLUMNS[kind]}</li>
-          <li>すでにあるIDは上書きします（パスワードと初回登録の状態はそのまま）。</li>
+          <li>すでにあるIDは上書きします（ログインの状態はそのまま。生年月日が空の行は今の生年月日を残します）。</li>
           <li>まず内容を確認し、エラーがなければ「取り込む」を押してください。</li>
         </ul>
         <label className="inline-block cursor-pointer rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">

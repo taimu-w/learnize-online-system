@@ -19,6 +19,8 @@ import type {
 import type { LessonCheck, LessonDraft, ScheduleBoard } from "../shared/schedule-types";
 import type { MyLessonsView } from "../shared/lesson-types";
 import type { NotificationsView } from "../shared/notification-types";
+import type { AttendanceView } from "../shared/attendance-types";
+import type { AdminLineView, MyLineView } from "../shared/line-types";
 import type { MyProfile } from "../shared/profile-types";
 
 export class ApiRequestError extends Error {
@@ -63,6 +65,14 @@ export const api = {
     submission: (week?: string) => request<TeacherSubmissionView>("GET", `/api/teacher/submission${week ? `?week=${week}` : ""}`),
     save: (input: TeacherSubmissionInput) => request<{ ok: true }>("PUT", "/api/teacher/submission", input),
     lessons: () => request<MyLessonsView>("GET", "/api/teacher/lessons"),
+    attendance: (month: string) => request<AttendanceView>("GET", `/api/teacher/attendance?month=${month}`),
+    setActualEnd: (lessonId: string, actualEnd: string | null) =>
+      request<{ ok: true }>("PUT", `/api/teacher/attendance/${lessonId}`, { actualEnd }),
+  },
+  line: {
+    me: () => request<MyLineView>("GET", "/api/line/me"),
+    issueCode: () => request<{ code: string; expiresAt: string }>("POST", "/api/line/code", {}),
+    unlink: () => request<{ ok: true }>("DELETE", "/api/line/link"),
   },
   student: {
     submission: () => request<StudentSubmissionView>("GET", "/api/student/submission"),
@@ -105,6 +115,12 @@ export const api = {
     deleteLesson: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/lessons/${id}`),
     weekOffs: (week?: string) => request<WeekOffDto>("GET", `/api/admin/week-offs${week ? `?week=${week}` : ""}`),
     saveWeekOffs: (dto: WeekOffDto) => request<WeekOffDto>("PUT", "/api/admin/week-offs", dto),
+    attendance: (from: string, to: string) => request<AttendanceView>("GET", `/api/admin/attendance?from=${from}&to=${to}`),
+    setAttendance: (lessonId: string, minutes: number | null, reason: string) =>
+      request<{ ok: true }>("PUT", `/api/admin/attendance/${lessonId}`, { minutes, reason }),
+    attendanceCsvUrl: (from: string, to: string, type: "detail" | "summary") => `/api/admin/attendance.csv?from=${from}&to=${to}&type=${type}`,
+    line: () => request<AdminLineView>("GET", "/api/admin/line"),
+    unlinkLine: (userId: string) => request<{ ok: true }>("DELETE", `/api/admin/line/${userId}`),
   },
 };
 

@@ -36,7 +36,9 @@
 | 生徒の提出 | `StudentSubmission`、`StudentSlot`、`StudentSubjectRequest`（希望回数） |
 | 今週休み（塾長） | `WeekOff` |
 | 授業 | `Lesson` |
-| 通知の記録 | `NotificationLog`（`dedupeKey` で二重送信を防ぐ） |
+| 通知の記録 | `NotificationLog`（`dedupeKey` で二重送信を防ぐ。`channel` は EMAIL / LINE） |
+| 勤怠（リリース2） | `LessonAttendance`（授業ごと: 講師が入れた実際の終了時刻、塾長の修正と理由）。勤怠の分は授業の状態から計算 → `08-attendance.md` |
+| LINE 連携（リリース2） | `User.lineUserId`、`LineLinkCode`（6桁、30分） → `09-line.md` |
 | メールアドレスの変更の確認 | `EmailVerification`（1人1件。確認が済むか、やめると消す） |
 
 ## 設計メモ

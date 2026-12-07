@@ -42,6 +42,10 @@ model User {
   /// 生年月日。生徒・講師はコード＋生年月日でログインする（塾長は使わない）。null ならログインできない
   birthDate      DateTime? @db.Date
 
+  /// LINE の userId（公式アカウントと連携した人だけ。未連携なら null）。連携した人には一部の通知を LINE で送る
+  lineUserId   String?   @unique
+  lineLinkedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -65,8 +69,17 @@ model User {
   lessonsAsTeacher Lesson[] @relation("LessonTeacher")
 
   notifications NotificationLog[]
-
+  lineLinkCode  LineLinkCode?
   emailVerification EmailVerification?
+}
+
+/// LINE 連携のコード（6桁、30分有効）。本人がアプリで出し、公式アカウントに送ると連携される
+model LineLinkCode {
+  code      String   @id
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }
 
 /// メールアドレスの変更の確認（マイページから）。新しいアドレスに送った確認コードが合ったら変更する
@@ -170,6 +183,8 @@ model AppSettings {
   lessonReminderMinutesBefore Int    @default(30)
   /// 塾長への通知の宛先（空なら送らない。Q10回答: 管理画面で設定）
   adminEmail                  String @default("")
+  /// LINE 公式アカウントの友だち追加のURL（例: https://lin.ee/xxxx）。連携の案内に出す
+  lineFriendUrl               String @default("")
 
   updatedAt DateTime @updatedAt
 }
@@ -348,9 +363,27 @@ model Lesson {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
+  attendance LessonAttendance?
+
   @@index([startAt])
   @@index([studentId, startAt])
   @@index([teacherId, startAt])
+}
+
+// ───────── 勤怠 ─────────
+
+/// 授業ごとの勤怠の記録。勤怠の分は授業の状態から自動で計算し、ここには入力・修正だけを持つ
+model LessonAttendance {
+  lessonId         String    @id
+  lesson           Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  /// 講師が授業後に入力した実際の終了時刻（予定より長引いたとき）。授業ルームができるまでの方法
+  actualEndAt      DateTime?
+  teacherEnteredAt DateTime?
+  /// 塾長が直した勤怠の分。null なら自動の計算を使う
+  adminMinutes     Int?
+  /// 塾長が直した理由（直すときは必須）
+  adminReason      String    @default("")
+  adminUpdatedAt   DateTime?
 }
 
 // ───────── 通知 ─────────
@@ -362,7 +395,12 @@ model NotificationLog {
   dedupeKey String    @unique
   userId    String?
   user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// EMAIL / LINE
+  channel   String    @default("EMAIL")
+  /// メールの宛先。LINE で送れなかったときの送り先にもなる（空なら送れない）
   toEmail   String
+  /// LINE の宛先（channel = LINE のとき）
+  toLineUserId String?
   subject   String    @default("")
   body      String    @default("")
   createdAt DateTime  @default(now())
