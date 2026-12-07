@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { adminClient, resetData, setupTestApp, userClient } from "./helpers.js";
+import { adminClient, resetData, setupTestApp, TEST_BIRTH, userClient } from "./helpers.js";
 import { jstDateTime } from "../src/shared/time.js";
 import type { ReflectionListView } from "../src/shared/reflection-types.js";
 import type { MyLessonsView } from "../src/shared/lesson-types.js";
@@ -24,10 +24,10 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-14T19:00:00+09:00")); // 月曜の授業の後
   const base = await resetData(db);
   const st2 = await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
   });
   const te2 = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com" },
+    data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com", birthDate: TEST_BIRTH },
   });
   const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
   const mk = (startAt: Date, studentId: string, teacherId: string, status: "CONFIRMED" | "ABSENT" = "CONFIRMED") =>
@@ -39,10 +39,10 @@ beforeEach(async () => {
   const l3 = await mk(MON18, st2.id, te2.id); // 生徒2・講師2（終わった）
   const l4 = await mk(FRI18, st2.id, te2.id, "ABSENT");
   ids = { l1: l1.id, l2: l2.id, l3: l3.id, l4: l4.id, s1: base.student.id, s2: st2.id, math: math.id };
-  s1 = await userClient(app, "01", "やまだ", "はなこ");
-  s2 = await userClient(app, "02", "せいと", "に");
-  t1 = await userClient(app, "101", "さとう", "いちろう");
-  t2 = await userClient(app, "102", "こうし", "に");
+  s1 = await userClient(app, "01");
+  s2 = await userClient(app, "02");
+  t1 = await userClient(app, "101");
+  t2 = await userClient(app, "102");
   admin = await adminClient(app);
 });
 

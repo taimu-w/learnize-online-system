@@ -169,7 +169,7 @@ export async function saveTeacherReflection(db: Db, teacherId: string, lessonId:
 
 /**
  * 次の授業の前に見せる、前回の振り返り。
- * 前回 = 同じ生徒・同じ教科の、この授業より前の確定した授業のうち一番新しいもの（解釈。Q24）
+ * 前回 = 同じ生徒・同じ教科の、この授業より前の確定した授業のうち一番新しいもの（解釈。Q29）
  * - 講師には「次回引き継ぎ」、生徒には「できなかったところ」
  */
 export async function previousNote(

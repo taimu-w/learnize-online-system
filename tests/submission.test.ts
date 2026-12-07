@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { adminClient, resetData, setupTestApp, userClient } from "./helpers.js";
+import { adminClient, resetData, setupTestApp, TEST_BIRTH, userClient } from "./helpers.js";
 import { jstDateTime } from "../src/shared/time.js";
 
 const { db, clock, app } = await setupTestApp();
@@ -44,7 +44,7 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-08T10:00:00+09:00")); // 火曜 → 対象は 12/14 の週
   const base = await resetData(db);
   const t2u = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t2@example.com" },
+    data: { role: "TEACHER", loginCode: "102", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t2@example.com", birthDate: TEST_BIRTH },
   });
   const s2u = await db.user.create({
     data: {
@@ -55,6 +55,7 @@ beforeEach(async () => {
       familyNameKana: "たなか",
       givenNameKana: "みつこ",
       email: "s2@example.com",
+      birthDate: TEST_BIRTH,
       student: { create: {} },
     },
   });
@@ -69,10 +70,10 @@ beforeEach(async () => {
     ],
   });
   ids = { s1: base.student.id, s2: s2u.id, t1: base.teacher.id, t2: t2u.id, math: math.id, eng: eng.id };
-  t1 = await userClient(app, "101", "さとう", "いちろう");
-  t2 = await userClient(app, "102", "すずき", "じろう");
-  s1 = await userClient(app, "01", "やまだ", "はなこ");
-  s2 = await userClient(app, "02", "たなか", "みつこ");
+  t1 = await userClient(app, "101");
+  t2 = await userClient(app, "102");
+  s1 = await userClient(app, "01");
+  s2 = await userClient(app, "02");
   admin = await adminClient(app);
 });
 afterAll(async () => {

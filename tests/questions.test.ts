@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { adminClient, resetData, setupTestApp, userClient } from "./helpers.js";
+import { adminClient, resetData, setupTestApp, TEST_BIRTH, userClient } from "./helpers.js";
 import type { AdminQuestionsView, AnswerCountsView, StaffQuestion, StudentQuestion } from "../src/shared/question-types.js";
 
 const { db, clock, app } = await setupTestApp();
@@ -19,16 +19,16 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-14T19:00:00+09:00"));
   const base = await resetData(db);
   await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
   });
   const te2 = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com" },
+    data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com", birthDate: TEST_BIRTH },
   });
   ids = { t1: base.teacher.id, t2: te2.id };
-  s1 = await userClient(app, "01", "やまだ", "はなこ");
-  s2 = await userClient(app, "02", "せいと", "に");
-  t1 = await userClient(app, "101", "さとう", "いちろう");
-  t2 = await userClient(app, "102", "こうし", "に");
+  s1 = await userClient(app, "01");
+  s2 = await userClient(app, "02");
+  t1 = await userClient(app, "101");
+  t2 = await userClient(app, "102");
   admin = await adminClient(app);
 });
 

@@ -13,6 +13,13 @@ export interface AdminUserRow {
   track: string;
   school: string;
   grade: string;
+  firstChoiceSchool: string;
+  secondChoiceSchool: string;
+  club: string;
+  goal: string;
+  /** 生年月日 "YYYY-MM-DD"（未登録なら null。ログインに使う） */
+  birthDate: string | null;
+  /** 一度でもログインしたか */
   registered: boolean;
   locked: boolean;
 }
@@ -25,9 +32,16 @@ export interface UserInput {
   familyNameKana: string;
   givenNameKana: string;
   email: string;
+  /** 生年月日。入力はいろいろな書き方を受け付け、"YYYY-MM-DD" にそろえる。空ならログインできない */
+  birthDate: string;
   track?: string;
   school?: string;
   grade?: string;
+  /** 以下は CSV に無い項目。undefined なら今の値を変えない */
+  firstChoiceSchool?: string;
+  secondChoiceSchool?: string;
+  club?: string;
+  goal?: string;
 }
 
 export type CsvKind = "students" | "teachers";
@@ -80,6 +94,8 @@ export interface SettingsDto {
   lessonReminderMinutesBefore: number;
   /** 塾長への通知の宛先（空なら送らない） */
   adminEmail: string;
+  /** LINE 公式アカウントの友だち追加のURL（空なら未設定） */
+  lineFriendUrl: string;
   /** 質問の回答の期限の目安（日） */
   questionDueDays: number;
 }

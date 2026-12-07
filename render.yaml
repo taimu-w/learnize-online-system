@@ -38,6 +38,11 @@ services:
         sync: false
       - key: GMAIL_REFRESH_TOKEN
         sync: false
+      # LINE 公式アカウント（未設定なら通知はメールだけ）。手順は docs/line-setup.md
+      - key: LINE_CHANNEL_SECRET
+        sync: false
+      - key: LINE_CHANNEL_ACCESS_TOKEN
+        sync: false
       - key: MAIL_FROM_NAME
         value: オンライン学習塾
       - key: APP_URL

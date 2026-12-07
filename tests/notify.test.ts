@@ -96,7 +96,7 @@ describe("メール: 確定と確定後の変更", () => {
     expect((await logs()).map((x) => x.subject)).toContain("【授業の取消】12/15（火）18:00");
   });
 
-  it("塾長の宛先が空なら塾長には送らない。欠席連絡はメールを送らない", async () => {
+  it("塾長の宛先が空なら塾長には送らない", async () => {
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: WEEK });
     await db.notificationLog.deleteMany();
     await admin("DELETE", `/api/admin/lessons/${ids.l2}`);

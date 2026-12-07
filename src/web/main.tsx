@@ -9,6 +9,7 @@ import { HomeLayout } from "./pages/HomeLayout";
 import { StudentSubmitPage } from "./pages/StudentSubmitPage";
 import { TeacherShiftPage } from "./pages/TeacherShiftPage";
 import { MyLessonsPage } from "./pages/MyLessonsPage";
+import { MyPage } from "./pages/MyPage";
 import { ReflectionsPage } from "./pages/ReflectionsPage";
 import { StudentQuestionsPage } from "./pages/StudentQuestionsPage";
 import { TeacherQuestionsPage } from "./pages/TeacherQuestionsPage";
@@ -23,6 +24,10 @@ import { AssignmentsPage } from "./pages/admin/AssignmentsPage";
 import { SubjectsPage } from "./pages/admin/SubjectsPage";
 import { SettingsPage } from "./pages/admin/SettingsPage";
 import { WeekOffPage } from "./pages/admin/WeekOffPage";
+import { AttendancePage } from "./pages/admin/AttendancePage";
+import { LineAdminPage } from "./pages/admin/LineAdminPage";
+import { TeacherAttendancePage } from "./pages/TeacherAttendancePage";
+import { LinePage } from "./pages/LineLinkCard";
 import type { Role } from "../shared/roles";
 import type { ReactNode } from "react";
 
@@ -50,10 +55,15 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/student" element={<RequireRole role="STUDENT"><MyLessonsPage role="STUDENT" /></RequireRole>} />
           <Route path="/student/submit" element={<RequireRole role="STUDENT"><StudentSubmitPage /></RequireRole>} />
+          <Route path="/student/me" element={<RequireRole role="STUDENT"><MyPage /></RequireRole>} />
           <Route path="/student/reflections" element={<RequireRole role="STUDENT"><ReflectionsPage role="STUDENT" /></RequireRole>} />
           <Route path="/student/questions" element={<RequireRole role="STUDENT"><StudentQuestionsPage /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="TEACHER"><MyLessonsPage role="TEACHER" /></RequireRole>} />
+          <Route path="/student/line" element={<RequireRole role="STUDENT"><LinePage role="STUDENT" /></RequireRole>} />
           <Route path="/teacher/shift" element={<RequireRole role="TEACHER"><TeacherShiftPage /></RequireRole>} />
+          <Route path="/teacher/attendance" element={<RequireRole role="TEACHER"><TeacherAttendancePage /></RequireRole>} />
+          <Route path="/teacher/line" element={<RequireRole role="TEACHER"><LinePage role="TEACHER" /></RequireRole>} />
+          <Route path="/teacher/me" element={<RequireRole role="TEACHER"><MyPage /></RequireRole>} />
           <Route path="/teacher/reflections" element={<RequireRole role="TEACHER"><ReflectionsPage role="TEACHER" /></RequireRole>} />
           <Route path="/teacher/questions" element={<RequireRole role="TEACHER"><TeacherQuestionsPage /></RequireRole>} />
           <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
@@ -65,6 +75,8 @@ createRoot(document.getElementById("root")!).render(
             <Route path="week-off" element={<WeekOffPage />} />
             <Route path="schedule" element={<SchedulePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="attendance" element={<AttendancePage />} />
+            <Route path="line" element={<LineAdminPage />} />
             <Route path="submissions" element={<SubmissionsPage />} />
             <Route path="reflections" element={<ReflectionsPage role="ADMIN" />} />
             <Route path="questions" element={<QuestionsPage />} />

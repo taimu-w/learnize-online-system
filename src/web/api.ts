@@ -19,6 +19,9 @@ import type {
 import type { LessonCheck, LessonDraft, ScheduleBoard } from "../shared/schedule-types";
 import type { MyLessonsView } from "../shared/lesson-types";
 import type { NotificationsView } from "../shared/notification-types";
+import type { AttendanceView } from "../shared/attendance-types";
+import type { AdminLineView, MyLineView } from "../shared/line-types";
+import type { MyProfile, MyProfileUpdate } from "../shared/profile-types";
 import type { ReflectionListView, StudentReflectionInput, TeacherReflectionInput } from "../shared/reflection-types";
 import type { AdminQuestionsView, AnswerCountsView, StaffQuestion, StudentQuestion } from "../shared/question-types";
 
@@ -51,9 +54,18 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 
 export const api = {
   me: () => request<MeResponse>("GET", "/api/auth/me"),
-  login: (code: string, password: string) => request<MeResponse>("POST", "/api/auth/login", { code, password }),
-  register: (input: { code: string; familyNameKana: string; givenNameKana: string; password: string }) =>
+  /** 塾長は password、生徒・講師は birthDate */
+  login: (input: { code: string; password?: string; birthDate?: string }) => request<MeResponse>("POST", "/api/auth/login", input),
+  /** 初回登録（生徒・講師）: ひらがなの名前で本人確認し、生年月日を登録する */
+  register: (input: { code: string; familyNameKana: string; givenNameKana: string; birthDate: string }) =>
     request<MeResponse>("POST", "/api/auth/register", input),
+  myPage: {
+    profile: () => request<MyProfile>("GET", "/api/me/profile"),
+    saveProfile: (input: MyProfileUpdate) => request<{ ok: true }>("PATCH", "/api/me/profile", input),
+    startEmailChange: (email: string) => request<{ ok: true; email: string }>("POST", "/api/me/email/start", { email }),
+    verifyEmail: (code: string) => request<{ ok: true; email: string }>("POST", "/api/me/email/verify", { code }),
+    cancelEmailChange: () => request<{ ok: true }>("DELETE", "/api/me/email/pending"),
+  },
   logout: () => request<{ ok: true }>("POST", "/api/auth/logout", {}),
   teacher: {
     submission: (week?: string) => request<TeacherSubmissionView>("GET", `/api/teacher/submission${week ? `?week=${week}` : ""}`),
@@ -63,6 +75,14 @@ export const api = {
       request<{ ok: true }>("PUT", `/api/teacher/reflections/${lessonId}`, input),
     questions: () => request<StaffQuestion[]>("GET", "/api/teacher/questions"),
     answer: (id: string, body: string) => request<{ ok: true }>("POST", `/api/teacher/questions/${id}/answer`, { body }),
+    attendance: (month: string) => request<AttendanceView>("GET", `/api/teacher/attendance?month=${month}`),
+    setActualEnd: (lessonId: string, actualEnd: string | null) =>
+      request<{ ok: true }>("PUT", `/api/teacher/attendance/${lessonId}`, { actualEnd }),
+  },
+  line: {
+    me: () => request<MyLineView>("GET", "/api/line/me"),
+    issueCode: () => request<{ code: string; expiresAt: string }>("POST", "/api/line/code", {}),
+    unlink: () => request<{ ok: true }>("DELETE", "/api/line/link"),
   },
   student: {
     submission: () => request<StudentSubmissionView>("GET", "/api/student/submission"),
@@ -90,7 +110,7 @@ export const api = {
       request<{ id: string }>("POST", "/api/admin/users", { role, ...input }),
     updateUser: (id: string, input: UserInput) => request<{ ok: true }>("PATCH", `/api/admin/users/${id}`, input),
     deleteUser: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/users/${id}`),
-    resetPassword: (id: string) => request<{ ok: true }>("POST", `/api/admin/users/${id}/reset-password`, {}),
+    unlockUser: (id: string) => request<{ ok: true }>("POST", `/api/admin/users/${id}/unlock`, {}),
     importCsv: (kind: CsvKind, csv: string, commit: boolean) =>
       request<CsvImportResult>("POST", `/api/admin/import/${kind}`, { csv, commit }),
     subjects: () => request<SubjectRow[]>("GET", "/api/admin/subjects"),
@@ -118,6 +138,12 @@ export const api = {
     deleteLesson: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/lessons/${id}`),
     weekOffs: (week?: string) => request<WeekOffDto>("GET", `/api/admin/week-offs${week ? `?week=${week}` : ""}`),
     saveWeekOffs: (dto: WeekOffDto) => request<WeekOffDto>("PUT", "/api/admin/week-offs", dto),
+    attendance: (from: string, to: string) => request<AttendanceView>("GET", `/api/admin/attendance?from=${from}&to=${to}`),
+    setAttendance: (lessonId: string, minutes: number | null, reason: string) =>
+      request<{ ok: true }>("PUT", `/api/admin/attendance/${lessonId}`, { minutes, reason }),
+    attendanceCsvUrl: (from: string, to: string, type: "detail" | "summary") => `/api/admin/attendance.csv?from=${from}&to=${to}&type=${type}`,
+    line: () => request<AdminLineView>("GET", "/api/admin/line"),
+    unlinkLine: (userId: string) => request<{ ok: true }>("DELETE", `/api/admin/line/${userId}`),
     questions: () => request<AdminQuestionsView>("GET", "/api/admin/questions"),
     assignQuestion: (id: string, teacherId: string) =>
       request<{ ok: true }>("POST", `/api/admin/questions/${id}/assign`, { teacherId }),
