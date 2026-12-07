@@ -54,3 +54,4 @@ export const ChevronRightIcon = (p: P) => <Icon {...p} paths="M9 6l6 6-6 6" />;
 export const PanelIcon = (p: P) => <Icon {...p} paths={["M4 4h16v16H4z", "M9 4v16"]} />;
 export const PlusIcon = (p: P) => <Icon {...p} paths={["M12 5v14", "M5 12h14"]} />;
 export const CheckIcon = (p: P) => <Icon {...p} paths="M5 12.5l4.5 4.5L19 7.5" />;
+export const ChatIcon = (p: P) => <Icon {...p} paths={["M4 5h16v11H9l-5 4z", "M8 9h8", "M8 12h5"]} />;

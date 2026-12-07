@@ -19,6 +19,7 @@ import { AssignmentsPage } from "./pages/admin/AssignmentsPage";
 import { SubjectsPage } from "./pages/admin/SubjectsPage";
 import { SettingsPage } from "./pages/admin/SettingsPage";
 import { WeekOffPage } from "./pages/admin/WeekOffPage";
+import { LinePage } from "./pages/admin/LinePage";
 import { LessonEditPage } from "./pages/admin/LessonEditPage";
 import { UserSettingsPage } from "./pages/UserSettingsPage";
 import type { Role } from "../shared/roles";
@@ -68,6 +69,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="week-off" element={<WeekOffPage />} />
             <Route path="schedule" element={<SchedulePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="line" element={<LinePage />} />
             <Route path="submissions" element={<SubmissionsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

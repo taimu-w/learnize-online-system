@@ -4,6 +4,7 @@ import { useAuth } from "../../auth";
 import {
   BookIcon,
   CalendarIcon,
+  ChatIcon,
   ClockIcon,
   CloseIcon,
   InboxIcon,
@@ -43,6 +44,7 @@ export const ADMIN_NAV: { group: string; items: Item[] }[] = [
       { to: "/admin/settings", label: "曜日・時間・締め切り", icon: ClockIcon },
       { to: "/admin/subjects", label: "教科", icon: BookIcon },
       { to: "/admin/notifications", label: "通知の記録", icon: MailIcon },
+      { to: "/admin/line", label: "LINE連携", icon: ChatIcon },
     ],
   },
 ];
