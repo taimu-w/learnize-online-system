@@ -38,6 +38,20 @@ services:
         sync: false
       - key: GMAIL_REFRESH_TOKEN
         sync: false
+      # LINE 公式アカウント（未設定なら通知はメールだけ）。手順は docs/line-setup.md
+      - key: LINE_CHANNEL_SECRET
+        sync: false
+      - key: LINE_CHANNEL_ACCESS_TOKEN
+        sync: false
+      # 添付（画像・PDF）の置き場所 Cloudflare R2（未設定なら添付は使えない）。手順は docs/r2-setup.md
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
       - key: MAIL_FROM_NAME
         value: オンライン学習塾
       - key: APP_URL

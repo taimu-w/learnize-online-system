@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { adminClient, resetData, setupTestApp, userClient } from "./helpers.js";
+import { adminClient, resetData, setupTestApp, TEST_BIRTH, userClient } from "./helpers.js";
 import { jstDateTime } from "../src/shared/time.js";
 import { getOrCreateWeek } from "../src/server/admin/weeks.js";
 import type { MyLessonsView } from "../src/shared/lesson-types.js";
@@ -24,7 +24,7 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-14T08:00:00+09:00"));
   const base = await resetData(db);
   const s2 = await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
   });
   const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
   await db.assignment.createMany({
@@ -45,9 +45,9 @@ beforeEach(async () => {
   ids.l2 = l2.id;
   notifier.events.length = 0;
   admin = await adminClient(app);
-  student = await userClient(app, "01", "やまだ", "はなこ");
-  teacher = await userClient(app, "101", "さとう", "いちろう");
-  other = await userClient(app, "02", "せいと", "に");
+  student = await userClient(app, "01");
+  teacher = await userClient(app, "101");
+  other = await userClient(app, "02");
 });
 
 const myLessons = async (c: Client, who: "student" | "teacher") => ((await c("GET", `/api/${who}/lessons`)).json() as MyLessonsView).lessons;

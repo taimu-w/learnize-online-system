@@ -18,26 +18,34 @@ export function toMe(user: User): MeResponse {
 
 const ERROR_MESSAGES: Record<string, string> = {
   INVALID_INPUT: "入力の内容を確認してください",
+  INVALID_BIRTH_DATE: "生年月日は8桁の数字で入れてください（例: 2008年4月15日 → 20080415）",
   INVALID_CREDENTIALS: "ログインコードまたは入力内容が違います",
   NEEDS_REGISTRATION: "はじめてのログインです。初回登録をしてください",
-  ALREADY_REGISTERED: "初回登録は済んでいます。パスワードでログインしてください",
+  ALREADY_REGISTERED: "初回登録は済んでいます。生年月日でログインしてください",
   LOCKED: "続けて間違えたため、一時的にログインできません",
 };
 
 const STATUS: Record<string, number> = {
   INVALID_INPUT: 400,
   INVALID_CREDENTIALS: 401,
+  INVALID_BIRTH_DATE: 400,
   NEEDS_REGISTRATION: 409,
   ALREADY_REGISTERED: 409,
   LOCKED: 423,
 };
 
-const LoginBody = z.object({ code: z.string().trim(), password: z.string() });
+/** 塾長は password、生徒・講師は birthDate を送る */
+const LoginBody = z.object({
+  code: z.string().trim(),
+  password: z.string().max(200).optional(),
+  birthDate: z.string().max(40).optional(),
+});
+/** 初回登録: ひらがなの名前で本人確認し、生年月日を登録する */
 const RegisterBody = z.object({
   code: z.string().trim(),
-  familyNameKana: z.string(),
-  givenNameKana: z.string(),
-  password: z.string().max(200),
+  familyNameKana: z.string().max(100),
+  givenNameKana: z.string().max(100),
+  birthDate: z.string().max(40),
 });
 
 export const authRoutes =
@@ -62,7 +70,7 @@ export const authRoutes =
     app.post("/login", async (req, reply) => {
       const body = LoginBody.safeParse(req.body);
       if (!body.success) return respond(reply, { ok: false, error: "INVALID_INPUT" });
-      return respond(reply, await login(ctx.db, ctx.clock, body.data.code, body.data.password));
+      return respond(reply, await login(ctx.db, ctx.clock, body.data));
     });
 
     app.post("/register", async (req, reply) => {

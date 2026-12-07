@@ -9,6 +9,12 @@ import { HomeLayout } from "./pages/HomeLayout";
 import { StudentSubmitPage } from "./pages/StudentSubmitPage";
 import { TeacherShiftPage } from "./pages/TeacherShiftPage";
 import { MyLessonsPage } from "./pages/MyLessonsPage";
+import { ChatPage } from "./pages/ChatPage";
+import { MyPage } from "./pages/MyPage";
+import { ReflectionsPage } from "./pages/ReflectionsPage";
+import { StudentQuestionsPage } from "./pages/StudentQuestionsPage";
+import { TeacherQuestionsPage } from "./pages/TeacherQuestionsPage";
+import { QuestionsPage } from "./pages/admin/QuestionsPage";
 import { SubmissionsPage } from "./pages/admin/SubmissionsPage";
 import { SchedulePage } from "./pages/admin/SchedulePage";
 import { NotificationsPage } from "./pages/admin/NotificationsPage";
@@ -19,7 +25,9 @@ import { AssignmentsPage } from "./pages/admin/AssignmentsPage";
 import { SubjectsPage } from "./pages/admin/SubjectsPage";
 import { SettingsPage } from "./pages/admin/SettingsPage";
 import { WeekOffPage } from "./pages/admin/WeekOffPage";
-import { LinePage } from "./pages/admin/LinePage";
+import { AttendancePage } from "./pages/admin/AttendancePage";
+import { LineAdminPage } from "./pages/admin/LineAdminPage";
+import { TeacherAttendancePage } from "./pages/TeacherAttendancePage";
 import { LessonEditPage } from "./pages/admin/LessonEditPage";
 import { UserSettingsPage } from "./pages/UserSettingsPage";
 import type { Role } from "../shared/roles";
@@ -50,27 +58,43 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/student" element={<RequireRole role="STUDENT"><HomeLayout /></RequireRole>}>
             <Route index element={<MyLessonsPage role="STUDENT" />} />
             <Route path="submit" element={<StudentSubmitPage />} />
+            <Route path="reflections" element={<ReflectionsPage role="STUDENT" />} />
+            <Route path="questions" element={<StudentQuestionsPage />} />
+            <Route path="chat/:roomId?" element={<ChatPage basePath="/student/chat" />} />
             <Route path="settings" element={<UserSettingsPage />} />
+            {/* 前の場所（マイページ・LINE）は設定にまとめた */}
+            <Route path="me" element={<Navigate to="/student/settings" replace />} />
+            <Route path="line" element={<Navigate to="/student/settings" replace />} />
           </Route>
           <Route path="/teacher" element={<RequireRole role="TEACHER"><HomeLayout /></RequireRole>}>
             <Route index element={<MyLessonsPage role="TEACHER" />} />
             <Route path="shift" element={<TeacherShiftPage />} />
+            <Route path="attendance" element={<TeacherAttendancePage />} />
+            <Route path="reflections" element={<ReflectionsPage role="TEACHER" />} />
+            <Route path="questions" element={<TeacherQuestionsPage />} />
+            <Route path="chat/:roomId?" element={<ChatPage basePath="/teacher/chat" />} />
             <Route path="settings" element={<UserSettingsPage />} />
+            <Route path="me" element={<Navigate to="/teacher/settings" replace />} />
+            <Route path="line" element={<Navigate to="/teacher/settings" replace />} />
           </Route>
           <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
             <Route index element={<Navigate to="/admin/schedule" replace />} />
             <Route path="users" element={<UsersPage />} />
-            <Route path="schedule/new" element={<LessonEditPage />} />
-            <Route path="schedule/lessons/:id" element={<LessonEditPage />} />
             <Route path="import" element={<ImportPage />} />
             <Route path="assignments" element={<AssignmentsPage />} />
             <Route path="subjects" element={<SubjectsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="week-off" element={<WeekOffPage />} />
             <Route path="schedule" element={<SchedulePage />} />
+            <Route path="schedule/new" element={<LessonEditPage />} />
+            <Route path="schedule/lessons/:id" element={<LessonEditPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
-            <Route path="line" element={<LinePage />} />
+            <Route path="attendance" element={<AttendancePage />} />
+            <Route path="line" element={<LineAdminPage />} />
             <Route path="submissions" element={<SubmissionsPage />} />
+            <Route path="chat/:roomId?" element={<ChatPage basePath="/admin/chat" />} />
+            <Route path="reflections" element={<ReflectionsPage role="ADMIN" />} />
+            <Route path="questions" element={<QuestionsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

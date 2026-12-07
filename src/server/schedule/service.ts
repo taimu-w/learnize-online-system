@@ -43,7 +43,7 @@ async function loadWeek(db: Db, weekStart: string) {
 type WeekData = Awaited<ReturnType<typeof loadWeek>>;
 
 /**
- * 塾長が手で入れる授業を確かめる（Q12回答）。
+ * 塾長が手で入れる授業を確かめる。
  * 保存を止める: 講師・生徒の重複、部屋数、同じ日に同じ教科2回、担当でない講師、週の上限、授業の時間でない
  * 警告だけ: 講師・生徒が提出していない時間、希望回数より多い、講師の生徒指定に反する
  */

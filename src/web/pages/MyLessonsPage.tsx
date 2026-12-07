@@ -4,6 +4,7 @@ import { api } from "../api";
 import { formatDateTime, formatWeek } from "../format";
 import { CheckIcon, ChevronRightIcon } from "../icons";
 import { Card, Notice, SmallButton, useFlash } from "../ui";
+import { MathText } from "../MathText";
 import type { MyLesson } from "../../shared/lesson-types";
 import { toJst } from "../../shared/time";
 
@@ -89,6 +90,14 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
                     </div>
                     <StatusBadge l={l} />
                   </div>
+                  {l.previousNote && (
+                    <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm">
+                      <div className="mb-1 text-xs font-semibold text-amber-800">
+                        {role === "TEACHER" ? "前回の引き継ぎ" : "前回のできなかったところ"}（{formatDateTime(l.previousNote.lessonStartAt)}）
+                      </div>
+                      {l.previousNote.text ? <MathText text={l.previousNote.text} /> : <p className="text-slate-500">未記入</p>}
+                    </div>
+                  )}
                   {l.canReportAbsence && (
                     <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                       <span className={`text-xs ${l.pastAbsenceDeadline ? "text-amber-700" : "text-slate-500"}`}>

@@ -14,6 +14,15 @@ const KIND_LABEL: Record<string, string> = {
   NO_SUBMISSION_NOTICE: "未提出の連絡",
   MORNING_REMINDER: "当日の朝",
   BEFORE_LESSON: "授業の前",
+  ABSENCE_REPORTED: "欠席連絡",
+  QUESTION_SUBMITTED: "質問が届いた",
+  QUESTION_ASSIGNED: "質問の割り当て",
+  ANSWER_SUBMITTED: "回答の確認",
+  ANSWER_RETURNED: "回答の差し戻し",
+  ANSWER_APPROVED: "回答が届いた",
+  CHAT_UNREAD_EMAIL: "チャットの未読（メール）",
+  CHAT_UNREAD_LINE: "チャットの未読（LINE）",
+  EMAIL_CHANGED: "メールアドレスの変更",
 };
 const STATUS: Record<string, { label: string; cls: string }> = {
   SENT: { label: "送信済み", cls: "text-emerald-700" },
@@ -22,7 +31,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   NOT_CONFIGURED: { label: "未送信（Gmail未設定）", cls: "text-slate-500" },
 };
 
-/** 塾長: 通知（メール）の記録 */
+/** 塾長: 通知（メール・LINE）の記録 */
 export function NotificationsPage() {
   const [v, setV] = useState<NotificationsView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +92,9 @@ export function NotificationsPage() {
       )}
       <Card>
         <h3 className="mb-1 font-bold">通知の記録（新しい順・最大300件）</h3>
-        <p className="mb-3 text-xs text-slate-500">件名を押すと本文が見えます。失敗したものは3回まで送り直します。</p>
+        <p className="mb-3 text-xs text-slate-500">
+          件名を押すと本文が見えます。失敗したものは3回まで送り直します。LINE と連携した人には、日程の確定・催促・未提出の連絡・欠席連絡・当日の変更を LINE で送ります（送れなければメール）。
+        </p>
         {v.rows.length === 0 ? (
           <p className="text-sm text-slate-500">まだありません</p>
         ) : (
@@ -104,7 +115,7 @@ export function NotificationsPage() {
                   <td className="whitespace-nowrap pr-2">{KIND_LABEL[r.kind] ?? r.kind}</td>
                   <td className="pr-2">
                     {r.name}
-                    <div className="text-xs text-slate-400">{r.toEmail}</div>
+                    <div className="text-xs text-slate-400">{r.channel === "LINE" ? "LINE" : r.toEmail}</div>
                   </td>
                   <td className="pr-2">
                     <button type="button" className="text-left text-sky-700 hover:underline" onClick={() => setOpen(open === r.id ? null : r.id)}>

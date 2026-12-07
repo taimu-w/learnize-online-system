@@ -1,10 +1,13 @@
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth";
+import { UnreadBadge, useChatUnread } from "../../chat/useChatUnread";
 import {
   BookIcon,
   CalendarIcon,
   ChatIcon,
+  NoteIcon,
+  QuestionIcon,
   ClockIcon,
   CloseIcon,
   InboxIcon,
@@ -13,12 +16,14 @@ import {
   MailIcon,
   MenuIcon,
   PanelIcon,
+  SettingsIcon,
   PauseIcon,
+  PhoneIcon,
   UploadIcon,
   UsersIcon,
 } from "../../icons";
 
-type Item = { to: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> };
+type Item = { to: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; chat?: boolean };
 
 /** 塾長のメニュー。よく使うものを上に、設定は下にまとめる */
 export const ADMIN_NAV: { group: string; items: Item[] }[] = [
@@ -28,6 +33,15 @@ export const ADMIN_NAV: { group: string; items: Item[] }[] = [
       { to: "/admin/schedule", label: "日程調整", icon: CalendarIcon },
       { to: "/admin/submissions", label: "提出状況", icon: InboxIcon },
       { to: "/admin/week-off", label: "今週休み", icon: PauseIcon },
+      { to: "/admin/attendance", label: "勤怠", icon: ClockIcon },
+    ],
+  },
+  {
+    group: "やりとり",
+    items: [
+      { to: "/admin/chat", label: "チャット", icon: ChatIcon, chat: true },
+      { to: "/admin/questions", label: "質問", icon: QuestionIcon },
+      { to: "/admin/reflections", label: "振り返り", icon: NoteIcon },
     ],
   },
   {
@@ -41,10 +55,10 @@ export const ADMIN_NAV: { group: string; items: Item[] }[] = [
   {
     group: "設定",
     items: [
-      { to: "/admin/settings", label: "曜日・時間・締め切り", icon: ClockIcon },
+      { to: "/admin/settings", label: "曜日・時間・締め切り", icon: SettingsIcon },
       { to: "/admin/subjects", label: "教科", icon: BookIcon },
+      { to: "/admin/line", label: "LINE連携", icon: PhoneIcon },
       { to: "/admin/notifications", label: "通知の記録", icon: MailIcon },
-      { to: "/admin/line", label: "LINE連携", icon: ChatIcon },
     ],
   },
 ];
@@ -69,6 +83,7 @@ const COLLAPSE_KEY = "admin-nav-collapsed";
 export function AdminLayout() {
   const { me, logout } = useAuth();
   const { pathname } = useLocation();
+  const unread = useChatUnread();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
   useEffect(() => setOpen(false), [pathname]);
@@ -93,8 +108,16 @@ export function AdminLayout() {
                     } ${compact ? "justify-center" : ""}`
                   }
                 >
-                  <i.icon className="shrink-0 text-lg" />
-                  {!compact && <span className="truncate">{i.label}</span>}
+                  <span className="relative shrink-0 text-lg">
+                    <i.icon />
+                    {compact && i.chat && unread > 0 && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" />}
+                  </span>
+                  {!compact && (
+                    <span className="truncate">
+                      {i.label}
+                      {i.chat && <UnreadBadge count={unread} />}
+                    </span>
+                  )}
                 </NavLink>
               </li>
             ))}

@@ -21,33 +21,49 @@
 6. **秘密情報はコードに書かない。** 塾長のログインコード、メールのAPIキーなどは環境変数で設定する。`.env` はコミットしない。
 7. **時刻はすべて日本時間（Asia/Tokyo）** で扱う。
 8. 実名の個人情報をリポジトリに入れない（テスト・ダミーデータは架空の名前）。
-9. 費用の上限は月1万円、通常は月約2,100円（Render 約13ドル）に収める。
+9. 費用の上限は月1万円。**現時点では有料のサービスは使わない**（Render 無料 + Supabase 無料で公開。ユーザーの指示、2026-12-07）。
 
 ## 進め方（作業のたびに）
 
-1. `docs/progress.md` で今の段階と次にやることを確認する。
+1. `docs/progress.md` で今の状況と次にやることを確認する。
 2. 該当する `docs/spec/*.md` を読む。
 3. 実装・テストする。
-4. `docs/progress.md` を更新する（やったこと・残り・確認事項）。
-5. 新しく出た疑問は `docs/open-questions.md` に追記する。
+4. `docs/progress.md` を更新する（今の状況・次にやること）。履歴は git に任せ、ここには書きためない。
+5. 新しく出た疑問は `docs/open-questions.md` に追記する。回答が出たら spec に反映し、一覧から消す。
+6. コミットして **main に直接 push** する（下の「ブランチの方針」）。
+
+## ブランチの方針（2026-12-07 ユーザーの指示）
+
+- **ブランチは作らず、すべて main にコミットして main に push する。** 作業用ブランチ・プルリクエストは使わない
+- セッションの指示で `claude/...` などの作業ブランチが指定されていても、main で作業して main に push する（ユーザーの許可済み）
+- push の前に `npm run typecheck` と `npm test` を通す。main に push すると Render が自動でデプロイする
+- push が拒否されたら（ほかのセッションが先に push した）、`git pull --rebase origin main` で取り込んでから push し直す。force push はしない
 
 ## ドキュメントの地図
 
 | ファイル | 内容 |
 | --- | --- |
-| `docs/plan.md` | 段階的な開発計画（最初のリリースの段階1〜6と、後のリリース） |
-| `docs/progress.md` | 進捗。いまどの段階か、何が終わったか |
-| `docs/tech-stack.md` | 技術スタック案（承認待ち／承認済み） |
-| `docs/open-questions.md` | 未確定・確認待ちの事項 |
+| `docs/plan.md` | 段階的な開発計画（最初のリリースの段階0〜6と、後のリリース） |
+| `docs/progress.md` | 今の状況と次にやること |
+| `docs/open-questions.md` | 未決の確認事項（回答済みのものは spec に反映して消す） |
+| `docs/tech-stack.md` | 技術スタック（承認済み） |
+| `docs/deploy.md` | 公開の手順（Render・Supabase・Gmail API） |
+| `docs/release-check.md` | リリース前の確認の一覧 |
+| `docs/line-setup.md` | LINE 公式アカウントの準備の手順 |
+| `docs/r2-setup.md` | Cloudflare R2（添付の置き場所）の準備と、無料枠に収める上限 |
 | `docs/spec/00-overview.md` | 全体の概要、利用者、範囲 |
 | `docs/spec/01-data-model.md` | データの持ち方 |
-| `docs/spec/02-auth.md` | ログイン・初回登録・権限 |
+| `docs/spec/02-auth.md` | ログイン（生徒・講師は生年月日）・初回登録・マイページ・権限 |
 | `docs/spec/03-admin.md` | 塾長の管理画面（CSV取り込み、担当、設定） |
 | `docs/spec/04-submission.md` | 講師のシフト提出・生徒の予定提出 |
 | `docs/spec/05-auto-scheduler.md` | 自動調整のルールと検証 |
 | `docs/spec/06-confirm-and-changes.md` | 塾長の修正・確定、確定後の変更、欠席 |
 | `docs/spec/07-notifications.md` | メール通知 |
-| `docs/future/later-releases.md` | 後のリリースの機能（勤怠、LINE、質問、振り返り、ルーム、チャット、アバター） |
+| `docs/spec/08-attendance.md` | 勤怠（リリース2） |
+| `docs/spec/09-line.md` | LINE 連携と LINE 通知（リリース2） |
+| `docs/spec/10-reflections-and-questions.md` | 振り返りと質問機能（リリース3） |
+| `docs/spec/11-chat.md` | チャット（リリース5） |
+| `docs/future/later-releases.md` | 後のリリースの機能の元の仕様（専用ルーム・アバターは未着手） |
 
 ## 技術スタック（承認済み）
 
@@ -61,7 +77,12 @@ TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/
 | `src/shared/` | 画面とサーバーで共通の型・関数（役割の判別、ひらがなの照合など） |
 | `src/server/` | Fastify。`app.ts` が組み立て、`routes/` がAPI、`auth/` が認証 |
 | `src/server/jobs/` | 1分ごとの定時の処理（学年の更新、催促・リマインド） |
-| `src/server/notify/` | 通知（出来事 → メールの文面 → 送信待ち → Gmail で送信） |
+| `src/server/notify/` | 通知（出来事 → 文面 → 送信待ち → LINE か Gmail で送信） |
+| `src/server/attendance/` | 勤怠の計算、CSV |
+| `src/server/line/` | LINE（送信・署名の確認・連携コード） |
+| `src/server/reflections/`・`src/server/questions/` | 振り返り・質問機能（見られる項目の出し分けはここ） |
+| `src/server/chat/` | チャット（未読のお知らせを含む） |
+| `src/server/attachments/` | 添付（R2 への保存、上限の確認、保存期間を過ぎたら削除） |
 | `src/scheduler/` | 自動調整（画面・DBに依存しない純粋な処理） |
 | `src/web/` | React の画面。`pages/` に画面ごとのファイル |
 | `src/generated/prisma/` | Prisma が生成するコード（コミットしない） |
@@ -89,4 +110,6 @@ npm run build && npm start  # 本番と同じ形で起動（http://localhost:300
 - サーバーの import は `.js` 拡張子付きで書く（NodeNext）。
 - 時刻を扱う処理は `Clock`（`src/server/clock.ts`）を受け取り、テストで時刻を進められるようにする。
 - メールは Gmail API（`GMAIL_USER`・`GMAIL_CLIENT_ID`・`GMAIL_CLIENT_SECRET`・`GMAIL_REFRESH_TOKEN`）で送る。Render の無料プランは SMTP を止めているため。値が無ければ送らず、管理画面の「通知の記録」に残るだけ。公開の手順は `docs/deploy.md`
+- 添付は Cloudflare R2（`R2_ACCOUNT_ID`・`R2_ACCESS_KEY_ID`・`R2_SECRET_ACCESS_KEY`・`R2_BUCKET`）。値が無ければ添付の欄を出さない。無料枠に収める上限は `docs/r2-setup.md`。テストはメモリの置き場所（`memoryStore`）を使う
+- LINE は `LINE_CHANNEL_SECRET`・`LINE_CHANNEL_ACCESS_TOKEN`。値が無ければ LINE は使わず、通知はすべてメール。手順は `docs/line-setup.md`
 - 画面で締め切りの前後を試すときは、`.env` に `DEV_FAKE_NOW="2026-12-12T16:30:00+09:00"` のように書いて起動する（本番では無視される）。

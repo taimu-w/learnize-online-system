@@ -14,7 +14,7 @@ export interface Mailer {
 }
 
 /**
- * 塾用の Gmail から送る（SMTP、アプリパスワード）。Q19回答
+ * 塾用の Gmail から送る（SMTP、アプリパスワード）。
  * Render の無料プランは SMTP の通信を止めているので使えない。有料プランにしたときの予備
  */
 export function gmailMailer(user: string, appPassword: string, fromName: string): Mailer {
