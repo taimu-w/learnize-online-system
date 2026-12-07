@@ -80,6 +80,8 @@ export interface SettingsDto {
   lessonReminderMinutesBefore: number;
   /** 塾長への通知の宛先（空なら送らない） */
   adminEmail: string;
+  /** LINE 公式アカウントの友だち追加のURL（空なら未設定） */
+  lineFriendUrl: string;
 }
 
 export interface AssignmentsDto {

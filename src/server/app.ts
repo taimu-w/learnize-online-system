@@ -13,6 +13,9 @@ import { adminSubmissionRoutes, studentRoutes, teacherRoutes } from "./routes/su
 import { adminScheduleRoutes } from "./routes/admin-schedule.js";
 import { lessonRoutes } from "./routes/lessons.js";
 import { adminNotificationRoutes } from "./routes/admin-notifications.js";
+import { adminAttendanceRoutes, teacherAttendanceRoutes } from "./routes/attendance.js";
+import { adminLineRoutes, lineWebhookRoutes, myLineRoutes } from "./routes/line.js";
+import { notConfiguredLine, type LineClient } from "./line/client.js";
 import { noopNotifier, type Notifier } from "./notify/notifier.js";
 import { notConfiguredMailer, type Mailer } from "./notify/mailer.js";
 import type { Role } from "../shared/roles.js";
@@ -35,6 +38,8 @@ export interface AppOptions {
   notifier?: Notifier;
   /** メールの送信（Gmail）。省略時は送らない。テストメールの送信と、設定済みかの表示に使う */
   mailer?: Mailer;
+  /** LINE 公式アカウント。省略時は連携しない（通知はメールだけ） */
+  line?: LineClient;
 }
 
 export interface AppContext {
@@ -44,6 +49,7 @@ export interface AppContext {
   notifier: Notifier;
   mailer: Mailer;
   mailConfigured: boolean;
+  line: LineClient;
 }
 
 /** ログインしていなければ 401、役割が違えば 403 にする */
@@ -66,6 +72,7 @@ export async function buildApp(opts: AppOptions) {
     notifier: opts.notifier ?? noopNotifier,
     mailer: opts.mailer ?? notConfiguredMailer,
     mailConfigured: (opts.mailer ?? notConfiguredMailer).configured,
+    line: opts.line ?? notConfiguredLine,
   };
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
 
@@ -87,6 +94,11 @@ export async function buildApp(opts: AppOptions) {
   await app.register(studentRoutes(ctx), { prefix: "/api/student" });
   await app.register(lessonRoutes(ctx), { prefix: "/api" });
   await app.register(adminNotificationRoutes(ctx), { prefix: "/api/admin" });
+  await app.register(teacherAttendanceRoutes(ctx), { prefix: "/api/teacher" });
+  await app.register(adminAttendanceRoutes(ctx), { prefix: "/api/admin" });
+  await app.register(lineWebhookRoutes(ctx), { prefix: "/api/line" });
+  await app.register(myLineRoutes(ctx), { prefix: "/api/line" });
+  await app.register(adminLineRoutes(ctx), { prefix: "/api/admin" });
 
   app.get("/api/health", async () => ({ ok: true }));
 

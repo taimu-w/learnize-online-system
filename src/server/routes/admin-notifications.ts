@@ -16,9 +16,11 @@ export const adminNotificationRoutes =
       ]);
       return {
         mailConfigured: ctx.mailConfigured,
+        lineConfigured: ctx.line.configured,
         rows: rows.map((r) => ({
           id: r.id,
           kind: r.kind,
+          channel: r.channel as "EMAIL" | "LINE",
           toEmail: r.toEmail,
           name: r.user ? fullName(r.user) : "塾長",
           subject: r.subject,
