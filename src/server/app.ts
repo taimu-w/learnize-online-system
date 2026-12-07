@@ -8,6 +8,7 @@ import type { User } from "../generated/prisma/client.js";
 import { findSessionUser, SESSION_COOKIE } from "./auth/session.js";
 import { authRoutes } from "./routes/auth.js";
 import { adminUserRoutes } from "./routes/admin-users.js";
+import { adminConfigRoutes } from "./routes/admin-config.js";
 import type { Role } from "../shared/roles.js";
 
 declare module "fastify" {
@@ -63,6 +64,7 @@ export async function buildApp(opts: AppOptions) {
 
   await app.register(authRoutes(ctx), { prefix: "/api/auth" });
   await app.register(adminUserRoutes(ctx), { prefix: "/api/admin" });
+  await app.register(adminConfigRoutes(ctx), { prefix: "/api/admin" });
 
   app.get("/api/health", async () => ({ ok: true }));
 

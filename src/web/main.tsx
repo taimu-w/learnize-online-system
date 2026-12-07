@@ -8,7 +8,13 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { HomeLayout } from "./pages/HomeLayout";
 import { StudentHome } from "./pages/StudentHome";
 import { TeacherHome } from "./pages/TeacherHome";
-import { AdminHome } from "./pages/AdminHome";
+import { AdminLayout } from "./pages/admin/AdminLayout";
+import { UsersPage } from "./pages/admin/UsersPage";
+import { ImportPage } from "./pages/admin/ImportPage";
+import { AssignmentsPage } from "./pages/admin/AssignmentsPage";
+import { SubjectsPage } from "./pages/admin/SubjectsPage";
+import { SettingsPage } from "./pages/admin/SettingsPage";
+import { WeekOffPage } from "./pages/admin/WeekOffPage";
 import type { Role } from "../shared/roles";
 import type { ReactNode } from "react";
 
@@ -36,7 +42,14 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/student" element={<RequireRole role="STUDENT"><StudentHome /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="TEACHER"><TeacherHome /></RequireRole>} />
-          <Route path="/admin" element={<RequireRole role="ADMIN"><AdminHome /></RequireRole>} />
+          <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
+            <Route index element={<UsersPage />} />
+            <Route path="import" element={<ImportPage />} />
+            <Route path="assignments" element={<AssignmentsPage />} />
+            <Route path="subjects" element={<SubjectsPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="week-off" element={<WeekOffPage />} />
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

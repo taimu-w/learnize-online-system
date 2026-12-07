@@ -1,6 +1,7 @@
 import { createDb, type Db } from "../src/server/db.js";
 import { buildApp } from "../src/server/app.js";
 import { ensureAdmin } from "../src/server/auth/admin-bootstrap.js";
+import { ensureDefaults } from "../src/server/bootstrap.js";
 
 /** 時刻を自由に進められる時計 */
 export function fakeClock(start = new Date("2026-12-07T09:00:00+09:00")) {
@@ -24,9 +25,10 @@ export async function setupTestApp() {
 /** テストの前にデータを空にし、塾長とダミーの生徒・講師を作る（実名は使わない） */
 export async function resetData(db: Db) {
   await db.$executeRawUnsafe(
-    `TRUNCATE "User", "Session", "Subject", "Assignment", "Week", "NotificationLog", "AppSettings" CASCADE`,
+    `TRUNCATE "User", "Subject", "Week", "AppSettings" CASCADE`,
   );
   await ensureAdmin(db, { ADMIN_LOGIN_CODE: ADMIN.code, ADMIN_INITIAL_PASSWORD: ADMIN.password });
+  await ensureDefaults(db);
   const student = await db.user.create({
     data: {
       role: "STUDENT",
@@ -51,4 +53,14 @@ export async function resetData(db: Db) {
     },
   });
   return { student, teacher };
+}
+
+type InjectApp = Awaited<ReturnType<typeof setupTestApp>>["app"];
+
+/** 塾長でログインし、Cookie付きでリクエストする関数を返す */
+export async function adminClient(app: InjectApp) {
+  const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: ADMIN.code, password: ADMIN.password } });
+  const sid = res.cookies.find((c) => c.name === "sid")!.value;
+  return (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, payload?: object) =>
+    app.inject({ method, url, payload, headers: { cookie: `sid=${sid}` } });
 }

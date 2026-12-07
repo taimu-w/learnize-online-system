@@ -1,4 +1,14 @@
 import type { ApiError, MeResponse } from "../shared/api";
+import type {
+  AdminUserRow,
+  AssignmentsDto,
+  CsvImportResult,
+  CsvKind,
+  SettingsDto,
+  SubjectRow,
+  UserInput,
+  WeekOffDto,
+} from "../shared/admin-types";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -33,19 +43,28 @@ export const api = {
   register: (input: { code: string; familyNameKana: string; givenNameKana: string; password: string }) =>
     request<MeResponse>("POST", "/api/auth/register", input),
   logout: () => request<{ ok: true }>("POST", "/api/auth/logout", {}),
-  adminUsers: () =>
-    request<
-      {
-        id: string;
-        role: "STUDENT" | "TEACHER";
-        loginCode: string;
-        familyName: string;
-        givenName: string;
-        registered: boolean;
-        locked: boolean;
-      }[]
-    >("GET", "/api/admin/users"),
-  resetPassword: (id: string) => request<{ ok: true }>("POST", `/api/admin/users/${id}/reset-password`, {}),
+  admin: {
+    users: () => request<AdminUserRow[]>("GET", "/api/admin/users"),
+    createUser: (role: "STUDENT" | "TEACHER", input: UserInput) =>
+      request<{ id: string }>("POST", "/api/admin/users", { role, ...input }),
+    updateUser: (id: string, input: UserInput) => request<{ ok: true }>("PATCH", `/api/admin/users/${id}`, input),
+    deleteUser: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/users/${id}`),
+    resetPassword: (id: string) => request<{ ok: true }>("POST", `/api/admin/users/${id}/reset-password`, {}),
+    importCsv: (kind: CsvKind, csv: string, commit: boolean) =>
+      request<CsvImportResult>("POST", `/api/admin/import/${kind}`, { csv, commit }),
+    subjects: () => request<SubjectRow[]>("GET", "/api/admin/subjects"),
+    createSubject: (name: string, autoSchedule: boolean) =>
+      request<SubjectRow>("POST", "/api/admin/subjects", { name, autoSchedule }),
+    updateSubject: (id: string, name: string, autoSchedule: boolean) =>
+      request<SubjectRow>("PATCH", `/api/admin/subjects/${id}`, { name, autoSchedule }),
+    assignments: () => request<AssignmentsDto>("GET", "/api/admin/assignments"),
+    setAssignment: (studentId: string, subjectId: string, teacherIds: string[]) =>
+      request<{ teacherIds: string[] }>("PUT", `/api/admin/assignments/${studentId}/${subjectId}`, { teacherIds }),
+    settings: () => request<SettingsDto>("GET", "/api/admin/settings"),
+    saveSettings: (s: SettingsDto) => request<SettingsDto>("PUT", "/api/admin/settings", s),
+    weekOffs: (week?: string) => request<WeekOffDto>("GET", `/api/admin/week-offs${week ? `?week=${week}` : ""}`),
+    saveWeekOffs: (dto: WeekOffDto) => request<WeekOffDto>("PUT", "/api/admin/week-offs", dto),
+  },
 };
 
 /** ロック解除の時刻を「HH:mm」で表す（日本時間） */

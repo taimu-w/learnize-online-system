@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { api } from "../../api";
+import { Card, Notice, SmallButton, TextInput } from "../../ui";
+import type { AdminUserRow, UserInput } from "../../../shared/admin-types";
+
+type Role = AdminUserRow["role"];
+const EMPTY: UserInput = { loginCode: "", familyName: "", givenName: "", familyNameKana: "", givenNameKana: "", email: "", track: "", school: "", grade: "" };
+
+function UserForm({
+  role,
+  initial,
+  isNew,
+  onSubmit,
+  onCancel,
+}: {
+  role: Role;
+  initial: UserInput;
+  isNew: boolean;
+  onSubmit: (input: UserInput) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [v, setV] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof UserInput) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
+  const fields: [keyof UserInput, string][] = [
+    ["loginCode", `ID（${role === "STUDENT" ? "2" : "3"}桁）`],
+    ["familyName", "姓"],
+    ["givenName", "名"],
+    ["familyNameKana", "ふりがな（みょうじ）"],
+    ["givenNameKana", "ふりがな（なまえ）"],
+    ["email", "メールアドレス"],
+    ...(role === "STUDENT"
+      ? ([
+          ["track", "文理選択"],
+          ["school", "学校"],
+          ["grade", "学年（例: 高校1年、既卒生）"],
+        ] as [keyof UserInput, string][])
+      : []),
+  ];
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await onSubmit(v);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit} className="space-y-3 rounded-lg bg-slate-50 p-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        {fields.map(([k, label]) => (
+          <label key={k} className="block text-xs text-slate-600">
+            {label}
+            <TextInput
+              className="mt-1 w-full"
+              value={v[k] ?? ""}
+              onChange={set(k)}
+              disabled={k === "loginCode" && !isNew}
+              inputMode={k === "loginCode" ? "numeric" : undefined}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <SmallButton type="submit" disabled={busy}>
+          {isNew ? "登録する" : "保存する"}
+        </SmallButton>
+        <SmallButton type="button" variant="secondary" onClick={onCancel}>
+          やめる
+        </SmallButton>
+      </div>
+    </form>
+  );
+}
+
+function Section({ role, users, reload, notify }: { role: Role; users: AdminUserRow[]; reload: () => void; notify: (m: string, err?: boolean) => void }) {
+  const [editing, setEditing] = useState<string | "new" | null>(null);
+  const label = role === "STUDENT" ? "生徒" : "講師";
+  const name = (u: AdminUserRow) => `${u.familyName} ${u.givenName}`;
+
+  async function save(u: AdminUserRow | null, input: UserInput) {
+    try {
+      if (u) await api.admin.updateUser(u.id, input);
+      else await api.admin.createUser(role, input);
+      notify(u ? `${input.familyName} ${input.givenName} を保存しました` : `${input.familyName} ${input.givenName} を登録しました`);
+      setEditing(null);
+      reload();
+    } catch (e) {
+      notify((e as Error).message, true);
+    }
+  }
+
+  async function reset(u: AdminUserRow) {
+    if (!confirm(`${name(u)}（${u.loginCode}）のパスワードをリセットしますか？\n本人はひらがなの名前の照合からやり直します。`)) return;
+    await api.admin.resetPassword(u.id);
+    notify(`${name(u)} のパスワードをリセットしました`);
+    reload();
+  }
+
+  async function remove(u: AdminUserRow) {
+    if (
+      !confirm(
+        `${name(u)}（${u.loginCode}）を削除しますか？\n\nこの生徒の担当・提出・授業などの記録もすべて消えます。元に戻せません。`,
+      )
+    )
+      return;
+    await api.admin.deleteUser(u.id);
+    notify(`${name(u)} を削除しました`);
+    reload();
+  }
+
+  return (
+    <Card>
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="font-bold">
+          {label}（{users.length}人）
+        </h3>
+        <SmallButton variant="secondary" onClick={() => setEditing("new")}>
+          ＋ {label}を登録
+        </SmallButton>
+      </div>
+      {editing === "new" && <UserForm role={role} initial={EMPTY} isNew onSubmit={(v) => save(null, v)} onCancel={() => setEditing(null)} />}
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+            <th className="py-2">ID</th>
+            <th>名前</th>
+            <th>ふりがな</th>
+            {role === "STUDENT" && <th>学年・学校・文理</th>}
+            <th>メール</th>
+            <th>状態</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {users.map((u) =>
+            editing === u.id ? (
+              <tr key={u.id}>
+                <td colSpan={7} className="py-2">
+                  <UserForm role={role} initial={u} isNew={false} onSubmit={(v) => save(u, v)} onCancel={() => setEditing(null)} />
+                </td>
+              </tr>
+            ) : (
+              <tr key={u.id} className="border-b border-slate-100 last:border-0">
+                <td className="py-2 font-mono">{u.loginCode}</td>
+                <td>{name(u)}</td>
+                <td className="text-slate-500">
+                  {u.familyNameKana} {u.givenNameKana}
+                </td>
+                {role === "STUDENT" && (
+                  <td className="text-slate-600">{[u.grade, u.school, u.track].filter(Boolean).join("・")}</td>
+                )}
+                <td className="text-slate-600">{u.email || <span className="text-amber-600">未設定</span>}</td>
+                <td>
+                  {u.locked ? <span className="text-red-600">ロック中</span> : u.registered ? "登録済み" : <span className="text-slate-400">未登録</span>}
+                </td>
+                <td className="space-x-3 whitespace-nowrap text-right">
+                  <button className="text-sky-700 underline" onClick={() => setEditing(u.id)}>
+                    編集
+                  </button>
+                  <button className="text-sky-700 underline" onClick={() => reset(u)}>
+                    パスワードをリセット
+                  </button>
+                  {role === "STUDENT" && (
+                    <button className="text-red-600 underline" onClick={() => remove(u)}>
+                      削除
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ),
+          )}
+          {users.length === 0 && (
+            <tr>
+              <td colSpan={7} className="py-4 text-center text-slate-400">
+                まだ登録されていません。「CSV取り込み」から取り込めます
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+export function UsersPage() {
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
+  const load = useCallback(() => {
+    api.admin.users().then(setUsers).catch((e) => setMsg({ text: e.message, err: true }));
+  }, []);
+  useEffect(load, [load]);
+  const notify = (text: string, err = false) => setMsg({ text, err });
+
+  return (
+    <div className="space-y-4">
+      {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
+      <Section role="STUDENT" users={users.filter((u) => u.role === "STUDENT")} reload={load} notify={notify} />
+      <Section role="TEACHER" users={users.filter((u) => u.role === "TEACHER")} reload={load} notify={notify} />
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ import "dotenv/config";
 import { createDb } from "../src/server/db.js";
 import { ensureAdmin } from "../src/server/auth/admin-bootstrap.js";
 import { loadEnv } from "../src/server/env.js";
+import { ensureDefaults } from "../src/server/bootstrap.js";
 
 const env = loadEnv();
 if (env.NODE_ENV === "production") throw new Error("本番では使えません");
@@ -47,9 +48,6 @@ for (let i = 1; i <= 3; i++) {
     },
   });
 }
-for (const [i, name] of ["数学", "英語"].entries()) {
-  await db.subject.upsert({ where: { name }, update: {}, create: { name, sortOrder: i } });
-}
-await db.appSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+await ensureDefaults(db);
 console.log("ダミーデータを入れました（生徒 01〜10: みょうじ せいと / 講師 101〜103: みょうじ こうし）");
 await db.$disconnect();

@@ -1,0 +1,252 @@
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { adminClient, resetData, setupTestApp } from "./helpers.js";
+
+const { db, app } = await setupTestApp();
+let ids: Awaited<ReturnType<typeof resetData>>;
+let req: Awaited<ReturnType<typeof adminClient>>;
+
+beforeEach(async () => {
+  ids = await resetData(db);
+  req = await adminClient(app);
+});
+afterAll(async () => {
+  await app.close();
+  await db.$disconnect();
+});
+
+const STUDENT_CSV = `ID,姓,名,みょうじ,なまえ,メール,文理,学校,学年
+01,山田,花子,やまだ,はなこ,new01@example.com,文系,A高校,高校2年
+02,鈴木,次郎,すずき,じろう,s02@example.com,理系,B高校,高校1年
+`;
+
+describe("CSV取り込み（生徒）", () => {
+  it("確認だけ（commit=false）では登録しない。追加・上書きの区別を返す", async () => {
+    const res = await req("POST", "/api/admin/import/students", { csv: STUDENT_CSV, commit: false });
+    const body = res.json();
+    expect(body.errorCount).toBe(0);
+    expect(body.applied).toBe(false);
+    expect(body.rows.map((r: { action: string }) => r.action)).toEqual(["update", "create"]);
+    expect(await db.user.count({ where: { role: "STUDENT" } })).toBe(1);
+  });
+
+  it("取り込むと、新しいIDは追加、既にあるIDは上書き（パスワードの状態は変えない）", async () => {
+    await db.user.update({ where: { id: ids.student.id }, data: { passwordHash: "x", registeredAt: new Date() } });
+    const res = await req("POST", "/api/admin/import/students", { csv: STUDENT_CSV, commit: true });
+    expect(res.json()).toMatchObject({ applied: true, created: 1, updated: 1 });
+    const s1 = await db.user.findUniqueOrThrow({ where: { loginCode: "01" }, include: { student: true } });
+    expect(s1.email).toBe("new01@example.com");
+    expect(s1.student).toMatchObject({ track: "文系", school: "A高校", grade: "高校2年" });
+    expect(s1.registeredAt).not.toBeNull();
+    expect(s1.passwordHash).toBe("x");
+    const s2 = await db.user.findUniqueOrThrow({ where: { loginCode: "02" }, include: { student: true } });
+    expect(s2).toMatchObject({ role: "STUDENT", familyName: "鈴木", givenNameKana: "じろう", registeredAt: null });
+  });
+
+  it("BOM付きUTF-8も読める", async () => {
+    const res = await req("POST", "/api/admin/import/students", { csv: "﻿" + STUDENT_CSV, commit: true });
+    expect(res.json().applied).toBe(true);
+  });
+
+  it("エラーが1行でもあれば、全体を取り込まない", async () => {
+    const csv = `${STUDENT_CSV}3,佐藤,三郎,さとう,さぶろう,bad-email,,,\n02,重複,太郎,じゅうふく,たろう,,,,\n`;
+    const res = await req("POST", "/api/admin/import/students", { csv, commit: true });
+    const body = res.json();
+    expect(body.applied).toBe(false);
+    expect(body.errorCount).toBe(2);
+    const bad = body.rows.find((r: { line: number }) => r.line === 4);
+    expect(bad.errors.join()).toContain("2桁");
+    expect(bad.errors.join()).toContain("メールアドレス");
+    expect(body.rows.find((r: { line: number }) => r.line === 5).errors.join()).toContain("3 行目と重なっています");
+    expect(await db.user.count({ where: { role: "STUDENT" } })).toBe(1);
+  });
+
+  it("メールが空の行は警告だけで取り込める", async () => {
+    const res = await req("POST", "/api/admin/import/students", {
+      csv: "見出し\n03,田中,四郎,たなか,しろう,,,,\n",
+      commit: true,
+    });
+    const body = res.json();
+    expect(body.applied).toBe(true);
+    expect(body.rows[0].warnings[0]).toContain("メールアドレスが空");
+  });
+
+  it("データの行がなければエラー", async () => {
+    const res = await req("POST", "/api/admin/import/students", { csv: "ID,姓\n", commit: true });
+    expect(res.json().errorCount).toBe(1);
+  });
+});
+
+describe("CSV取り込み（講師）", () => {
+  it("講師の列の順（ID, メール, 姓, 名, みょうじ, なまえ）で読む", async () => {
+    const csv = "ID,メール,姓,名,みょうじ,なまえ\n102,t102@example.com,高橋,五郎,たかはし,ごろう\n";
+    const res = await req("POST", "/api/admin/import/teachers", { csv, commit: true });
+    expect(res.json().applied).toBe(true);
+    const t = await db.user.findUniqueOrThrow({ where: { loginCode: "102" } });
+    expect(t).toMatchObject({ role: "TEACHER", email: "t102@example.com", familyName: "高橋", givenNameKana: "ごろう" });
+  });
+
+  it("2桁のIDは講師として取り込めない", async () => {
+    const res = await req("POST", "/api/admin/import/teachers", { csv: "h\n01,a@b.cd,a,b,c,d\n", commit: true });
+    expect(res.json().errorCount).toBe(1);
+  });
+});
+
+describe("生徒・講師の登録・編集・削除", () => {
+  const base = { familyName: "伊藤", givenName: "六子", familyNameKana: "いとう", givenNameKana: "むつこ", email: "" };
+
+  it("手動で登録できる。使われているIDは登録できない", async () => {
+    expect((await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "05", grade: "高校3年", ...base })).statusCode).toBe(201);
+    const dup = await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "05", ...base });
+    expect(dup.statusCode).toBe(400);
+    expect(dup.json().message).toContain("すでに使われています");
+    const list = (await req("GET", "/api/admin/users")).json();
+    expect(list.find((u: { loginCode: string }) => u.loginCode === "05")).toMatchObject({ grade: "高校3年", registered: false });
+  });
+
+  it("編集してもIDとパスワードの状態は変わらない", async () => {
+    const res = await req("PATCH", `/api/admin/users/${ids.student.id}`, { ...base, grade: "既卒生", loginCode: "99" });
+    expect(res.statusCode).toBe(200);
+    const s = await db.user.findUniqueOrThrow({ where: { id: ids.student.id }, include: { student: true } });
+    expect(s.loginCode).toBe("01");
+    expect(s.familyName).toBe("伊藤");
+    expect(s.student?.grade).toBe("既卒生");
+  });
+
+  it("生徒を削除すると、担当・提出・授業・今週休みの記録も消える", async () => {
+    const subject = await db.subject.findFirstOrThrow();
+    const week = await db.week.create({ data: { startDate: new Date("2026-12-14T00:00:00Z") } });
+    await db.assignment.create({ data: { studentId: ids.student.id, subjectId: subject.id, teacherId: ids.teacher.id } });
+    await db.studentSubmission.create({
+      data: { weekId: week.id, studentId: ids.student.id, slots: { create: [{ startAt: new Date() }] } },
+    });
+    await db.lesson.create({
+      data: {
+        weekId: week.id,
+        startAt: new Date(),
+        endAt: new Date(),
+        studentId: ids.student.id,
+        subjectId: subject.id,
+        teacherId: ids.teacher.id,
+      },
+    });
+    await db.weekOff.create({ data: { weekId: week.id, userId: ids.student.id } });
+
+    expect((await req("DELETE", `/api/admin/users/${ids.student.id}`)).statusCode).toBe(200);
+    expect(await db.user.findUnique({ where: { id: ids.student.id } })).toBeNull();
+    expect(await db.assignment.count()).toBe(0);
+    expect(await db.studentSubmission.count()).toBe(0);
+    expect(await db.studentSlot.count()).toBe(0);
+    expect(await db.lesson.count()).toBe(0);
+    expect(await db.weekOff.count()).toBe(0);
+  });
+
+  it("講師は削除できない（仕様にないため）", async () => {
+    expect((await req("DELETE", `/api/admin/users/${ids.teacher.id}`)).statusCode).toBe(404);
+  });
+});
+
+describe("教科と担当", () => {
+  it("初期の教科は数学・英語（自動調整の対象）", async () => {
+    const subjects = (await req("GET", "/api/admin/subjects")).json();
+    expect(subjects.map((s: { name: string; autoSchedule: boolean }) => [s.name, s.autoSchedule])).toEqual([
+      ["数学", true],
+      ["英語", true],
+    ]);
+  });
+
+  it("自動調整しない教科を追加できる。同じ名前は不可", async () => {
+    expect((await req("POST", "/api/admin/subjects", { name: "国語", autoSchedule: false })).statusCode).toBe(201);
+    expect((await req("POST", "/api/admin/subjects", { name: "国語", autoSchedule: false })).statusCode).toBe(400);
+  });
+
+  it("生徒・教科ごとに担当講師を複数設定でき、空にすると受講なし", async () => {
+    const t2 = await db.user.create({ data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "2" } });
+    const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
+    const url = `/api/admin/assignments/${ids.student.id}/${math.id}`;
+    expect((await req("PUT", url, { teacherIds: [ids.teacher.id, t2.id] })).statusCode).toBe(200);
+    let dto = (await req("GET", "/api/admin/assignments")).json();
+    expect(dto.assignments[ids.student.id][math.id].sort()).toEqual([ids.teacher.id, t2.id].sort());
+
+    await req("PUT", url, { teacherIds: [] });
+    dto = (await req("GET", "/api/admin/assignments")).json();
+    expect(dto.assignments[ids.student.id]).toBeUndefined();
+  });
+
+  it("講師でない人は担当にできない", async () => {
+    const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
+    const res = await req("PUT", `/api/admin/assignments/${ids.student.id}/${math.id}`, { teacherIds: [ids.student.id] });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+describe("設定", () => {
+  it("初期値は仕様どおり", async () => {
+    const s = (await req("GET", "/api/admin/settings")).json();
+    expect(s).toMatchObject({
+      lessonWeekdays: [1, 2, 3, 4, 5, 6],
+      dayStartTime: "17:00",
+      dayEndTime: "21:30",
+      slotMinutes: 30,
+      teacherDeadlineDayOffset: -2,
+      teacherDeadlineTime: "15:00",
+      studentOpenDayOffset: -2,
+      studentOpenTime: "16:00",
+      studentDeadlineDayOffset: -1,
+      studentDeadlineTime: "22:00",
+      teacherReminderTime: "10:00",
+      studentReminderTime: "15:00",
+      noSubmissionNoticeDayOffset: 0,
+      noSubmissionNoticeTime: "07:00",
+      maxParallelLessons: 2,
+      maxWeeklyPerSubject: 3,
+    });
+  });
+
+  it("変更できる", async () => {
+    const s = (await req("GET", "/api/admin/settings")).json();
+    const res = await req("PUT", "/api/admin/settings", { ...s, lessonWeekdays: [6, 1], dayEndTime: "22:00" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ lessonWeekdays: [1, 6], dayEndTime: "22:00" });
+  });
+
+  it("順番がおかしい設定は保存できない", async () => {
+    const s = (await req("GET", "/api/admin/settings")).json();
+    const res = await req("PUT", "/api/admin/settings", { ...s, studentOpenDayOffset: -1, studentOpenTime: "23:00" });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain("生徒の提出開始");
+    expect((await req("PUT", "/api/admin/settings", { ...s, dayStartTime: "25:00" })).statusCode).toBe(400);
+    expect((await req("PUT", "/api/admin/settings", { ...s, lessonWeekdays: [] })).statusCode).toBe(400);
+  });
+});
+
+describe("今週休み", () => {
+  it("週ごとに生徒・講師を設定できる", async () => {
+    const put = await req("PUT", "/api/admin/week-offs", { weekStart: "2026-12-16", userIds: [ids.student.id, ids.teacher.id] });
+    expect(put.json().weekStart).toBe("2026-12-14"); // 月曜にそろえる
+    const got = (await req("GET", "/api/admin/week-offs?week=2026-12-14")).json();
+    expect(got.userIds.sort()).toEqual([ids.student.id, ids.teacher.id].sort());
+    const other = (await req("GET", "/api/admin/week-offs?week=2026-12-21")).json();
+    expect(other.userIds).toEqual([]);
+  });
+
+  it("週を指定しないと、対象の週（火〜日は次の週）", async () => {
+    // テストの時計は 2026-12-07（月）9:00 → その週
+    expect((await req("GET", "/api/admin/week-offs")).json().weekStart).toBe("2026-12-07");
+  });
+});
+
+describe("権限", () => {
+  it("塾長以外は管理APIを使えない", async () => {
+    const reg = await app.inject({
+      method: "POST",
+      url: "/api/auth/register",
+      payload: { code: "101", familyNameKana: "さとう", givenNameKana: "いちろう", password: "p" },
+    });
+    const cookie = `sid=${reg.cookies.find((c) => c.name === "sid")!.value}`;
+    for (const url of ["/api/admin/users", "/api/admin/settings", "/api/admin/assignments", "/api/admin/week-offs"]) {
+      expect((await app.inject({ method: "GET", url, headers: { cookie } })).statusCode).toBe(403);
+    }
+    const imp = await app.inject({ method: "POST", url: "/api/admin/import/students", payload: { csv: "a", commit: true }, headers: { cookie } });
+    expect(imp.statusCode).toBe(403);
+  });
+});

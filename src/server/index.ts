@@ -5,10 +5,12 @@ import { loadEnv } from "./env.js";
 import { createDb } from "./db.js";
 import { buildApp } from "./app.js";
 import { ensureAdmin } from "./auth/admin-bootstrap.js";
+import { ensureDefaults } from "./bootstrap.js";
 
 const env = loadEnv();
 const db = createDb(env.DATABASE_URL);
 await ensureAdmin(db, env);
+await ensureDefaults(db);
 
 // dist/server/server/index.js から見た dist/web
 const here = path.dirname(fileURLToPath(import.meta.url));

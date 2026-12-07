@@ -1,0 +1,32 @@
+import { NavLink, Outlet } from "react-router-dom";
+
+const TABS = [
+  { to: "/admin", label: "生徒・講師", end: true },
+  { to: "/admin/import", label: "CSV取り込み" },
+  { to: "/admin/assignments", label: "担当講師" },
+  { to: "/admin/subjects", label: "教科" },
+  { to: "/admin/settings", label: "曜日・時間・締め切り" },
+  { to: "/admin/week-off", label: "今週休み" },
+];
+
+export function AdminLayout() {
+  return (
+    <div className="space-y-6">
+      <nav className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {TABS.map((t) => (
+          <NavLink
+            key={t.to}
+            to={t.to}
+            end={t.end}
+            className={({ isActive }) =>
+              `rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-sky-600 text-white" : "text-slate-600 hover:bg-slate-100"}`
+            }
+          >
+            {t.label}
+          </NavLink>
+        ))}
+      </nav>
+      <Outlet />
+    </div>
+  );
+}

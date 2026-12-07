@@ -43,3 +43,28 @@ export function PageShell({ title, children }: { title: string; children: ReactN
     </div>
   );
 }
+
+export function SmallButton({ className = "", variant = "primary", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" }) {
+  const color =
+    variant === "danger"
+      ? "bg-red-600 text-white hover:bg-red-700"
+      : variant === "secondary"
+        ? "bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+        : "bg-sky-600 text-white hover:bg-sky-700";
+  return <button {...props} className={`rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 ${color} ${className}`} />;
+}
+
+export function Notice({ kind = "info", children }: { kind?: "info" | "error"; children: ReactNode }) {
+  if (!children) return null;
+  const color = kind === "error" ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-800";
+  return <p role={kind === "error" ? "alert" : "status"} className={`whitespace-pre-line rounded-lg px-3 py-2 text-sm ${color}`}>{children}</p>;
+}
+
+export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input
+      {...props}
+      className={`rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200 ${props.className ?? ""}`}
+    />
+  );
+}

@@ -1,29 +1,93 @@
 import type { FastifyPluginAsync } from "fastify";
+import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";
 import { resetPassword } from "../auth/service.js";
+import { normalizeInput, upsertUser, validateUserInput } from "../admin/users.js";
+import { importCsv } from "../admin/csv-import.js";
+import type { AdminUserRow } from "../../shared/admin-types.js";
 
-/** 塾長: 生徒・講師の一覧とパスワードのリセット（登録・編集・CSV取り込みは段階3） */
+const UserBody = z.object({
+  role: z.enum(["STUDENT", "TEACHER"]),
+  loginCode: z.string(),
+  familyName: z.string(),
+  givenName: z.string(),
+  familyNameKana: z.string(),
+  givenNameKana: z.string(),
+  email: z.string().default(""),
+  track: z.string().optional(),
+  school: z.string().optional(),
+  grade: z.string().optional(),
+});
+
+/** 塾長: 生徒・講師の一覧・登録・編集・削除・パスワードリセット・CSV取り込み */
 export const adminUserRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
     app.addHook("preHandler", requireRole("ADMIN"));
 
-    app.get("/users", async (req) => {
+    app.get("/users", async (req): Promise<AdminUserRow[]> => {
       const role = (req.query as { role?: string }).role;
       const users = await ctx.db.user.findMany({
         where: { role: role === "STUDENT" || role === "TEACHER" ? role : { in: ["STUDENT", "TEACHER"] } },
+        include: { student: true },
         orderBy: [{ role: "asc" }, { loginCode: "asc" }],
       });
       const now = ctx.clock();
       return users.map((u) => ({
         id: u.id,
-        role: u.role,
+        role: u.role as AdminUserRow["role"],
         loginCode: u.loginCode,
         familyName: u.familyName,
         givenName: u.givenName,
+        familyNameKana: u.familyNameKana,
+        givenNameKana: u.givenNameKana,
+        email: u.email ?? "",
+        track: u.student?.track ?? "",
+        school: u.student?.school ?? "",
+        grade: u.student?.grade ?? "",
         registered: u.registeredAt !== null,
         locked: u.lockedUntil !== null && u.lockedUntil > now,
       }));
+    });
+
+    // 手動登録
+    app.post("/users", async (req, reply) => {
+      const body = UserBody.safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "入力を確認してください" });
+      const input = normalizeInput(body.data);
+      const { errors } = validateUserInput(body.data.role, input);
+      if (await ctx.db.user.findUnique({ where: { loginCode: input.loginCode } })) {
+        errors.push(`ID ${input.loginCode} はすでに使われています`);
+      }
+      if (errors.length) return reply.code(400).send({ error: "INVALID_INPUT", message: errors.join("\n") });
+      const user = await upsertUser(ctx.db, body.data.role, input);
+      return reply.code(201).send({ id: user.id });
+    });
+
+    // 編集（IDは変えない）
+    app.patch("/users/:id", async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const current = await ctx.db.user.findUnique({ where: { id } });
+      if (!current || current.role === "ADMIN") return reply.code(404).send({ error: "NOT_FOUND", message: "見つかりません" });
+      const body = UserBody.omit({ role: true, loginCode: true }).safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "入力を確認してください" });
+      const role = current.role;
+      const input = normalizeInput({ ...body.data, loginCode: current.loginCode });
+      const { errors } = validateUserInput(role, input);
+      if (errors.length) return reply.code(400).send({ error: "INVALID_INPUT", message: errors.join("\n") });
+      await upsertUser(ctx.db, role, input);
+      return reply.send({ ok: true });
+    });
+
+    // 退塾・休塾した生徒の削除（完全削除。提出・授業などの記録も消える）
+    app.delete("/users/:id", async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const user = await ctx.db.user.findUnique({ where: { id } });
+      if (!user || user.role !== "STUDENT") {
+        return reply.code(404).send({ error: "NOT_FOUND", message: "削除できるのは生徒だけです" });
+      }
+      await ctx.db.user.delete({ where: { id } });
+      return reply.send({ ok: true });
     });
 
     app.post("/users/:id/reset-password", async (req, reply) => {
@@ -31,5 +95,14 @@ export const adminUserRoutes =
       const ok = await resetPassword(ctx.db, id);
       if (!ok) return reply.code(404).send({ error: "NOT_FOUND", message: "生徒・講師が見つかりません" });
       return reply.send({ ok: true });
+    });
+
+    // CSV取り込み。commit=false で確認だけ、true で取り込む（エラーが0件のときだけ）
+    app.post("/import/:kind", async (req, reply) => {
+      const { kind } = req.params as { kind: string };
+      if (kind !== "students" && kind !== "teachers") return reply.code(404).send({ error: "NOT_FOUND", message: "" });
+      const body = z.object({ csv: z.string().max(1_000_000), commit: z.boolean() }).safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "CSVを選んでください" });
+      return reply.send(await importCsv(ctx.db, kind, body.data.csv, body.data.commit));
     });
   };

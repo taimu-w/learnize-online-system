@@ -1,0 +1,92 @@
+import type { Role } from "./roles.js";
+
+/** 管理画面の生徒・講師の一覧の1行 */
+export interface AdminUserRow {
+  id: string;
+  role: Exclude<Role, "ADMIN">;
+  loginCode: string;
+  familyName: string;
+  givenName: string;
+  familyNameKana: string;
+  givenNameKana: string;
+  email: string;
+  track: string;
+  school: string;
+  grade: string;
+  registered: boolean;
+  locked: boolean;
+}
+
+/** 手動登録・編集の入力（生徒だけの項目は講師では無視） */
+export interface UserInput {
+  loginCode: string;
+  familyName: string;
+  givenName: string;
+  familyNameKana: string;
+  givenNameKana: string;
+  email: string;
+  track?: string;
+  school?: string;
+  grade?: string;
+}
+
+export type CsvKind = "students" | "teachers";
+
+export interface CsvPreviewRow {
+  /** CSVの行番号（1行目は見出し） */
+  line: number;
+  action: "create" | "update";
+  input: UserInput;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface CsvImportResult {
+  rows: CsvPreviewRow[];
+  errorCount: number;
+  /** commit したとき true */
+  applied: boolean;
+  created: number;
+  updated: number;
+}
+
+export interface SubjectRow {
+  id: string;
+  name: string;
+  autoSchedule: boolean;
+  sortOrder: number;
+}
+
+export interface SettingsDto {
+  lessonWeekdays: number[];
+  dayStartTime: string;
+  dayEndTime: string;
+  slotMinutes: number;
+  teacherDeadlineDayOffset: number;
+  teacherDeadlineTime: string;
+  studentOpenDayOffset: number;
+  studentOpenTime: string;
+  studentDeadlineDayOffset: number;
+  studentDeadlineTime: string;
+  teacherReminderDayOffset: number;
+  teacherReminderTime: string;
+  studentReminderDayOffset: number;
+  studentReminderTime: string;
+  noSubmissionNoticeDayOffset: number;
+  noSubmissionNoticeTime: string;
+  maxParallelLessons: number;
+  maxWeeklyPerSubject: number;
+}
+
+export interface AssignmentsDto {
+  students: { id: string; loginCode: string; name: string; grade: string }[];
+  teachers: { id: string; loginCode: string; name: string }[];
+  subjects: SubjectRow[];
+  /** 生徒ID → 教科ID → 講師IDの一覧 */
+  assignments: Record<string, Record<string, string[]>>;
+}
+
+export interface WeekOffDto {
+  weekStart: string;
+  userIds: string[];
+}
