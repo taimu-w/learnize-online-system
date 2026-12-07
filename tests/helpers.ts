@@ -80,6 +80,6 @@ export async function userClient(app: InjectApp, code: string, birthDate = TEST_
   const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code, birthDate } });
   if (res.statusCode !== 200) throw new Error(`ログインできません: ${res.body}`);
   const sid = res.cookies.find((c) => c.name === "sid")!.value;
-  return (method: "GET" | "PUT" | "POST" | "DELETE", url: string, payload?: object) =>
+  return (method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE", url: string, payload?: object) =>
     app.inject({ method, url, payload, headers: { cookie: `sid=${sid}` } });
 }

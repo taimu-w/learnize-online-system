@@ -5,7 +5,7 @@ import type { AdminUserRow, UserInput } from "../../../shared/admin-types";
 import { formatBirthDate } from "../../../shared/birthdate";
 
 type Role = AdminUserRow["role"];
-const EMPTY: UserInput = { loginCode: "", familyName: "", givenName: "", familyNameKana: "", givenNameKana: "", email: "", birthDate: "", track: "", school: "", grade: "" };
+const EMPTY: UserInput = { loginCode: "", familyName: "", givenName: "", familyNameKana: "", givenNameKana: "", email: "", birthDate: "", track: "", school: "", grade: "", firstChoiceSchool: "", secondChoiceSchool: "", club: "", goal: "" };
 
 function UserForm({
   role,
@@ -36,6 +36,10 @@ function UserForm({
           ["track", "文理選択"],
           ["school", "学校"],
           ["grade", "学年（例: 高校1年、既卒生）"],
+          ["firstChoiceSchool", "第1志望校"],
+          ["secondChoiceSchool", "第2志望校"],
+          ["club", "部活"],
+          ["goal", "目標"],
         ] as [keyof UserInput, string][])
       : []),
   ];
@@ -150,7 +154,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
             <th className="py-2">ID</th>
             <th>名前</th>
             <th>ふりがな</th>
-            {role === "STUDENT" && <th>学年・学校・文理</th>}
+            {role === "STUDENT" && <th>学年・学校・文理（志望校・部活・目標）</th>}
             <th>生年月日</th>
             <th>メール</th>
             <th>状態</th>
@@ -173,7 +177,21 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
                   {u.familyNameKana} {u.givenNameKana}
                 </td>
                 {role === "STUDENT" && (
-                  <td className="text-slate-600">{[u.grade, u.school, u.track].filter(Boolean).join("・")}</td>
+                  <td className="text-slate-600">
+                    {[u.grade, u.school, u.track].filter(Boolean).join("・")}
+                    {(u.firstChoiceSchool || u.secondChoiceSchool || u.club || u.goal) && (
+                      <div className="mt-0.5 text-xs text-slate-500">
+                        {[
+                          u.firstChoiceSchool && `第1志望: ${u.firstChoiceSchool}`,
+                          u.secondChoiceSchool && `第2志望: ${u.secondChoiceSchool}`,
+                          u.club && `部活: ${u.club}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" / ")}
+                        {u.goal && <div className="line-clamp-2 whitespace-pre-line" title={u.goal}>目標: {u.goal}</div>}
+                      </div>
+                    )}
+                  </td>
                 )}
                 <td className="whitespace-nowrap text-slate-600">
                   {u.birthDate ? formatBirthDate(u.birthDate) : <span className="text-amber-600">未設定（ログイン不可）</span>}

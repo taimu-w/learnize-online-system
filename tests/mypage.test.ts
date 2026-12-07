@@ -40,7 +40,7 @@ describe("マイページ（自分の情報）", () => {
       familyName: "山田",
       birthDate: "2010-04-15",
       email: "student01@example.com",
-      student: { school: "架空高校", grade: "高校1年", track: "理系" },
+      student: { school: "架空高校", grade: "高校1年", track: "理系", firstChoiceSchool: "", secondChoiceSchool: "", club: "", goal: "" },
       pendingEmail: null,
     });
   });
@@ -53,6 +53,67 @@ describe("マイページ（自分の情報）", () => {
 
   it("ログインしていなければ見られない", async () => {
     expect((await app.inject({ method: "GET", url: "/api/me/profile" })).statusCode).toBe(401);
+  });
+});
+
+describe("マイページで自分の情報を変える", () => {
+  const fields = {
+    school: "架空第二高校",
+    grade: "高校2年",
+    track: "文系",
+    firstChoiceSchool: "架空大学 文学部",
+    secondChoiceSchool: "見本大学",
+    club: "サッカー部",
+    goal: "英検2級に合格する\n数学の偏差値を60に",
+  };
+
+  it("生徒は生年月日・学校・学年・文理・志望校・部活・目標を変えられる", async () => {
+    const res = await student("PATCH", "/api/me/profile", { birthDate: "2010/5/20", student: fields });
+    expect(res.statusCode).toBe(200);
+    const p = (await student("GET", "/api/me/profile")).json();
+    expect(p.birthDate).toBe("2010-05-20");
+    expect(p.student).toEqual(fields);
+    // 名前やメールアドレスは変わらない
+    expect(p).toMatchObject({ familyName: "山田", email: "student01@example.com" });
+  });
+
+  it("生年月日を変えると、次のログインから新しい生年月日を使う", async () => {
+    await student("PATCH", "/api/me/profile", { birthDate: "20100520" });
+    const old = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "01", birthDate: "20100415" } });
+    expect(old.statusCode).toBe(401);
+    const fresh = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "01", birthDate: "20100520" } });
+    expect(fresh.statusCode).toBe(200);
+  });
+
+  it("講師は生年月日を変えられる（生徒の項目は送っても無視）", async () => {
+    const teacher = await userClient(app, "101");
+    expect((await teacher("PATCH", "/api/me/profile", { birthDate: "19900303", student: fields })).statusCode).toBe(200);
+    const p = (await teacher("GET", "/api/me/profile")).json();
+    expect(p.birthDate).toBe("1990-03-03");
+    expect(p.student).toBeNull();
+    expect(await db.studentProfile.count({ where: { userId: ids.teacher.id } })).toBe(0);
+  });
+
+  it("読めない生年月日・長すぎる項目は保存しない", async () => {
+    expect((await student("PATCH", "/api/me/profile", { birthDate: "20100230" })).json().error).toBe("INVALID_BIRTH_DATE");
+    expect((await student("PATCH", "/api/me/profile", { birthDate: "" })).json().error).toBe("INVALID_BIRTH_DATE");
+    const long = await student("PATCH", "/api/me/profile", { birthDate: "20100415", student: { ...fields, club: "あ".repeat(101) } });
+    expect(long.statusCode).toBe(400);
+    expect(long.json().message).toContain("部活");
+    expect((await db.studentProfile.findUniqueOrThrow({ where: { userId: ids.student.id } })).club).toBe("");
+  });
+
+  it("CSVを取り込み直しても、志望校・部活・目標は消えない。塾長の画面にも出る", async () => {
+    await student("PATCH", "/api/me/profile", { birthDate: "20100415", student: fields });
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "9999", password: "admin-pass" } });
+    const cookie = `sid=${login.cookies.find((c) => c.name === "sid")!.value}`;
+    const csv = "ID,姓,名,みょうじ,なまえ,メール,文理,学校,学年,生年月日\n01,山田,花子,やまだ,はなこ,student01@example.com,理系,架空高校,高校3年,\n";
+    const imp = await app.inject({ method: "POST", url: "/api/admin/import/students", payload: { csv, commit: true }, headers: { cookie } });
+    expect(imp.json().applied).toBe(true);
+    const prof = await db.studentProfile.findUniqueOrThrow({ where: { userId: ids.student.id } });
+    expect(prof).toMatchObject({ grade: "高校3年", firstChoiceSchool: "架空大学 文学部", club: "サッカー部", goal: fields.goal });
+    const list = (await app.inject({ method: "GET", url: "/api/admin/users", headers: { cookie } })).json();
+    expect(list.find((u: { loginCode: string }) => u.loginCode === "01")).toMatchObject({ secondChoiceSchool: "見本大学", club: "サッカー部" });
   });
 });
 

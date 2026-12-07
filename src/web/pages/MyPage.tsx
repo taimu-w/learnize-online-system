@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { api } from "../api";
 import { Button, Card, Field, Notice, SmallButton } from "../ui";
 import { formatBirthDate } from "../../shared/birthdate";
-import type { MyProfile } from "../../shared/profile-types";
+import { GRADE_ORDER } from "../../shared/grade";
+import { STUDENT_FIELD_MAX, type MyProfile, type StudentFields } from "../../shared/profile-types";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex justify-between gap-4 border-b border-slate-100 py-2.5 text-sm last:border-0">
       <dt className="shrink-0 text-slate-500">{label}</dt>
-      <dd className="text-right font-medium">{children || <span className="text-slate-400">未登録</span>}</dd>
+      <dd className="min-w-0 whitespace-pre-line break-words text-right font-medium">{children || <span className="text-slate-400">未登録</span>}</dd>
     </div>
   );
 }
@@ -16,14 +17,112 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" });
 
+const inputCls =
+  "mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 text-base focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200";
+
+function Labeled({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="block text-sm font-medium text-slate-700">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
+    </label>
+  );
+}
+
+/** 選択肢に今の値が無いとき（塾長が別の書き方で入れたなど）は、今の値も選べるように足す */
+const withCurrent = (options: readonly string[], current: string) => (current && !options.includes(current) ? [...options, current] : options);
+
+/** 自分の情報を変えるフォーム。生年月日（生徒・講師）と、生徒だけの項目 */
+function ProfileForm({ p, onSaved, onCancel }: { p: MyProfile; onSaved: (msg: string) => void; onCancel: () => void }) {
+  const [birth, setBirth] = useState((p.birthDate ?? "").replace(/-/g, ""));
+  const [f, setF] = useState<StudentFields | null>(p.student);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof StudentFields) => (e: { target: { value: string } }) => setF((v) => (v ? { ...v, [k]: e.target.value } : v));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await api.myPage.saveProfile({ birthDate: birth, ...(f ? { student: f } : {}) });
+      const changedBirth = birth !== (p.birthDate ?? "").replace(/-/g, "");
+      onSaved(changedBirth ? "保存しました。次のログインから、新しい生年月日を使ってください。" : "保存しました。");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const text = (k: keyof StudentFields, label: string, placeholder?: string) => (
+    <Labeled label={label}>
+      <input className={inputCls} value={f![k]} onChange={set(k)} maxLength={STUDENT_FIELD_MAX[k]} placeholder={placeholder} />
+    </Labeled>
+  );
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Labeled label="生年月日（8桁の数字）" hint="ログインに使います。変えると、次のログインから新しい生年月日になります。">
+        <input
+          className={inputCls}
+          inputMode="numeric"
+          autoComplete="bday"
+          placeholder="20080415"
+          maxLength={12}
+          value={birth}
+          onChange={(e) => setBirth(e.target.value)}
+          required
+        />
+      </Labeled>
+      {f && (
+        <>
+          {text("school", "学校")}
+          <Labeled label="学年">
+            <select className={inputCls} value={f.grade} onChange={set("grade")}>
+              <option value="">選んでください</option>
+              {withCurrent(GRADE_ORDER, f.grade).map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </select>
+          </Labeled>
+          <Labeled label="文理選択">
+            <select className={inputCls} value={f.track} onChange={set("track")}>
+              <option value="">未定・なし</option>
+              {withCurrent(["文系", "理系"], f.track).map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </Labeled>
+          {text("firstChoiceSchool", "第1志望校", "例: 〇〇大学 〇〇学部")}
+          {text("secondChoiceSchool", "第2志望校")}
+          {text("club", "部活", "例: サッカー部")}
+          <Labeled label="目標">
+            <textarea className={inputCls} rows={4} value={f.goal} onChange={set("goal")} maxLength={STUDENT_FIELD_MAX.goal} />
+          </Labeled>
+        </>
+      )}
+      {error && <Notice kind="error">{error}</Notice>}
+      <Button type="submit" disabled={busy}>
+        保存する
+      </Button>
+      <SmallButton type="button" variant="secondary" onClick={onCancel}>
+        やめる
+      </SmallButton>
+    </form>
+  );
+}
+
 /**
- * 生徒・講師のマイページ。登録されている情報の確認と、メールアドレスの変更（確認コードで届くことを確かめる）。
- * メールアドレス以外は塾長が変える。
+ * 生徒・講師のマイページ。登録されている情報の確認と変更（生年月日、生徒は学校・学年・文理・志望校・部活・目標）、
+ * メールアドレスの変更（確認コードで届くことを確かめる）。コード・名前・ふりがなは塾長が変える。
  */
 export function MyPage() {
   const [p, setP] = useState<MyProfile | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [newEmail, setNewEmail] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,23 +174,58 @@ export function MyPage() {
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
 
       <Card>
-        <h2 className="mb-2 font-bold">登録されている情報</h2>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="font-bold">登録されている情報</h2>
+          {!editingProfile && (
+            <SmallButton
+              variant="secondary"
+              onClick={() => {
+                setMsg(null);
+                setEditingProfile(true);
+              }}
+            >
+              変更する
+            </SmallButton>
+          )}
+        </div>
         <dl>
           <Row label="ログインコード">
             <span className="font-mono">{p.loginCode}</span>
           </Row>
           <Row label="名前">{`${p.familyName} ${p.givenName}`.trim()}</Row>
           <Row label="ふりがな">{`${p.familyNameKana} ${p.givenNameKana}`.trim()}</Row>
-          <Row label="生年月日">{formatBirthDate(p.birthDate)}</Row>
-          {p.student && (
+          {!editingProfile && (
             <>
-              <Row label="学校">{p.student.school}</Row>
-              <Row label="学年">{p.student.grade}</Row>
-              <Row label="文理選択">{p.student.track}</Row>
+              <Row label="生年月日">{formatBirthDate(p.birthDate)}</Row>
+              {p.student && (
+                <>
+                  <Row label="学校">{p.student.school}</Row>
+                  <Row label="学年">{p.student.grade}</Row>
+                  <Row label="文理選択">{p.student.track}</Row>
+                  <Row label="第1志望校">{p.student.firstChoiceSchool}</Row>
+                  <Row label="第2志望校">{p.student.secondChoiceSchool}</Row>
+                  <Row label="部活">{p.student.club}</Row>
+                  <Row label="目標">{p.student.goal}</Row>
+                </>
+              )}
             </>
           )}
         </dl>
-        <p className="mt-3 text-xs text-slate-500">メールアドレス以外の内容が違うときは、塾長に連絡してください。</p>
+        {editingProfile ? (
+          <div className="mt-4">
+            <ProfileForm
+              p={p}
+              onSaved={(text) => {
+                setEditingProfile(false);
+                setMsg({ text, err: false });
+                load();
+              }}
+              onCancel={() => setEditingProfile(false)}
+            />
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-slate-500">ログインコード・名前・ふりがなが違うときは、塾長に連絡してください。</p>
+        )}
       </Card>
 
       <Card>

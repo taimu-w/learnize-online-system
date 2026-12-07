@@ -19,6 +19,10 @@ const UserBody = z.object({
   track: z.string().optional(),
   school: z.string().optional(),
   grade: z.string().optional(),
+  firstChoiceSchool: z.string().max(100).optional(),
+  secondChoiceSchool: z.string().max(100).optional(),
+  club: z.string().max(100).optional(),
+  goal: z.string().max(1000).optional(),
 });
 
 /** 塾長: 生徒・講師の一覧・登録・編集・削除・ロック解除・CSV取り込み */
@@ -47,6 +51,10 @@ export const adminUserRoutes =
         track: u.student?.track ?? "",
         school: u.student?.school ?? "",
         grade: u.student?.grade ?? "",
+        firstChoiceSchool: u.student?.firstChoiceSchool ?? "",
+        secondChoiceSchool: u.student?.secondChoiceSchool ?? "",
+        club: u.student?.club ?? "",
+        goal: u.student?.goal ?? "",
         birthDate: birthDateToYmd(u.birthDate),
         registered: u.registeredAt !== null,
         locked: u.lockedUntil !== null && u.lockedUntil > now,

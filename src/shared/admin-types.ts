@@ -13,6 +13,10 @@ export interface AdminUserRow {
   track: string;
   school: string;
   grade: string;
+  firstChoiceSchool: string;
+  secondChoiceSchool: string;
+  club: string;
+  goal: string;
   /** 生年月日 "YYYY-MM-DD"（未登録なら null。ログインに使う） */
   birthDate: string | null;
   /** 一度でもログインしたか */
@@ -33,6 +37,11 @@ export interface UserInput {
   track?: string;
   school?: string;
   grade?: string;
+  /** 以下は CSV に無い項目。undefined なら今の値を変えない */
+  firstChoiceSchool?: string;
+  secondChoiceSchool?: string;
+  club?: string;
+  goal?: string;
 }
 
 export type CsvKind = "students" | "teachers";

@@ -21,7 +21,7 @@ import type { MyLessonsView } from "../shared/lesson-types";
 import type { NotificationsView } from "../shared/notification-types";
 import type { AttendanceView } from "../shared/attendance-types";
 import type { AdminLineView, MyLineView } from "../shared/line-types";
-import type { MyProfile } from "../shared/profile-types";
+import type { MyProfile, MyProfileUpdate } from "../shared/profile-types";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -56,6 +56,7 @@ export const api = {
   login: (input: { code: string; password?: string; birthDate?: string }) => request<MeResponse>("POST", "/api/auth/login", input),
   myPage: {
     profile: () => request<MyProfile>("GET", "/api/me/profile"),
+    saveProfile: (input: MyProfileUpdate) => request<{ ok: true }>("PATCH", "/api/me/profile", input),
     startEmailChange: (email: string) => request<{ ok: true; email: string }>("POST", "/api/me/email/start", { email }),
     verifyEmail: (code: string) => request<{ ok: true; email: string }>("POST", "/api/me/email/verify", { code }),
     cancelEmailChange: () => request<{ ok: true }>("DELETE", "/api/me/email/pending"),

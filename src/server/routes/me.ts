@@ -2,8 +2,8 @@ import { createHash, randomInt } from "node:crypto";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";
-import { birthDateToYmd } from "../../shared/birthdate.js";
-import type { MyProfile } from "../../shared/profile-types.js";
+import { birthDateToYmd, parseBirthDate, ymdToDate } from "../../shared/birthdate.js";
+import { STUDENT_FIELD_MAX, type MyProfile, type StudentFields } from "../../shared/profile-types.js";
 import { fullName } from "../submission/context.js";
 import { enqueue } from "../notify/outbox.js";
 import * as M from "../notify/messages.js";
@@ -18,10 +18,31 @@ export const EMAIL_CODE_MAX_ATTEMPTS = 5;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const hashCode = (userId: string, code: string) => createHash("sha256").update(`${userId}:${code}`).digest("hex");
 
+const FIELD_KEYS = Object.keys(STUDENT_FIELD_MAX) as (keyof StudentFields)[];
+
+function studentFields(p: Partial<StudentFields> | null | undefined): StudentFields {
+  return Object.fromEntries(FIELD_KEYS.map((k) => [k, p?.[k] ?? ""])) as unknown as StudentFields;
+}
+
+const FIELD_LABEL: Record<keyof StudentFields, string> = {
+  school: "学校",
+  grade: "学年",
+  track: "文理選択",
+  firstChoiceSchool: "第1志望校",
+  secondChoiceSchool: "第2志望校",
+  club: "部活",
+  goal: "目標",
+};
+
+const UpdateBody = z.object({
+  birthDate: z.string().max(40),
+  student: z.object(Object.fromEntries(FIELD_KEYS.map((k) => [k, z.string().max(5000)])) as Record<keyof StudentFields, z.ZodString>).optional(),
+});
+
 const fail = (reply: FastifyReply, status: number, error: string, message: string) => reply.code(status).send({ error, message });
 
 /**
- * 生徒・講師のマイページ: 自分の情報の確認と、メールアドレスの変更。
+ * 生徒・講師のマイページ: 自分の情報の確認と変更、メールアドレスの変更。
  * メールアドレスは、新しいアドレスに送った6桁の確認コードを入れてはじめて変わる（届くことを確かめる）。
  */
 export const meRoutes =
@@ -45,7 +66,7 @@ export const meRoutes =
         givenNameKana: user.givenNameKana,
         birthDate: birthDateToYmd(user.birthDate),
         email: user.email ?? "",
-        student: user.role === "STUDENT" ? { school: user.student?.school ?? "", grade: user.student?.grade ?? "", track: user.student?.track ?? "" } : null,
+        student: user.role === "STUDENT" ? studentFields(user.student) : null,
         pendingEmail: pending
           ? {
               email: pending.newEmail,
@@ -54,6 +75,37 @@ export const meRoutes =
             }
           : null,
       };
+    });
+
+    /**
+     * 自分の情報を変える。生徒・講師とも生年月日（次のログインから新しい生年月日を使う）。
+     * 生徒は学校・学年・文理・志望校・部活・目標も。コード・名前・ふりがな・メールアドレスはここでは変えない
+     */
+    app.patch("/profile", async (req, reply) => {
+      const body = UpdateBody.safeParse(req.body);
+      if (!body.success) return fail(reply, 400, "INVALID_INPUT", "入力を確かめてください");
+      const birthDate = parseBirthDate(body.data.birthDate);
+      if (!birthDate) return fail(reply, 400, "INVALID_BIRTH_DATE", "生年月日を読めません（例: 20080415）");
+      const user = req.currentUser!;
+      const errors: string[] = [];
+      let fields: StudentFields | null = null;
+      if (user.role === "STUDENT" && body.data.student) {
+        fields = studentFields(
+          Object.fromEntries(FIELD_KEYS.map((k) => [k, k === "goal" ? body.data.student![k].trim() : body.data.student![k].normalize("NFKC").trim()])) as Partial<StudentFields>,
+        );
+        for (const k of FIELD_KEYS) {
+          if (fields[k].length > STUDENT_FIELD_MAX[k]) errors.push(`${FIELD_LABEL[k]}は${STUDENT_FIELD_MAX[k]}文字までにしてください`);
+        }
+      }
+      if (errors.length) return fail(reply, 400, "INVALID_INPUT", errors.join("\n"));
+      await ctx.db.user.update({
+        where: { id: user.id },
+        data: {
+          birthDate: ymdToDate(birthDate),
+          ...(fields ? { student: { upsert: { create: fields, update: fields } } } : {}),
+        },
+      });
+      return { ok: true };
     });
 
     /** 新しいメールアドレスに確認コードを送る（送り直しも同じ） */

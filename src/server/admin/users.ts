@@ -30,6 +30,16 @@ export function validateUserInput(role: "STUDENT" | "TEACHER", input: UserInput,
   return { errors, warnings };
 }
 
+/** CSV に無い項目（志望校・部活・目標）。入っているものだけ返す（無いものは今の値を変えない） */
+function extra(input: UserInput) {
+  const out: Pick<UserInput, "firstChoiceSchool" | "secondChoiceSchool" | "club" | "goal"> = {};
+  for (const k of ["firstChoiceSchool", "secondChoiceSchool", "club", "goal"] as const) {
+    // 目標は文章なので、全角・半角をそろえない
+    if (input[k] !== undefined) out[k] = k === "goal" ? input[k]!.trim() : input[k]!.normalize("NFKC").trim();
+  }
+  return out;
+}
+
 export function normalizeInput(input: UserInput): UserInput {
   const t = (s: string | undefined) => (s ?? "").normalize("NFKC").trim();
   return {
@@ -44,6 +54,7 @@ export function normalizeInput(input: UserInput): UserInput {
     track: t(input.track),
     school: t(input.school),
     grade: t(input.grade),
+    ...extra(input),
   };
 }
 
@@ -60,7 +71,7 @@ export async function upsertUser(db: Db, role: "STUDENT" | "TEACHER", input: Use
     email: input.email || null,
   };
   const birthDate = input.birthDate ? ymdToDate(input.birthDate) : undefined;
-  const profile = { track: input.track ?? "", school: input.school ?? "", grade: input.grade ?? "" };
+  const profile = { track: input.track ?? "", school: input.school ?? "", grade: input.grade ?? "", ...extra(input) };
   return db.user.upsert({
     where: { loginCode: input.loginCode },
     create: {

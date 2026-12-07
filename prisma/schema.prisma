@@ -96,13 +96,17 @@ model EmailVerification {
   sentAt    DateTime
 }
 
-/// 生徒だけが持つ項目（アプリ内で表示する）
+/// 生徒だけが持つ項目（アプリ内で表示する。生徒がマイページで自分で変えられる）
 model StudentProfile {
   userId String @id
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   track  String @default("") // 文理選択
   school String @default("") // 学校
   grade  String @default("") // 学年（例: 高校1年、既卒生）。毎年4月に自動更新
+  firstChoiceSchool  String @default("") // 第1志望校
+  secondChoiceSchool String @default("") // 第2志望校
+  club               String @default("") // 部活
+  goal               String @default("") // 目標（自由に書く）
 }
 
 /// ログインのセッション。Cookie にはトークンを入れ、DB にはそのハッシュだけを保存する
