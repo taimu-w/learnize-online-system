@@ -1,0 +1,45 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import "./index.css";
+import { AuthProvider, homePath, useAuth } from "./auth";
+import { LoginPage } from "./pages/LoginPage";
+import { RegisterPage } from "./pages/RegisterPage";
+import { HomeLayout } from "./pages/HomeLayout";
+import { StudentHome } from "./pages/StudentHome";
+import { TeacherHome } from "./pages/TeacherHome";
+import { AdminHome } from "./pages/AdminHome";
+import type { Role } from "../shared/roles";
+import type { ReactNode } from "react";
+
+function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+  const { me, loading } = useAuth();
+  if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;
+  if (!me) return <Navigate to="/login" replace />;
+  if (me.role !== role) return <Navigate to={homePath(me.role)} replace />;
+  return <HomeLayout>{children}</HomeLayout>;
+}
+
+function Root() {
+  const { me, loading } = useAuth();
+  if (loading) return null;
+  return <Navigate to={me ? homePath(me.role) : "/login"} replace />;
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Root />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/student" element={<RequireRole role="STUDENT"><StudentHome /></RequireRole>} />
+          <Route path="/teacher" element={<RequireRole role="TEACHER"><TeacherHome /></RequireRole>} />
+          <Route path="/admin" element={<RequireRole role="ADMIN"><AdminHome /></RequireRole>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  </StrictMode>,
+);

@@ -49,6 +49,37 @@
 | `docs/spec/07-notifications.md` | メール通知 |
 | `docs/future/later-releases.md` | 後のリリースの機能（勤怠、LINE、質問、振り返り、ルーム、チャット、アバター） |
 
+## 技術スタック（承認済み）
+
+TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/ PostgreSQL + Prisma 7 / Vitest。詳細は `docs/tech-stack.md`。
+
+## フォルダ構成
+
+| 場所 | 内容 |
+| --- | --- |
+| `prisma/schema.prisma` | データ設計（説明は `docs/spec/01-data-model.md`） |
+| `src/shared/` | 画面とサーバーで共通の型・関数（役割の判別、ひらがなの照合など） |
+| `src/server/` | Fastify。`app.ts` が組み立て、`routes/` がAPI、`auth/` が認証 |
+| `src/web/` | React の画面。`pages/` に画面ごとのファイル |
+| `src/generated/prisma/` | Prisma が生成するコード（コミットしない） |
+| `scripts/` | 開発用ダミーデータ、塾長のパスワード再設定 |
+| `tests/` | テスト（テスト用DBを使う） |
+
 ## 開発コマンド
 
-技術スタック承認後に追記する。
+```bash
+cp .env.example .env        # 初回だけ。DB の接続先などを設定
+npm install                 # Prisma Client も生成される
+npm run db:migrate          # 開発用DBにマイグレーション
+npm run db:seed             # ダミーデータ（生徒10人・講師3人・数学/英語）
+npm run dev                 # API(3000) と画面(5173) を起動。http://localhost:5173
+npm test                    # テスト（TEST_DATABASE_URL のDBを使う）
+npm run typecheck           # 型チェック
+npm run build && npm start  # 本番と同じ形で起動（http://localhost:3000）
+```
+
+注意:
+- Prisma 7 を使っている。設定は `prisma.config.ts`、DB接続はドライバーアダプター（`@prisma/adapter-pg`）。
+- `prisma migrate reset` は Prisma がAIの実行を止めるので使わない。テストは `migrate deploy` ＋ 各テストの `resetData()` でデータを片付ける。
+- サーバーの import は `.js` 拡張子付きで書く（NodeNext）。
+- 時刻を扱う処理は `Clock`（`src/server/clock.ts`）を受け取り、テストで時刻を進められるようにする。

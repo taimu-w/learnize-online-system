@@ -1,0 +1,54 @@
+import { createDb, type Db } from "../src/server/db.js";
+import { buildApp } from "../src/server/app.js";
+import { ensureAdmin } from "../src/server/auth/admin-bootstrap.js";
+
+/** 時刻を自由に進められる時計 */
+export function fakeClock(start = new Date("2026-12-07T09:00:00+09:00")) {
+  let now = start.getTime();
+  const clock = () => new Date(now);
+  clock.advance = (ms: number) => {
+    now += ms;
+  };
+  return clock;
+}
+
+export const ADMIN = { code: "9999", password: "admin-pass" };
+
+export async function setupTestApp() {
+  const db: Db = createDb(process.env.TEST_DATABASE_URL!);
+  const clock = fakeClock();
+  const app = await buildApp({ db, clock });
+  return { db, clock, app };
+}
+
+/** テストの前にデータを空にし、塾長とダミーの生徒・講師を作る（実名は使わない） */
+export async function resetData(db: Db) {
+  await db.$executeRawUnsafe(
+    `TRUNCATE "User", "Session", "Subject", "Assignment", "Week", "NotificationLog", "AppSettings" CASCADE`,
+  );
+  await ensureAdmin(db, { ADMIN_LOGIN_CODE: ADMIN.code, ADMIN_INITIAL_PASSWORD: ADMIN.password });
+  const student = await db.user.create({
+    data: {
+      role: "STUDENT",
+      loginCode: "01",
+      familyName: "山田",
+      givenName: "花子",
+      familyNameKana: "やまだ",
+      givenNameKana: "はなこ",
+      email: "student01@example.com",
+      student: { create: { grade: "高校1年" } },
+    },
+  });
+  const teacher = await db.user.create({
+    data: {
+      role: "TEACHER",
+      loginCode: "101",
+      familyName: "佐藤",
+      givenName: "一郎",
+      familyNameKana: "さとう",
+      givenNameKana: "いちろう",
+      email: "teacher101@example.com",
+    },
+  });
+  return { student, teacher };
+}

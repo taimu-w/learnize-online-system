@@ -1,0 +1,344 @@
+// データ設計。説明は docs/spec/01-data-model.md
+// 時刻はすべて timestamptz（UTCで保存）。画面とロジックでは Asia/Tokyo に変換して扱う。
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────── 利用者 ─────────
+
+enum Role {
+  STUDENT // 生徒（コード2桁）
+  TEACHER // 講師（コード3桁）
+  ADMIN // 塾長（コード4桁）
+}
+
+/// 生徒・講師・塾長の共通部分（ログイン情報と名前）
+model User {
+  id               String    @id @default(cuid())
+  role             Role
+  /// ログインコード。先頭0を失わないよう文字列で持つ
+  loginCode        String    @unique
+  /// パスワードのハッシュ（argon2）。初回登録前・リセット後は null
+  passwordHash     String?
+  /// 初回登録（ひらがな照合＋パスワード設定）が済んだ日時。null なら未登録
+  registeredAt     DateTime?
+  /// 連続で失敗した回数（10回で30分ロック）
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+
+  familyName     String  @default("") // 姓
+  givenName      String  @default("") // 名
+  familyNameKana String  @default("") // ふりがな（みょうじ）
+  givenNameKana  String  @default("") // ふりがな（なまえ）
+  email          String? // 通知メールの宛先
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student StudentProfile?
+  sessions Session[]
+
+  // 担当
+  assignmentsAsStudent Assignment[] @relation("AssignmentStudent")
+  assignmentsAsTeacher Assignment[] @relation("AssignmentTeacher")
+
+  // 提出
+  teacherSubmissions   TeacherSubmission[]
+  studentSubmissions   StudentSubmission[]
+  slotStudentFilters   TeacherSlotStudent[]
+  teacherMessageTargets TeacherMessageTarget[]
+
+  weekOffs WeekOff[]
+
+  // 授業
+  lessonsAsStudent Lesson[] @relation("LessonStudent")
+  lessonsAsTeacher Lesson[] @relation("LessonTeacher")
+
+  notifications NotificationLog[]
+}
+
+/// 生徒だけが持つ項目（アプリ内で表示する）
+model StudentProfile {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  track  String @default("") // 文理選択
+  school String @default("") // 学校
+  grade  String @default("") // 学年（例: 高校1年、既卒生）。毎年4月に自動更新
+}
+
+/// ログインのセッション。Cookie にはトークンを入れ、DB にはそのハッシュだけを保存する
+model Session {
+  id        String   @id // トークンの SHA-256
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ───────── 教科と担当 ─────────
+
+model Subject {
+  id           String  @id @default(cuid())
+  name         String  @unique // 数学、英語 …
+  /// 自動調整の対象か（その他の教科は false にして手動追加）
+  autoSchedule Boolean @default(true)
+  sortOrder    Int     @default(0)
+
+  assignments     Assignment[]
+  studentRequests StudentSubjectRequest[]
+  lessons         Lesson[]
+}
+
+/// 担当: 生徒×教科×講師（同じ生徒・教科に講師複数可）
+model Assignment {
+  id        String  @id @default(cuid())
+  studentId String
+  subjectId String
+  teacherId String
+  student   User    @relation("AssignmentStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacher   User    @relation("AssignmentTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId, teacherId])
+}
+
+// ───────── 設定 ─────────
+
+/// アプリ全体の設定（1行だけ。id = 1）。管理画面から変更する。
+/// 「日のずれ」は対象週の月曜を 0 とした日数（土曜 = -2、日曜 = -1、月曜 = 0）
+model AppSettings {
+  id Int @id @default(1)
+
+  /// 授業をする曜日（1=月 … 6=土, 0=日）
+  lessonWeekdays Int[]  @default([1, 2, 3, 4, 5, 6])
+  /// 最初の枠の開始時刻（"HH:mm"）
+  dayStartTime   String @default("17:00")
+  /// 最後の枠の終了時刻（"HH:mm"）
+  dayEndTime     String @default("21:30")
+  slotMinutes    Int    @default(30)
+
+  teacherDeadlineDayOffset Int    @default(-2) // 講師の締め切り: 土曜
+  teacherDeadlineTime      String @default("15:00")
+  studentOpenDayOffset     Int    @default(-2) // 生徒の提出開始: 土曜
+  studentOpenTime          String @default("16:00")
+  studentDeadlineDayOffset Int    @default(-1) // 生徒の締め切り: 日曜
+  studentDeadlineTime      String @default("22:00")
+
+  teacherReminderDayOffset Int    @default(-2) // 講師の催促: 土曜
+  teacherReminderTime      String @default("10:00")
+  studentReminderDayOffset Int    @default(-1) // 生徒の催促: 日曜
+  studentReminderTime      String @default("15:00")
+  noSubmissionNoticeDayOffset Int    @default(0) // 未提出の生徒への連絡: 月曜
+  noSubmissionNoticeTime      String @default("07:00")
+
+  /// 同じ時間に組めるリフレクションの最大数（部屋数）
+  maxParallelLessons Int @default(2)
+  /// 教科ごとの希望回数の上限（週）
+  maxWeeklyPerSubject Int @default(3)
+
+  updatedAt DateTime @updatedAt
+}
+
+// ───────── 週と提出 ─────────
+
+enum WeekStatus {
+  OPEN // 受付中
+  AUTO_SCHEDULED // 自動調整済み
+  CONFIRMED // 確定
+}
+
+model Week {
+  id        String     @id @default(cuid())
+  /// 対象週の月曜（日本時間の日付）
+  startDate DateTime   @unique @db.Date
+  status    WeekStatus @default(OPEN)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  teacherSubmissions TeacherSubmission[]
+  studentSubmissions StudentSubmission[]
+  weekOffs           WeekOff[]
+  lessons            Lesson[]
+}
+
+enum SlotPreference {
+  AVAILABLE // 可能
+  PREFERRED // 希望（生徒には見せない）
+}
+
+enum StudentFilter {
+  ALL // 全員OK
+  ONLY // この生徒のみ
+  EXCEPT // この生徒以外
+}
+
+model TeacherSubmission {
+  id             String    @id @default(cuid())
+  weekId         String
+  teacherId      String
+  week           Week      @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  teacher        User      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  messageToAdmin String    @default("")
+  submittedAt    DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  slots    TeacherSlot[]
+  messages TeacherMessage[]
+
+  @@unique([weekId, teacherId])
+}
+
+/// 講師の提出の枠ごとの内容
+model TeacherSlot {
+  id            String            @id @default(cuid())
+  submissionId  String
+  submission    TeacherSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  /// 枠の開始日時
+  startAt       DateTime
+  preference    SlotPreference
+  studentFilter StudentFilter     @default(ALL)
+  students      TeacherSlotStudent[]
+
+  @@unique([submissionId, startAt])
+}
+
+/// 生徒指定（ONLY / EXCEPT の対象生徒）
+model TeacherSlotStudent {
+  slotId    String
+  studentId String
+  slot      TeacherSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  student   User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([slotId, studentId])
+}
+
+/// 講師から生徒へのメッセージ（対象の生徒を指定できる。指定なしなら担当生徒全員）
+model TeacherMessage {
+  id           String            @id @default(cuid())
+  submissionId String
+  submission   TeacherSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  body         String
+  targets      TeacherMessageTarget[]
+}
+
+model TeacherMessageTarget {
+  messageId String
+  studentId String
+  message   TeacherMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  student   User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, studentId])
+}
+
+model StudentSubmission {
+  id             String    @id @default(cuid())
+  weekId         String
+  studentId      String
+  week           Week      @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  student        User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  /// 「今週は休み」
+  isOff          Boolean   @default(false)
+  messageToAdmin String    @default("")
+  submittedAt    DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  slots    StudentSlot[]
+  requests StudentSubjectRequest[]
+
+  @@unique([weekId, studentId])
+}
+
+/// 生徒の行ける枠
+model StudentSlot {
+  submissionId String
+  submission   StudentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  startAt      DateTime
+
+  @@id([submissionId, startAt])
+}
+
+/// 教科ごとの希望回数（0〜3）
+model StudentSubjectRequest {
+  submissionId String
+  subjectId    String
+  submission   StudentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  subject      Subject           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  count        Int
+
+  @@id([submissionId, subjectId])
+}
+
+/// 塾長が設定する「今週休み」（催促と未提出の連絡を送らない）
+model WeekOff {
+  weekId String
+  userId String
+  week   Week   @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([weekId, userId])
+}
+
+// ───────── 授業 ─────────
+
+enum LessonKind {
+  REFLECTION // リフレクション（自動調整）
+  SPECIAL // 特別授業（後のリリース）
+  MANUAL // 手動追加
+}
+
+enum LessonStatus {
+  TENTATIVE // 仮（自動調整の結果）
+  CONFIRMED // 確定
+  ABSENT // 欠席
+  CANCELLED // 取消（講師の都合など）
+}
+
+/// 授業。後のリリースで勤怠・振り返り・ルームがこの id を参照する
+model Lesson {
+  id        String       @id @default(cuid())
+  weekId    String?
+  week      Week?        @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  startAt   DateTime
+  endAt     DateTime
+  studentId String
+  student   User         @relation("LessonStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId String
+  subject   Subject      @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  teacherId String
+  teacher   User         @relation("LessonTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
+  kind      LessonKind   @default(REFLECTION)
+  status    LessonStatus @default(TENTATIVE)
+  /// 欠席連絡をした日時（1時間前より前か後かを後で勤怠に使う）
+  absenceReportedAt DateTime?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([startAt])
+  @@index([studentId, startAt])
+  @@index([teacherId, startAt])
+}
+
+// ───────── 通知 ─────────
+
+/// 送った通知の記録。dedupeKey が同じものは二度送らない
+model NotificationLog {
+  id        String   @id @default(cuid())
+  kind      String // 例: WEEK_CONFIRMED, TEACHER_REMINDER …
+  dedupeKey String   @unique
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  toEmail   String
+  sentAt    DateTime @default(now())
+  status    String   @default("SENT") // SENT / FAILED / SKIPPED
+  error     String?
+}
