@@ -30,6 +30,10 @@ import { LineAdminPage } from "./pages/admin/LineAdminPage";
 import { TeacherAttendancePage } from "./pages/TeacherAttendancePage";
 import { LessonEditPage } from "./pages/admin/LessonEditPage";
 import { UserSettingsPage } from "./pages/UserSettingsPage";
+import { LessonRoomPage } from "./pages/LessonRoomPage";
+import { StudySpacePage } from "./pages/StudySpacePage";
+import { RoomsPage } from "./pages/admin/RoomsPage";
+import { SpaceSettingsPage } from "./pages/admin/SpaceSettingsPage";
 import type { Role } from "../shared/roles";
 import type { ReactNode } from "react";
 
@@ -38,6 +42,14 @@ function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;
   if (!me) return <Navigate to="/login" replace />;
   if (me.role !== role) return <Navigate to={homePath(me.role)} replace />;
+  return <>{children}</>;
+}
+
+/** ログインしていれば役割を問わない（ルーム・自習室。入れるかはサーバーが確かめる） */
+function RequireLogin({ children }: { children: ReactNode }) {
+  const { me, loading } = useAuth();
+  if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;
+  if (!me) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 
@@ -55,6 +67,8 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/" element={<Root />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/room/:lessonId" element={<RequireLogin><LessonRoomPage /></RequireLogin>} />
+          <Route path="/study" element={<RequireLogin><StudySpacePage /></RequireLogin>} />
           <Route path="/student" element={<RequireRole role="STUDENT"><HomeLayout /></RequireRole>}>
             <Route index element={<MyLessonsPage role="STUDENT" />} />
             <Route path="submit" element={<StudentSubmitPage />} />
@@ -95,6 +109,8 @@ createRoot(document.getElementById("root")!).render(
             <Route path="chat/:roomId?" element={<ChatPage basePath="/admin/chat" />} />
             <Route path="reflections" element={<ReflectionsPage role="ADMIN" />} />
             <Route path="questions" element={<QuestionsPage />} />
+            <Route path="rooms" element={<RoomsPage />} />
+            <Route path="space-settings" element={<SpaceSettingsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

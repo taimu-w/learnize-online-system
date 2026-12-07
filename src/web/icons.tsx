@@ -59,3 +59,6 @@ export const QuestionIcon = (p: P) => <Icon {...p} paths={["M12 21a9 9 0 1 0 0-1
 export const NoteIcon = (p: P) => <Icon {...p} paths={["M6 3h9l4 4v14H6z", "M14 3v5h5", "M9 13h7", "M9 17h5"]} />;
 export const GridIcon = (p: P) => <Icon {...p} paths={["M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M13 13h7v7h-7z"]} />;
 export const PhoneIcon = (p: P) => <Icon {...p} paths={["M7 2h10v20H7z", "M11 18h2"]} />;
+export const VideoIcon = (p: P) => <Icon {...p} paths={["M3 7h12v10H3z", "M15 10l6-3v10l-6-3"]} />;
+export const DoorIcon = (p: P) => <Icon {...p} paths={["M5 21V3h11v18", "M3 21h18", "M13 12h.01"]} />;
+export const AvatarSpaceIcon = (p: P) => <Icon {...p} paths={["M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M17 13a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", "M2 20a6 6 0 0 1 12 0", "M14 20a4 4 0 0 1 8 0"]} />;

@@ -21,6 +21,8 @@ import {
   PhoneIcon,
   UploadIcon,
   UsersIcon,
+  VideoIcon,
+  DoorIcon,
 } from "../../icons";
 
 type Item = { to: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; chat?: boolean };
@@ -42,6 +44,7 @@ export const ADMIN_NAV: { group: string; items: Item[] }[] = [
       { to: "/admin/chat", label: "チャット", icon: ChatIcon, chat: true },
       { to: "/admin/questions", label: "質問", icon: QuestionIcon },
       { to: "/admin/reflections", label: "振り返り", icon: NoteIcon },
+      { to: "/admin/rooms", label: "ルーム・自習室", icon: VideoIcon },
     ],
   },
   {
@@ -57,6 +60,7 @@ export const ADMIN_NAV: { group: string; items: Item[] }[] = [
     items: [
       { to: "/admin/settings", label: "曜日・時間・締め切り", icon: SettingsIcon },
       { to: "/admin/subjects", label: "教科", icon: BookIcon },
+      { to: "/admin/space-settings", label: "ルーム・自習室の設定", icon: DoorIcon },
       { to: "/admin/line", label: "LINE連携", icon: PhoneIcon },
       { to: "/admin/notifications", label: "通知の記録", icon: MailIcon },
     ],

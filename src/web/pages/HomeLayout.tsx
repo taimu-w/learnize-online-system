@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { UnreadBadge, useChatUnread } from "../chat/useChatUnread";
-import { ChatIcon, ClockIcon, CloseIcon, EditIcon, GridIcon, HomeIcon, NoteIcon, QuestionIcon, SettingsIcon } from "../icons";
+import { AvatarSpaceIcon, ChatIcon, ClockIcon, CloseIcon, EditIcon, GridIcon, HomeIcon, NoteIcon, QuestionIcon, SettingsIcon } from "../icons";
 import { ROLE_LABEL } from "../../shared/roles";
 
 type NavItem = {
@@ -26,6 +26,7 @@ export function userNav(role: "STUDENT" | "TEACHER"): NavItem[] {
     { to: `${base}/reflections`, label: "振り返り", title: "振り返り", icon: NoteIcon, primary: true },
     { to: `${base}/chat`, label: "チャット", title: "チャット", icon: ChatIcon, primary: true, chat: true },
     { to: `${base}/questions`, label: "質問", title: "質問", icon: QuestionIcon },
+    { to: "/study", label: "自習室", title: "自習室", icon: AvatarSpaceIcon },
     ...(role === "TEACHER" ? [{ to: `${base}/attendance`, label: "勤怠", title: "勤怠", icon: ClockIcon }] : []),
     { to: `${base}/settings`, label: "設定", title: "設定", icon: SettingsIcon },
   ];
