@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx scripts/seed-dev.ts",
+    "db:seed-week": "tsx scripts/seed-week.ts",
     "admin:set-password": "tsx scripts/set-admin-password.ts",
     "scheduler:demo": "tsx scripts/scheduler-demo.ts",
     "postinstall": "prisma generate"

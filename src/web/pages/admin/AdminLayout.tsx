@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 
 const TABS = [
+  { to: "/admin/schedule", label: "日程調整" },
   { to: "/admin/submissions", label: "提出状況" },
   { to: "/admin", label: "生徒・講師", end: true },
   { to: "/admin/import", label: "CSV取り込み" },

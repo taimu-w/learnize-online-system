@@ -16,6 +16,7 @@ import type {
   TeacherSubmissionInput,
   TeacherSubmissionView,
 } from "../shared/submission-types";
+import type { LessonCheck, LessonDraft, ScheduleBoard } from "../shared/schedule-types";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -79,6 +80,16 @@ export const api = {
       request<{ teacherIds: string[] }>("PUT", `/api/admin/assignments/${studentId}/${subjectId}`, { teacherIds }),
     settings: () => request<SettingsDto>("GET", "/api/admin/settings"),
     saveSettings: (s: SettingsDto) => request<SettingsDto>("PUT", "/api/admin/settings", s),
+    schedule: (week?: string) => request<ScheduleBoard>("GET", `/api/admin/schedule${week ? `?week=${week}` : ""}`),
+    runSchedule: (weekStart: string) =>
+      request<{ created: number; unmetFirst: number }>("POST", "/api/admin/schedule/run", { weekStart }),
+    confirmSchedule: (weekStart: string) => request<{ confirmed: number }>("POST", "/api/admin/schedule/confirm", { weekStart }),
+    checkLesson: (draft: LessonDraft, excludeId?: string) =>
+      request<LessonCheck>("POST", "/api/admin/lessons/check", { ...draft, excludeId }),
+    createLesson: (draft: LessonDraft) => request<{ id: string; warnings: string[] }>("POST", "/api/admin/lessons", draft),
+    updateLesson: (id: string, draft: LessonDraft) =>
+      request<{ id: string; warnings: string[] }>("PATCH", `/api/admin/lessons/${id}`, draft),
+    deleteLesson: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/lessons/${id}`),
     weekOffs: (week?: string) => request<WeekOffDto>("GET", `/api/admin/week-offs${week ? `?week=${week}` : ""}`),
     saveWeekOffs: (dto: WeekOffDto) => request<WeekOffDto>("PUT", "/api/admin/week-offs", dto),
   },

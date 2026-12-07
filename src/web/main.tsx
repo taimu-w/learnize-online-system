@@ -9,6 +9,7 @@ import { HomeLayout } from "./pages/HomeLayout";
 import { StudentSubmitPage } from "./pages/StudentSubmitPage";
 import { TeacherShiftPage } from "./pages/TeacherShiftPage";
 import { SubmissionsPage } from "./pages/admin/SubmissionsPage";
+import { SchedulePage } from "./pages/admin/SchedulePage";
 import { AdminLayout } from "./pages/admin/AdminLayout";
 import { UsersPage } from "./pages/admin/UsersPage";
 import { ImportPage } from "./pages/admin/ImportPage";
@@ -50,6 +51,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="subjects" element={<SubjectsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="week-off" element={<WeekOffPage />} />
+            <Route path="schedule" element={<SchedulePage />} />
             <Route path="submissions" element={<SubmissionsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

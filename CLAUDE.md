@@ -72,6 +72,8 @@ cp .env.example .env        # 初回だけ。DB の接続先などを設定
 npm install                 # Prisma Client も生成される
 npm run db:migrate          # 開発用DBにマイグレーション
 npm run db:seed             # ダミーデータ（生徒10人・講師3人・数学/英語）
+npm run db:seed-week        # 1週分のダミーの提出（-- 2026-12-14 で週を指定）
+npm run scheduler:demo      # 自動調整をダミーデータで動かす（DB不要）
 npm run dev                 # API(3000) と画面(5173) を起動。http://localhost:5173
 npm test                    # テスト（TEST_DATABASE_URL のDBを使う）
 npm run typecheck           # 型チェック
