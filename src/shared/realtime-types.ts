@@ -108,8 +108,22 @@ export type ServerMsg =
   | { t: "react"; from: string; emoji: string }
   | { t: "pong" }
   | { t: "error"; code: string; message: string }
+  /** ルーム: 前後の授業の様子（前の授業が延びて講師がまだ来られない、次の生徒が待っている） */
+  | { t: "flow"; flow: LessonFlow }
   /** 入っていた場所から出された（別の画面で入った、自習室が閉まった など） */
   | { t: "closed"; reason: string };
+
+/**
+ * 同じ講師のほかのルームの様子（前の人が延びたときのため）
+ * - teacherElsewhere: 講師がまだほかの授業のルームにいる（このルームにはいない）
+ * - nextWaiting: このルームより後の授業の生徒が、ルームで講師を待っている
+ */
+export interface LessonFlow {
+  /** 講師と生徒がそろって授業が始まった時刻（予定より遅れたら、終わりもその分ずらして表示する）。まだなら null */
+  startedAt?: string | null;
+  teacherElsewhere: { startAt: string; endAt: string } | null;
+  nextWaiting: { startAt: string; studentName: string; subjectName: string } | null;
+}
 
 export const ROOM_CHAT_MAX_LENGTH = 2000;
 /** ルームのチャットを覚えておく数（保存はしない。ルームが閉じると消える） */

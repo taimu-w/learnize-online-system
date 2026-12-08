@@ -14,7 +14,7 @@ import { canShareScreen, getLocalMedia, PeerMesh, preferredDevice, setPreferredD
 import { ControlButton, DevicePicker, MicMeter, StreamAudio, StreamVideo, useSpeaking, VideoTile } from "../room/media-ui";
 import { Whiteboard } from "../room/Whiteboard";
 import { applyWbOp, emptyBoard, type WbBoard, type WbItem, type WbOp } from "../../shared/whiteboard";
-import type { LessonRoomInfo, MediaState, PeerInfo, RoomChatMessage, ServerMsg } from "../../shared/realtime-types";
+import type { LessonFlow, LessonRoomInfo, MediaState, PeerInfo, RoomChatMessage, ServerMsg } from "../../shared/realtime-types";
 import type { LessonRoomView } from "../../shared/room-types";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
 import { toJst } from "../../shared/time";
@@ -90,6 +90,11 @@ export function LessonRoomPage() {
               </div>
             </div>
             <Preview mic={wantMic} cam={wantCam} onMic={setWantMic} onCam={setWantCam} />
+            {view.flow.teacherElsewhere && me.role !== "TEACHER" && !view.inside.some((p) => p.role === "TEACHER") && (
+              <p className="rounded-lg bg-amber-500/20 px-3 py-2 text-sm text-amber-100">
+                講師は前の授業（{hhmm(view.flow.teacherElsewhere.startAt)}〜）が延びています。入室して少しお待ちください。
+              </p>
+            )}
             {view.blockedReason ? (
               <p className="rounded-lg bg-amber-500/20 px-3 py-3 text-center text-amber-100">{view.blockedReason}</p>
             ) : (
@@ -202,6 +207,7 @@ function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: 
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [remotes, setRemotes] = useState<RemoteMedia[]>([]);
   const [info, setInfo] = useState<LessonRoomInfo | null>(null);
+  const [flow, setFlow] = useState<LessonFlow | null>(null);
   // ボードは ref に持つ（自分の操作を当てて送るのを1回だけにするため）。変わったら描き直す
   const boardRef = useRef<WbBoard>(emptyBoard());
   const [, redraw] = useReducer((x: number) => x + 1, 0);
@@ -320,6 +326,9 @@ function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: 
           setTimeout(() => setReactions((r) => r.filter((x) => x.id !== id)), 3500);
           return;
         }
+        case "flow":
+          setFlow(m.flow);
+          return;
         case "closed":
           onEnd(m.reason);
           return;
@@ -465,7 +474,11 @@ function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: 
   const speaking = useSpeaking(useMemo(() => [{ id: "self", stream: localStream }, ...tiles.map((t) => ({ id: t.peer.id, stream: t.camStream }))], [localStream, tiles.map((t) => `${t.peer.id}:${t.camStream?.id}`).join(",")])); // eslint-disable-line react-hooks/exhaustive-deps
   const adminInside = peers.some((p) => p.role === "ADMIN");
 
-  const endAt = info ? new Date(info.endAt).getTime() : null;
+  // 遅れて始まったら（前の授業が延びたなど）、終わりもその分ずらして表示する
+  const delayMs = info && flow?.startedAt ? Math.max(0, new Date(flow.startedAt).getTime() - new Date(info.startAt).getTime()) : 0;
+  const delayMin = Math.floor(delayMs / 60_000);
+  const endAt = info ? new Date(info.endAt).getTime() + delayMin * 60_000 : null;
+  const teacherHere = role === "TEACHER" || peers.some((p) => p.role === "TEACHER");
   const timeLabel = endAt === null ? "" : now < endAt ? `あと${Math.ceil((endAt - now) / 60_000)}分` : `終了時刻を${Math.floor((now - endAt) / 60_000)}分過ぎています`;
 
   const videoGrid = (big: boolean) => (
@@ -496,7 +509,10 @@ function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: 
 
       <header className="flex items-center gap-2 border-b border-slate-800 px-3 py-2 text-sm">
         <div className="min-w-0 flex-1">
-          <div className="truncate font-bold">{info ? `${hhmm(info.startAt)}〜${hhmm(info.endAt)} ${info.subjectName}` : "リフレクションのルーム"}</div>
+          <div className="truncate font-bold">
+            {info ? `${hhmm(info.startAt)}〜${hhmm(info.endAt)} ${info.subjectName}` : "リフレクションのルーム"}
+            {delayMin > 0 && endAt !== null && <span className="ml-1 text-xs font-normal text-amber-200">（{delayMin}分遅れて開始 → {hhmm(new Date(endAt).toISOString())}まで）</span>}
+          </div>
           <div className="truncate text-xs text-slate-400">{info ? `講師 ${info.teacherName}　生徒 ${info.studentName}` : ""}</div>
         </div>
         {timeLabel && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${endAt !== null && now >= endAt ? "bg-amber-500/30 text-amber-100" : "bg-slate-700"}`}>{timeLabel}</span>}
@@ -504,6 +520,16 @@ function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: 
         {status !== "open" && <span className="shrink-0 rounded-full bg-amber-600 px-2 py-0.5 text-xs">{status === "reconnecting" ? "つなぎ直しています…" : "接続中…"}</span>}
       </header>
 
+      {flow?.teacherElsewhere && !teacherHere && (
+        <div className="bg-amber-700/80 px-3 py-1.5 text-sm">
+          講師は前の授業（{hhmm(flow.teacherElsewhere.startAt)}〜）が延びています。もう少しお待ちください。遅れて始まった分、終わりの時刻もずらします
+        </div>
+      )}
+      {role === "TEACHER" && flow?.nextWaiting && (
+        <div className="bg-sky-800/90 px-3 py-1.5 text-sm">
+          次の授業（{hhmm(flow.nextWaiting.startAt)} {flow.nextWaiting.subjectName} {flow.nextWaiting.studentName}）の生徒がルームで待っています
+        </div>
+      )}
       {notice && (
         <div className="flex items-center gap-2 bg-sky-900/80 px-3 py-1.5 text-sm">
           <span className="flex-1">{notice}</span>

@@ -24,7 +24,7 @@ export const roomRoutes =
 
     app.get("/rooms/lessons/:id", { preHandler: requireRole() }, async (req, reply): Promise<LessonRoomView | void> => {
       try {
-        return await lessonRoomView(ctx.db, req.currentUser!, (req.params as { id: string }).id, ctx.clock(), ctx.hub.insideOf);
+        return await lessonRoomView(ctx.db, req.currentUser!, (req.params as { id: string }).id, ctx.clock(), ctx.hub.insideOf, (id, t, s) => ctx.hub.flowFor(id, t, s));
       } catch (e) {
         return sendError(reply, e);
       }

@@ -10,9 +10,11 @@ import { roomWindow, type RoomWindow } from "./window.js";
 import { addDays, jstDateTime, toJst } from "../../shared/time.js";
 import { ROLE_LABEL, type Role } from "../../shared/roles.js";
 import type { AdminRoomRow, LessonRoomView, RoomStateDto } from "../../shared/room-types.js";
-import type { LessonRoomInfo } from "../../shared/realtime-types.js";
+import type { LessonFlow, LessonRoomInfo } from "../../shared/realtime-types.js";
 
 export type InsideOf = (lessonId: string) => { name: string; role: Role }[];
+export type FlowOf = (lessonId: string, teacherId: string, startAt: string) => LessonFlow;
+const noFlow: FlowOf = () => ({ teacherElsewhere: null, nextWaiting: null });
 
 export class RoomError extends Error {
   constructor(
@@ -72,7 +74,7 @@ export async function checkLessonRoomAccess(db: Db, user: Pick<User, "id" | "rol
 }
 
 /** 入る前の画面の情報（入れない場合も理由を返す。関係のない人には 403） */
-export async function lessonRoomView(db: Db, user: Pick<User, "id" | "role">, lessonId: string, now: Date, insideOf: InsideOf): Promise<LessonRoomView> {
+export async function lessonRoomView(db: Db, user: Pick<User, "id" | "role">, lessonId: string, now: Date, insideOf: InsideOf, flowOf: FlowOf = noFlow): Promise<LessonRoomView> {
   const l = await loadLesson(db, lessonId);
   if (!l) throw new RoomError(404, "授業が見つかりません");
   if (user.role !== "ADMIN" && user.id !== l.teacherId && user.id !== l.studentId) throw new RoomError(403, "このルームには入れません");
@@ -85,6 +87,7 @@ export async function lessonRoomView(db: Db, user: Pick<User, "id" | "role">, le
     closesAt: w.closesAt?.toISOString() ?? null,
     blockedReason: blockedReason(l, user, w),
     inside: insideOf(l.id),
+    flow: flowOf(l.id, l.teacherId, l.startAt.toISOString()),
   };
 }
 

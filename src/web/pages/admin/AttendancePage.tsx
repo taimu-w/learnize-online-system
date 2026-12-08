@@ -143,7 +143,12 @@ function AdminRow({ r, onDone }: { r: AttendanceRow; onDone: (text: string, err:
       <tr className="border-b border-slate-100 align-top">
         <td className="whitespace-nowrap py-2 pr-2">
           {formatDateTime(r.startAt)}〜{hhmm(r.endAt)}
-          {r.actualEndAt && <div className="text-xs text-amber-700">実際の終了 {hhmm(r.actualEndAt)}（講師の入力）</div>}
+          {r.delayMinutes > 0 && r.actualStartAt && <div className="text-xs text-slate-600">{r.delayMinutes}分遅れて開始 {hhmm(r.actualStartAt)}（延長に数えない）</div>}
+          {r.actualEndAt && r.extensionSource && (
+            <div className="text-xs text-amber-700">
+              実際の終了 {hhmm(r.actualEndAt)}（{r.extensionSource === "ROOM" ? "ルームの記録" : "講師の入力"}）
+            </div>
+          )}
         </td>
         <td className="pr-2">{r.teacherName}</td>
         <td className="pr-2">

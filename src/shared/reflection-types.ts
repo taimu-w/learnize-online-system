@@ -39,9 +39,11 @@ export interface ReflectionItem {
   teacher: TeacherReflectionDto | null;
   /**
    * 延長時間（その授業の講師と塾長だけ。それ以外は null）。勤怠に入る
-   * locked: 塾長が勤怠を直した授業（講師は変えられない）
+   * locked: 講師は変えられない（ルームの記録から自動で入れた、または塾長が勤怠を直した）
+   * source: ROOM = ルームの入退室から自動、TEACHER = 講師の入力
+   * delayMinutes: 開始の遅れ（前の授業が延びたときなど。延長には数えない）
    */
-  extension: { minutes: number; locked: boolean } | null;
+  extension: { minutes: number; locked: boolean; source: "ROOM" | "TEACHER" | null; delayMinutes: number; adminLocked: boolean } | null;
   /** 自分が生徒の振り返りを書ける（自分の授業で、始まった後） */
   canWriteStudent: boolean;
   /** 自分が講師の振り返りを書ける（自分が講師の授業で、始まった後） */

@@ -1,3 +1,4 @@
+import type { LessonFlow } from "./realtime-types.js";
 /** 専用ルーム・自習室（画面とサーバーで共通の型） */
 import type { Role } from "./roles.js";
 
@@ -36,6 +37,8 @@ export interface LessonRoomView {
   blockedReason: string | null;
   /** 今入っている人 */
   inside: { name: string; role: Role }[];
+  /** 前後の授業の様子（前の授業が延びて講師がまだ来られない など） */
+  flow: LessonFlow;
 }
 
 export interface RoomVisitDto {

@@ -83,6 +83,8 @@ function Row({ r }: { r: AttendanceRow }) {
           <div className="text-sm">
             {r.subjectName} {r.studentName}
           </div>
+          {r.delayMinutes > 0 && <div className="text-xs text-slate-500">{r.delayMinutes}分遅れて開始（前の授業の延長など。延長には数えません）</div>}
+          {r.extensionSource === "ROOM" && r.extensionMinutes > 0 && <div className="text-xs text-slate-500">延長はルームの退室時刻から</div>}
           <div className="mt-1 text-xs text-slate-500">{ATTENDANCE_RULE_LABEL[r.rule]}</div>
           {r.adminMinutes !== null && <div className="mt-1 text-xs text-sky-700">塾長が直しました: {r.adminReason}</div>}
         </div>

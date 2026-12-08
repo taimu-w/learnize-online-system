@@ -149,6 +149,7 @@ function ReflectionCard({ item, role, onSaved }: { item: ReflectionItem; role: R
               <div>
                 <span className="text-xs text-slate-500">延長時間</span>{" "}
                 <span className="font-bold text-amber-700">{item.extension.minutes}分</span>
+                {item.extension.source === "ROOM" && <span className="ml-1 text-xs text-slate-500">（ルームの記録から）</span>}
               </div>
             )}
             {tr ? (
@@ -270,7 +271,7 @@ function TeacherForm({ item, onDone }: { item: ReflectionItem; onDone: (i: Refle
           teacherName: tr?.teacherName || item.teacherName,
           updatedAt: new Date().toISOString(),
         },
-        extension: ext?.locked ? ext : { minutes: extensionMinutes, locked: false },
+        extension: ext?.locked || !ext ? ext : { ...ext, minutes: extensionMinutes, source: extensionMinutes > 0 ? "TEACHER" : null },
       });
     } catch (e) {
       setErr((e as Error).message);
@@ -302,7 +303,16 @@ function TeacherForm({ item, onDone }: { item: ReflectionItem; onDone: (i: Refle
         <span className="mb-1 block text-sm font-medium text-slate-700">延長時間（予定より長引いたとき。勤怠に入ります）</span>
         {ext?.locked ? (
           <p className="text-sm text-slate-600">
-            {ext.minutes}分（塾長が勤怠を直した授業です。変えたいときは塾長に連絡してください）
+            {ext.minutes}分
+            {ext.source === "ROOM" ? (
+              <>
+                （ルームの退室時刻から自動で入れました
+                {ext.delayMinutes > 0 && <>。前の授業が延びるなどで {ext.delayMinutes}分遅れて始まった分は、延長に数えていません</>}
+                。違うときは塾長に連絡してください）
+              </>
+            ) : (
+              "（塾長が勤怠を直した授業です。変えたいときは塾長に連絡してください）"
+            )}
           </p>
         ) : (
           <div className="flex items-center gap-2">

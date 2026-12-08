@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "../db.js";
 import type { Clock } from "../clock.js";
 import type { User } from "../../generated/prisma/client.js";
-import type { ChannelKey, ClientMsg, MediaState, PeerInfo, ServerMsg } from "../../shared/realtime-types.js";
+import type { ChannelKey, ClientMsg, LessonFlow, MediaState, PeerInfo, ServerMsg } from "../../shared/realtime-types.js";
 import type { Role } from "../../shared/roles.js";
 import { LessonRoom } from "./lesson-room.js";
 import { StudyRoom } from "./study-room.js";
@@ -136,11 +136,13 @@ export class Hub {
         return;
       }
       const lessonId = key.slice("lesson:".length);
-      const { info } = await checkLessonRoomAccess(this.db, c.user, lessonId, now);
+      const { info, lesson } = await checkLessonRoomAccess(this.db, c.user, lessonId, now);
       let s = this.spaces.get(key) as LessonRoom | undefined;
       if (!s) {
-        s = new LessonRoom(this, info);
+        s = new LessonRoom(this, info, lesson.teacherId);
+        // 先に登録する（同時に入ってきた人が別のルームを作らないように）
         this.spaces.set(key, s);
+        await s.init(now);
       }
       await s.add(c, now);
     } catch (e) {
@@ -164,6 +166,33 @@ export class Hub {
     const s = this.spaces.get(`lesson:${lessonId}`);
     return s ? [...s.clients.values()].map((c) => ({ name: c.name, role: c.user.role })) : [];
   };
+
+  private lessonRooms(): LessonRoom[] {
+    return [...this.spaces.values()].filter((s): s is LessonRoom => s instanceof LessonRoom);
+  }
+
+  /** 講師がいるルーム（いなければ null） */
+  private teacherRoom(teacherId: string): LessonRoom | null {
+    return this.lessonRooms().find((r) => r.teacherId === teacherId && r.hasUser(teacherId)) ?? null;
+  }
+
+  /** このルームから見た、同じ講師のほかのルームの様子 */
+  flowFor(lessonId: string, teacherId: string, startAt: string): LessonFlow {
+    const here = this.teacherRoom(teacherId);
+    const elsewhere = here && here.info.lessonId !== lessonId ? here : null;
+    const waiting = this.lessonRooms()
+      .filter((r) => r.teacherId === teacherId && r.info.lessonId !== lessonId && r.info.startAt > startAt && r.hasRole("STUDENT") && !r.hasUser(teacherId))
+      .sort((a, b) => a.info.startAt.localeCompare(b.info.startAt))[0];
+    return {
+      teacherElsewhere: elsewhere ? { startAt: elsewhere.info.startAt, endAt: elsewhere.info.endAt } : null,
+      nextWaiting: waiting ? { startAt: waiting.info.startAt, studentName: waiting.info.studentName, subjectName: waiting.info.subjectName } : null,
+    };
+  }
+
+  /** 講師のルームの出入りがあったら、その講師のルームすべてに様子を知らせる（変わったときだけ） */
+  refreshFlow(teacherId: string) {
+    for (const r of this.lessonRooms()) if (r.teacherId === teacherId) r.pushFlow();
+  }
 
   studyPeople() {
     const s = this.spaces.get("study");

@@ -179,6 +179,40 @@ const track = async (code: string) => {
 };
 
 describe("リフレクションのルーム", () => {
+  it("前の授業が延びたとき: 次の生徒には「講師は前の授業が延びています」、講師には「次の生徒が待っています」。そろった時刻が開始", async () => {
+    // 前の授業（17:30〜18:00）に講師がまだいる。今は 18:05
+    const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
+    const s2lesson = await db.lesson.create({
+      data: { startAt: at("2026-12-15", "17:30"), endAt: START, studentId: ids.s2, subjectId: math.id, teacherId: ids.t1, status: "CONFIRMED" },
+    });
+    clock.set(at("2026-12-15", "17:50"));
+    const t = await track("101");
+    t.send({ t: "join", channel: `lesson:${s2lesson.id}` });
+    await t.next("joined");
+    clock.set(at("2026-12-15", "18:05"));
+
+    const s = await track("01");
+    s.send({ t: "join", channel: `lesson:${ids.lesson}` });
+    await s.next("joined");
+    const f = await s.next("flow");
+    expect(f.flow.teacherElsewhere?.startAt).toBe(at("2026-12-15", "17:30").toISOString());
+    expect(f.flow.startedAt).toBeNull();
+    const tf = await t.next("flow", (m) => m.flow.nextWaiting !== null);
+    expect(tf.flow.nextWaiting).toMatchObject({ subjectName: "数学", startAt: START.toISOString() });
+
+    // 入る前の画面にも出る
+    const v = (await app.inject({ method: "GET", url: `/api/rooms/lessons/${ids.lesson}`, headers: { cookie: `sid=${await sid("01")}` } })).json() as LessonRoomView;
+    expect(v.flow.teacherElsewhere).not.toBeNull();
+
+    // 講師が 18:12 に移ってくる → 開始は 18:12
+    clock.set(at("2026-12-15", "18:12"));
+    t.send({ t: "join", channel: `lesson:${ids.lesson}` });
+    await t.next("joined", (m) => m.channel === `lesson:${ids.lesson}`);
+    const started = await s.next("flow", (m) => !!m.flow.startedAt);
+    expect(started.flow.startedAt).toBe(at("2026-12-15", "18:12").toISOString());
+    expect(started.flow.teacherElsewhere).toBeNull();
+  });
+
   it("入る前の画面: 担当の生徒・講師・塾長は見られる。ほかの生徒は 403", async () => {
     const get = async (code: string) =>
       app.inject({ method: "GET", url: `/api/rooms/lessons/${ids.lesson}`, headers: { cookie: `sid=${await sid(code)}` } });

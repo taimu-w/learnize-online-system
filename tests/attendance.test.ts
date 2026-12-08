@@ -3,6 +3,7 @@ import { adminClient, resetData, setupTestApp, userClient, TEST_BIRTH } from "./
 import { jstDateTime } from "../src/shared/time.js";
 import { getOrCreateWeek } from "../src/server/admin/weeks.js";
 import { computeAttendance } from "../src/server/attendance/service.js";
+import { roomTimes } from "../src/server/attendance/room-times.js";
 import type { AttendanceView } from "../src/shared/attendance-types.js";
 
 const { db, clock, app } = await setupTestApp();
@@ -122,14 +123,83 @@ describe("勤怠の画面とAPI", () => {
     await mk(at("2026-12-12", "17:00"), { status: "ABSENT", absenceReportedAt: at("2026-12-11", "10:00") });
     const detail = await admin("GET", "/api/admin/attendance.csv?from=2026-12-01&to=2026-12-31&type=detail");
     expect(detail.headers["content-type"]).toContain("text/csv");
-    expect(detail.body.startsWith("﻿日付,開始,予定終了,実際の終了,講師コード")).toBe(true);
+    expect(detail.body.startsWith("﻿日付,開始,予定終了,実際の開始,開始の遅れ（分）,実際の終了,延長の記録,講師コード")).toBe(true);
     const lines = detail.body.trim().split("\r\n");
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toContain("2026-12-12,17:00,17:30,,101,佐藤 一郎,01,山田 花子,数学,リフレクション,欠席,欠席（減らす）,30,0,0,,0,");
-    expect(lines[2]).toContain("2026-12-13,20:00,20:30,20:40,101");
+    expect(lines[1]).toContain("2026-12-12,17:00,17:30,,,,,101,佐藤 一郎,01,山田 花子,数学,リフレクション,欠席,欠席（減らす）,30,0,0,,0,");
+    expect(lines[2]).toContain("2026-12-13,20:00,20:30,,,20:40,講師の入力,101");
     expect(lines[2]).toContain(",30,10,40,,40,");
     const sum = await admin("GET", "/api/admin/attendance.csv?from=2026-12-01&to=2026-12-31&type=summary");
     expect(sum.body).toContain("2026-12-01〜2026-12-31,101,佐藤 一郎,1,40,0:40,10,0");
     expect(sum.body).toContain(",102,鈴木 二郎,0,0,0:00,0,0");
+  });
+});
+
+describe("ルームの入退室から延長を自動で決める（Q41）", () => {
+  const lesson = { startAt: at("2026-12-14", "17:00"), endAt: at("2026-12-14", "17:30") };
+  const v = (role: "STUDENT" | "TEACHER" | "ADMIN", from: string, to: string | null) => ({
+    role,
+    enteredAt: at("2026-12-14", from),
+    leftAt: to ? at("2026-12-14", to) : null,
+  });
+  const now = at("2026-12-14", "23:00");
+
+  it("予定どおり: 遅れも延長もなし。早く入った分は数えない", () => {
+    const r = roomTimes(lesson, [v("TEACHER", "16:55", "17:30"), v("STUDENT", "16:57", "17:29")], now)!;
+    expect(r).toMatchObject({ delayMinutes: 0, extensionMinutes: 0, ongoing: false });
+    expect(r.actualStartAt).toEqual(at("2026-12-14", "17:00"));
+  });
+
+  it("生徒が残った分が延長（講師が先に出たら、講師が出たところまで）", () => {
+    expect(roomTimes(lesson, [v("TEACHER", "16:58", "17:45"), v("STUDENT", "16:59", "17:42")], now)).toMatchObject({ extensionMinutes: 12 });
+    expect(roomTimes(lesson, [v("TEACHER", "16:58", "17:36"), v("STUDENT", "16:59", "17:50")], now)).toMatchObject({ extensionMinutes: 6 });
+  });
+
+  it("前の授業が延びて講師が遅れて来た: 遅れた分は延長に数えない", () => {
+    // 講師は 17:10 に入室（前の授業が10分延びた）。授業は 17:10〜17:40 → 延長なし
+    const r = roomTimes(lesson, [v("STUDENT", "16:58", "17:40"), v("TEACHER", "17:10", "17:40")], now)!;
+    expect(r).toMatchObject({ delayMinutes: 10, extensionMinutes: 0 });
+    // さらに 5分 長引いた
+    expect(roomTimes(lesson, [v("STUDENT", "16:58", "17:45"), v("TEACHER", "17:10", "17:46")], now)).toMatchObject({ delayMinutes: 10, extensionMinutes: 5 });
+  });
+
+  it("途中で切れて入り直しても、最後にそろっていた時刻まで。塾長は数えない", () => {
+    const r = roomTimes(
+      lesson,
+      [v("TEACHER", "17:00", "17:50"), v("STUDENT", "17:00", "17:12"), v("STUDENT", "17:13", "17:38"), v("ADMIN", "17:00", "18:30")],
+      now,
+    );
+    expect(r).toMatchObject({ delayMinutes: 0, extensionMinutes: 8 });
+  });
+
+  it("講師と生徒がそろわなければ null（講師の入力を使う）", () => {
+    expect(roomTimes(lesson, [v("TEACHER", "17:00", "17:30")], now)).toBeNull();
+    expect(roomTimes(lesson, [v("TEACHER", "16:00", "16:30"), v("STUDENT", "16:10", "16:20")], now)).toBeNull();
+  });
+
+  it("勤怠: ルームの記録があれば講師の入力より先に使う", () => {
+    const base = { ...lesson, kind: "REFLECTION" as const, status: "CONFIRMED" as const, absenceReportedAt: null, attendance: { actualEndAt: at("2026-12-14", "18:00"), adminMinutes: null } };
+    const room = roomTimes(lesson, [v("STUDENT", "16:58", "17:45"), v("TEACHER", "17:10", "17:46")], now);
+    expect(computeAttendance(base, room)).toMatchObject({ minutes: 35, extensionMinutes: 5, delayMinutes: 10, extensionSource: "ROOM" });
+    expect(computeAttendance(base, null)).toMatchObject({ minutes: 60, extensionSource: "TEACHER" });
+  });
+
+  it("API: 勤怠の明細と講師の振り返りに、ルームの記録からの延長が出る。講師の入力は使わない", async () => {
+    clock.set(at("2026-12-14", "20:00"));
+    const l = await mk(at("2026-12-14", "17:00"));
+    await db.lessonRoomVisit.createMany({
+      data: [
+        { lessonId: l.id, userId: ids.s1, role: "STUDENT", enteredAt: at("2026-12-14", "16:58"), leftAt: at("2026-12-14", "17:52") },
+        { lessonId: l.id, userId: ids.t1, role: "TEACHER", enteredAt: at("2026-12-14", "17:07"), leftAt: at("2026-12-14", "17:53") },
+      ],
+    });
+    const view = (await admin("GET", "/api/admin/attendance?from=2026-12-14&to=2026-12-14")).json() as AttendanceView;
+    expect(view.rows[0]).toMatchObject({ delayMinutes: 7, extensionMinutes: 15, minutes: 45, extensionSource: "ROOM" });
+    expect(view.rows[0]!.actualEndAt).toBe(at("2026-12-14", "17:52").toISOString());
+    const put = await teacher("PUT", `/api/teacher/reflections/${l.id}`, { understanding: null, comment: "よくできた", handover: "", report: "", extensionMinutes: 60 });
+    expect(put.statusCode).toBe(200);
+    expect(await db.lessonAttendance.findUnique({ where: { lessonId: l.id } })).toBeNull();
+    const list = (await teacher("GET", "/api/reflections?mine=1")).json() as { items: { lessonId: string; extension: unknown }[] };
+    expect(list.items.find((i) => i.lessonId === l.id)!.extension).toMatchObject({ minutes: 15, locked: true, source: "ROOM", delayMinutes: 7 });
   });
 });

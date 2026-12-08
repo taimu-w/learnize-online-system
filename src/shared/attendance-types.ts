@@ -16,12 +16,21 @@ export const ATTENDANCE_RULE_LABEL: Record<AttendanceRule, string> = {
   CANCELLED: "取消（勤怠に入れない）",
 };
 
+/** 延長の記録のもと: ルームの入退室（自動） / 講師の入力（ルームを使わなかった授業） */
+export type ExtensionSource = "ROOM" | "TEACHER" | null;
+
 export interface AttendanceRow {
   lessonId: string;
   startAt: string;
   endAt: string;
-  /** 講師が入力した実際の終了時刻 */
+  /** ルームで講師と生徒がそろった時刻（ルームを使った授業だけ） */
+  actualStartAt: string | null;
+  /** 実際の終了時刻（ルームの記録か、講師の入力。予定どおりなら null） */
   actualEndAt: string | null;
+  /** 開始の遅れ（分）。前の授業が延びたときなど。延長には数えない */
+  delayMinutes: number;
+  /** 延長をどこから決めたか */
+  extensionSource: ExtensionSource;
   teacherId: string;
   teacherCode: string;
   teacherName: string;

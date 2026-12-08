@@ -88,8 +88,8 @@ describe("振り返りの記入", () => {
     att = await db.lessonAttendance.findUniqueOrThrow({ where: { lessonId: ids.l1 } });
     expect(att.actualEndAt).toEqual(jstDateTime("2026-12-14", "18:45"));
     // 講師本人と塾長には延長時間が見える。ほかの講師・生徒には見えない
-    expect((await list(t1)).items.find((i) => i.lessonId === ids.l1)!.extension).toEqual({ minutes: 15, locked: false });
-    expect((await list(admin)).items.find((i) => i.lessonId === ids.l1)!.extension).toEqual({ minutes: 15, locked: false });
+    expect((await list(t1)).items.find((i) => i.lessonId === ids.l1)!.extension).toMatchObject({ minutes: 15, locked: false, source: "TEACHER" });
+    expect((await list(admin)).items.find((i) => i.lessonId === ids.l1)!.extension).toMatchObject({ minutes: 15, locked: false, source: "TEACHER" });
     expect((await list(t2)).items.find((i) => i.lessonId === ids.l1)!.extension).toBeNull();
     expect((await list(s1)).items.find((i) => i.lessonId === ids.l1)!.extension).toBeNull();
     // まだ来ていない時刻（今は 19:00、予定の終了は 18:30）
@@ -104,7 +104,7 @@ describe("振り返りの記入", () => {
   it("塾長が勤怠を直した授業は、延長時間を変えられない（振り返りは保存できる）", async () => {
     await t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, extensionMinutes: 10 });
     expect((await admin("PUT", `/api/admin/attendance/${ids.l1}`, { minutes: 60, reason: "通信不良" })).statusCode).toBe(200);
-    expect((await list(t1)).items.find((i) => i.lessonId === ids.l1)!.extension).toEqual({ minutes: 10, locked: true });
+    expect((await list(t1)).items.find((i) => i.lessonId === ids.l1)!.extension).toMatchObject({ minutes: 10, locked: true, adminLocked: true });
     const r = await t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, extensionMinutes: 20 });
     expect(r.json().message).toContain("塾長が勤怠を直した");
     expect((await t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, comment: "直した" })).statusCode).toBe(200);
