@@ -26,6 +26,7 @@ import type { MyProfile, MyProfileUpdate } from "../shared/profile-types";
 import type { ReflectionListView, StudentReflectionInput, TeacherReflectionInput } from "../shared/reflection-types";
 import type { AttachmentUsage } from "../shared/attachment-types";
 import type { AdminRoomsView, AvatarDto, IceServersView, LessonRoomView, SpaceSettingsDto, StudySpaceView } from "../shared/room-types";
+import type { AdminSpecialView, MySpecialDto, SpecialInput, SpecialJoinResult, SpecialRoomView } from "../shared/special-types";
 import type { AdminQuestionsView, AnswerCountsView, StaffQuestion, StudentQuestion } from "../shared/question-types";
 
 export class ApiRequestError extends Error {
@@ -56,6 +57,23 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 }
 
 export const api = {
+  specials: {
+    admin: (from?: string) => request<AdminSpecialView>("GET", `/api/admin/specials${from ? `?from=${from}` : ""}`),
+    create: (input: SpecialInput) => request<{ id: string }>("POST", "/api/admin/specials", input),
+    update: (id: string, input: SpecialInput) => request<{ ok: true }>("PUT", `/api/admin/specials/${id}`, input),
+    cancel: (id: string) => request<{ ok: true }>("POST", `/api/admin/specials/${id}/cancel`),
+    remove: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/specials/${id}`),
+    mine: () => request<{ lessons: MySpecialDto[] }>("GET", "/api/specials/mine"),
+    reportAbsence: (id: string) => request<{ ok: true; late: boolean }>("POST", `/api/specials/${id}/absence`),
+    room: (id: string) => request<SpecialRoomView>("GET", `/api/specials/${id}/room`),
+    join: (id: string) => request<SpecialJoinResult>("POST", `/api/specials/${id}/join`),
+    heartbeat: (visitId: string) => request<{ ok: boolean }>("POST", `/api/specials/visits/${visitId}/heartbeat`),
+    /** 画面を閉じるときにも届くよう sendBeacon で送る */
+    leave: (visitId: string) => {
+      const url = `/api/specials/visits/${visitId}/leave`;
+      if (!navigator.sendBeacon?.(url, new Blob(["{}"], { type: "application/json" }))) void request("POST", url, {}).catch(() => {});
+    },
+  },
   rooms: {
     ice: () => request<IceServersView>("GET", "/api/rtc/ice"),
     lesson: (id: string) => request<LessonRoomView>("GET", `/api/rooms/lessons/${id}`),

@@ -57,6 +57,9 @@ services:
         sync: false
       - key: CLOUDFLARE_TURN_API_TOKEN
         sync: false
+      # 特別授業の通話 Daily（未設定ならルームは準備中）。手順は docs/rooms-setup.md
+      - key: DAILY_API_KEY
+        sync: false
       - key: MAIL_FROM_NAME
         value: オンライン学習塾
       - key: APP_URL

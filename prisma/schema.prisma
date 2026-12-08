@@ -34,10 +34,10 @@ model User {
   failedLoginCount Int       @default(0)
   lockedUntil      DateTime?
 
-  familyName     String  @default("") // 姓
-  givenName      String  @default("") // 名
-  familyNameKana String  @default("") // ふりがな（みょうじ）
-  givenNameKana  String  @default("") // ふりがな（なまえ）
+  familyName     String    @default("") // 姓
+  givenName      String    @default("") // 名
+  familyNameKana String    @default("") // ふりがな（みょうじ）
+  givenNameKana  String    @default("") // ふりがな（なまえ）
   email          String? // 通知メールの宛先
   /// 生年月日。生徒・講師はコード＋生年月日でログインする（塾長は使わない）。null ならログインできない
   birthDate      DateTime? @db.Date
@@ -49,7 +49,7 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  student StudentProfile?
+  student  StudentProfile?
   sessions Session[]
 
   // 担当
@@ -57,9 +57,9 @@ model User {
   assignmentsAsTeacher Assignment[] @relation("AssignmentTeacher")
 
   // 提出
-  teacherSubmissions   TeacherSubmission[]
-  studentSubmissions   StudentSubmission[]
-  slotStudentFilters   TeacherSlotStudent[]
+  teacherSubmissions    TeacherSubmission[]
+  studentSubmissions    StudentSubmission[]
+  slotStudentFilters    TeacherSlotStudent[]
   teacherMessageTargets TeacherMessageTarget[]
 
   weekOffs WeekOff[]
@@ -71,10 +71,10 @@ model User {
   notifications NotificationLog[]
 
   // チャット
-  chatMemberships ChatMember[]
-  chatMessages    ChatMessage[]
-  chatRoomsCreated ChatRoom[] @relation("ChatRoomCreatedBy")
-  lineLinkCode  LineLinkCode?
+  chatMemberships   ChatMember[]
+  chatMessages      ChatMessage[]
+  chatRoomsCreated  ChatRoom[]         @relation("ChatRoomCreatedBy")
+  lineLinkCode      LineLinkCode?
   emailVerification EmailVerification?
 
   // 振り返り
@@ -88,8 +88,11 @@ model User {
   questionAnswers   QuestionAnswer[]
 
   // 専用ルーム・自習室（アバター空間）
-  avatar          Avatar?
+  avatar           Avatar?
   lessonRoomVisits LessonRoomVisit[]
+  specialTaught    SpecialLesson[]        @relation("SpecialTeacher")
+  specialSeats     SpecialLessonStudent[]
+  specialVisits    SpecialRoomVisit[]
 }
 
 /// LINE 連携のコード（6桁、30分有効）。本人がアプリで出し、公式アカウントに送ると連携される
@@ -117,11 +120,11 @@ model EmailVerification {
 
 /// 生徒だけが持つ項目（アプリ内で表示する。生徒がマイページで自分で変えられる）
 model StudentProfile {
-  userId String @id
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  track  String @default("") // 文理選択
-  school String @default("") // 学校
-  grade  String @default("") // 学年（例: 高校1年、既卒生）。毎年4月に自動更新
+  userId             String @id
+  user               User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  track              String @default("") // 文理選択
+  school             String @default("") // 学校
+  grade              String @default("") // 学年（例: 高校1年、既卒生）。毎年4月に自動更新
   firstChoiceSchool  String @default("") // 第1志望校
   secondChoiceSchool String @default("") // 第2志望校
   club               String @default("") // 部活
@@ -151,6 +154,7 @@ model Subject {
   assignments     Assignment[]
   studentRequests StudentSubjectRequest[]
   lessons         Lesson[]
+  specialLessons  SpecialLesson[]
 }
 
 /// 担当: 生徒×教科×講師（同じ生徒・教科に講師複数可）
@@ -188,15 +192,15 @@ model AppSettings {
   studentDeadlineDayOffset Int    @default(-1) // 生徒の締め切り: 日曜
   studentDeadlineTime      String @default("22:00")
 
-  teacherReminderDayOffset Int    @default(-2) // 講師の催促: 土曜
-  teacherReminderTime      String @default("10:00")
-  studentReminderDayOffset Int    @default(-1) // 生徒の催促: 日曜
-  studentReminderTime      String @default("15:00")
+  teacherReminderDayOffset    Int    @default(-2) // 講師の催促: 土曜
+  teacherReminderTime         String @default("10:00")
+  studentReminderDayOffset    Int    @default(-1) // 生徒の催促: 日曜
+  studentReminderTime         String @default("15:00")
   noSubmissionNoticeDayOffset Int    @default(0) // 未提出の生徒への連絡: 月曜
   noSubmissionNoticeTime      String @default("07:00")
 
   /// 同じ時間に組めるリフレクションの最大数（部屋数）
-  maxParallelLessons Int @default(2)
+  maxParallelLessons  Int @default(2)
   /// 教科ごとの希望回数の上限（週）
   maxWeeklyPerSubject Int @default(3)
 
@@ -214,11 +218,11 @@ model AppSettings {
 
   /// 添付（画像・PDF。Cloudflare R2 の無料枠に収めるための上限）
   /// 1ファイルの大きさの上限（MB）
-  attachmentMaxFileMB     Int @default(10)
+  attachmentMaxFileMB      Int @default(10)
   /// 保存しておける合計の上限（MB）。R2 の無料枠（10GB）より小さくする
   attachmentStorageLimitMB Int @default(5000)
   /// 保存しておく日数。過ぎたら R2 から消す（仕様: 1週間、余裕があれば2週間）
-  attachmentRetentionDays Int @default(7)
+  attachmentRetentionDays  Int @default(7)
 
   /// チャット: 既読が付かないまま何時間たったらメールで知らせるか（24時間）
   chatUnreadEmailHours Int @default(24)
@@ -279,13 +283,13 @@ model TeacherSubmission {
 
 /// 講師の提出の枠ごとの内容
 model TeacherSlot {
-  id            String            @id @default(cuid())
+  id            String               @id @default(cuid())
   submissionId  String
-  submission    TeacherSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  submission    TeacherSubmission    @relation(fields: [submissionId], references: [id], onDelete: Cascade)
   /// 枠の開始日時
   startAt       DateTime
   preference    SlotPreference
-  studentFilter StudentFilter     @default(ALL)
+  studentFilter StudentFilter        @default(ALL)
   students      TeacherSlotStudent[]
 
   @@unique([submissionId, startAt])
@@ -303,9 +307,9 @@ model TeacherSlotStudent {
 
 /// 講師から生徒へのメッセージ（対象の生徒を指定できる。指定なしなら担当生徒全員）
 model TeacherMessage {
-  id           String            @id @default(cuid())
+  id           String                 @id @default(cuid())
   submissionId String
-  submission   TeacherSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  submission   TeacherSubmission      @relation(fields: [submissionId], references: [id], onDelete: Cascade)
   body         String
   targets      TeacherMessageTarget[]
 }
@@ -384,25 +388,25 @@ enum LessonStatus {
 
 /// 授業。後のリリースで勤怠・振り返り・ルームがこの id を参照する
 model Lesson {
-  id        String       @id @default(cuid())
-  weekId    String?
-  week      Week?        @relation(fields: [weekId], references: [id], onDelete: Cascade)
-  startAt   DateTime
-  endAt     DateTime
-  studentId String
-  student   User         @relation("LessonStudent", fields: [studentId], references: [id], onDelete: Cascade)
-  subjectId String
-  subject   Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  teacherId String
-  teacher   User         @relation("LessonTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
-  kind      LessonKind   @default(REFLECTION)
-  status    LessonStatus @default(TENTATIVE)
+  id                String       @id @default(cuid())
+  weekId            String?
+  week              Week?        @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  startAt           DateTime
+  endAt             DateTime
+  studentId         String
+  student           User         @relation("LessonStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId         String
+  subject           Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacherId         String
+  teacher           User         @relation("LessonTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  kind              LessonKind   @default(REFLECTION)
+  status            LessonStatus @default(TENTATIVE)
   /// 欠席連絡をした日時（1時間前より前か後かを後で勤怠に使う）
   absenceReportedAt DateTime?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
-  attendance LessonAttendance?
+  attendance        LessonAttendance?
   studentReflection StudentReflection?
   teacherReflection TeacherReflection?
   roomVisits        LessonRoomVisit[]
@@ -540,25 +544,25 @@ model QuestionAnswer {
 
 /// 通知の記録（送る予定のものも含む）。dedupeKey が同じものは二度送らない
 model NotificationLog {
-  id        String    @id @default(cuid())
-  kind      String // 例: WEEK_CONFIRMED, TEACHER_REMINDER …
-  dedupeKey String    @unique
-  userId    String?
-  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String    @id @default(cuid())
+  kind         String // 例: WEEK_CONFIRMED, TEACHER_REMINDER …
+  dedupeKey    String    @unique
+  userId       String?
+  user         User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// EMAIL / LINE
-  channel   String    @default("EMAIL")
+  channel      String    @default("EMAIL")
   /// メールの宛先。LINE で送れなかったときの送り先にもなる（空なら送れない）
-  toEmail   String
+  toEmail      String
   /// LINE の宛先（channel = LINE のとき）
   toLineUserId String?
-  subject   String    @default("")
-  body      String    @default("")
-  createdAt DateTime  @default(now())
-  sentAt    DateTime?
+  subject      String    @default("")
+  body         String    @default("")
+  createdAt    DateTime  @default(now())
+  sentAt       DateTime?
   /// PENDING（送る前）/ SENT / FAILED（3回失敗）/ NOT_CONFIGURED（Gmail未設定のため送っていない）
-  status    String    @default("PENDING")
-  attempts  Int       @default(0)
-  error     String?
+  status       String    @default("PENDING")
+  attempts     Int       @default(0)
+  error        String?
 
   @@index([status])
   @@index([createdAt])
@@ -581,15 +585,15 @@ enum ChatRoomKind {
 
 /// チャットの部屋。1対1もグループも同じ表で持つ
 model ChatRoom {
-  id          String       @id @default(cuid())
-  kind        ChatRoomKind
+  id            String       @id @default(cuid())
+  kind          ChatRoomKind
   /// グループの名前（1対1は空）
-  name        String       @default("")
+  name          String       @default("")
   /// 1対1の2人の id を並べた文字列（"小さい方:大きい方"）。同じ2人の部屋を二重に作らないため。グループは null
-  directKey   String?      @unique
-  createdById String?
-  createdBy   User?        @relation("ChatRoomCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime     @default(now())
+  directKey     String?      @unique
+  createdById   String?
+  createdBy     User?        @relation("ChatRoomCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
   /// 最後に発言があった日時（一覧の並び順）
   lastMessageAt DateTime?
 
@@ -637,27 +641,27 @@ model ChatMessage {
 /// 保存期間を過ぎたら R2 から消し、deletedAt を入れる（行は残す）。
 /// 質問や利用者が消えても行は残し（SetNull）、R2 の分は保存期間で必ず消す（消し忘れで無料枠を超えないため）
 model Attachment {
-  id          String          @id @default(cuid())
+  id            String          @id @default(cuid())
   /// R2 のキー（ファイル名は入れない）
-  storageKey  String          @unique
+  storageKey    String          @unique
   /// 元のファイル名（表示とダウンロードに使う）
-  fileName    String
-  contentType String
+  fileName      String
+  contentType   String
   /// 大きさ（バイト）
-  size        Int
-  uploaderId  String?
-  uploader    User?           @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
+  size          Int
+  uploaderId    String?
+  uploader      User?           @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
   /// どの質問・回答・チャットの発言に付けたか。どれも null なら、まだ送っていない（1日で消す）
-  questionId  String?
-  question    Question?       @relation(fields: [questionId], references: [id], onDelete: SetNull)
-  answerId    String?
-  answer      QuestionAnswer? @relation(fields: [answerId], references: [id], onDelete: SetNull)
+  questionId    String?
+  question      Question?       @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  answerId      String?
+  answer        QuestionAnswer? @relation(fields: [answerId], references: [id], onDelete: SetNull)
   /// チャットの発言に付けたとき
   chatMessageId String?
-  chatMessage   ChatMessage?  @relation(fields: [chatMessageId], references: [id], onDelete: SetNull)
-  createdAt   DateTime
+  chatMessage   ChatMessage?    @relation(fields: [chatMessageId], references: [id], onDelete: SetNull)
+  createdAt     DateTime
   /// R2 から消した日時
-  deletedAt   DateTime?
+  deletedAt     DateTime?
 
   @@index([deletedAt, createdAt])
   @@index([questionId])
@@ -669,16 +673,16 @@ model Attachment {
 
 /// 専用ルームと自習室の設定（1行だけ。id = 1）。管理画面から変更する
 model SpaceSettings {
-  id Int @id @default(1)
+  id                         Int      @id @default(1)
   /// リフレクションのルームに入れるのは、開始の何分前から（仕様: 5分）
-  roomOpenMinutesBefore      Int @default(5)
+  roomOpenMinutesBefore      Int      @default(5)
   /// 予定の終了時刻を過ぎ、生徒と講師の両方が退室してから何分で閉じるか（仕様: 20分）
-  roomCloseMinutesAfterLeave Int @default(20)
+  roomCloseMinutesAfterLeave Int      @default(20)
   /// 自習室を開く時間（曜日ごと）。[{ "weekday": 0〜6（0=日）, "open": "15:00", "close": "22:00" }]。載っていない曜日は開かない
-  studyRoomHours Json @default("[{\"weekday\":0,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":1,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":2,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":3,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":4,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":5,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":6,\"open\":\"15:00\",\"close\":\"22:00\"}]")
+  studyRoomHours             Json     @default("[{\"weekday\":0,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":1,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":2,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":3,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":4,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":5,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":6,\"open\":\"15:00\",\"close\":\"22:00\"}]")
   /// 自習室で同時に話せる人数（仕様: 3人まで）
-  studyRoomMaxTalkers Int @default(3)
-  updatedAt DateTime @updatedAt
+  studyRoomMaxTalkers        Int      @default(3)
+  updatedAt                  DateTime @updatedAt
 }
 
 /// アバターの見た目（自習室で使う）。無ければ初期の見た目
@@ -708,4 +712,67 @@ model LessonRoomVisit {
 
   @@index([lessonId])
   @@index([userId, enteredAt])
+}
+
+// ───────── 特別授業（リリース4。対象の生徒は複数、通話は Daily） ─────────
+
+/// 特別授業。日時・講師・対象生徒を塾長が自由に登録する
+model SpecialLesson {
+  id            String    @id @default(cuid())
+  title         String
+  /// 教科（任意）
+  subjectId     String?
+  subject       Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  startAt       DateTime
+  endAt         DateTime
+  teacherId     String
+  teacher       User      @relation("SpecialTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  /// 対象の生徒・講師に見せるメモ（任意）
+  note          String    @default("")
+  /// 取り消した日時（取り消した授業は勤怠に入れない）
+  cancelledAt   DateTime?
+  /// Daily のルームの名前（はじめて入るときに作る）
+  dailyRoomName String?
+  /// 塾長が勤怠を直した分と理由
+  adminMinutes  Int?
+  adminReason   String    @default("")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  students SpecialLessonStudent[]
+  visits   SpecialRoomVisit[]
+
+  @@index([startAt])
+  @@index([teacherId, startAt])
+}
+
+/// 特別授業の対象の生徒（欠席の連絡もここ）
+model SpecialLessonStudent {
+  specialLessonId   String
+  specialLesson     SpecialLesson @relation(fields: [specialLessonId], references: [id], onDelete: Cascade)
+  studentId         String
+  student           User          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  /// 欠席の連絡をした日時（欠席でなければ null）
+  absenceReportedAt DateTime?
+
+  @@id([specialLessonId, studentId])
+  @@index([studentId])
+}
+
+/// 特別授業のルームの入退室の記録（Daily のルームの画面を開いた・閉じた）
+model SpecialRoomVisit {
+  id              String        @id @default(cuid())
+  specialLessonId String
+  specialLesson   SpecialLesson @relation(fields: [specialLessonId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role            Role
+  enteredAt       DateTime
+  /// 退室した日時（入室中は null。画面からの合図が届かなかったときは、最後の合図の時刻）
+  leftAt          DateTime?
+  /// 最後に「まだいます」の合図が届いた日時
+  lastSeenAt      DateTime
+
+  @@index([specialLessonId])
+  @@index([enteredAt])
 }

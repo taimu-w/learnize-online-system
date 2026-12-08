@@ -5,6 +5,7 @@ import { formatDateTime, formatWeek } from "../format";
 import { CheckIcon, ChevronRightIcon } from "../icons";
 import { Card, Notice, SmallButton, useFlash } from "../ui";
 import { MathText } from "../MathText";
+import { MySpecialsSection } from "./MySpecialsSection";
 import type { MyLesson } from "../../shared/lesson-types";
 import { toJst } from "../../shared/time";
 
@@ -65,6 +66,7 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
     <div className="space-y-4">
       {flash && <Notice kind="success">{flash}</Notice>}
       <SubmissionStatusCard role={role} />
+      <MySpecialsSection role={role} />
       <h2 className="pt-2 text-sm font-semibold text-slate-500">確定した授業（4週間先まで）</h2>
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       {lessons.length === 0 ? (

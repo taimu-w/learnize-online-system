@@ -2,6 +2,7 @@ import "dotenv/config";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadEnv } from "./env.js";
+import { dailyApi, dailyNotConfigured } from "./rtc/daily.js";
 import { createDb } from "./db.js";
 import { buildApp } from "./app.js";
 import { ensureAdmin } from "./auth/admin-bootstrap.js";
@@ -50,6 +51,9 @@ const ice =
     ? cloudflareTurn(env.CLOUDFLARE_TURN_KEY_ID, env.CLOUDFLARE_TURN_API_TOKEN, { log: (m, e) => console.error(m, e) })
     : stunOnly;
 console.log(ice.turnConfigured ? "通話の中継に Cloudflare TURN を使います" : "Cloudflare TURN は設定されていません（CLOUDFLARE_TURN_KEY_ID・CLOUDFLARE_TURN_API_TOKEN）。通話は STUN だけでつなぎます");
+// 特別授業の通話: Daily の API キーがあればルームを作る。無ければ特別授業のルームは「準備中」
+const daily = env.DAILY_API_KEY ? dailyApi(env.DAILY_API_KEY) : dailyNotConfigured;
+console.log(daily.configured ? "特別授業の通話に Daily を使います" : "Daily は設定されていません（DAILY_API_KEY）。特別授業のルームは準備中と出ます");
 // 前の起動で閉じていないルームの入室の記録を閉じる（接続はもう切れている）
 const dangling = await closeDanglingVisits(db, clock());
 if (dangling > 0) console.log(`ルームの入室の記録 ${dangling} 件を閉じました（再起動のため）`);
@@ -64,6 +68,7 @@ const app = await buildApp({
   line,
   store,
   ice,
+  daily,
   secureCookie: env.NODE_ENV === "production",
   webRoot,
   logger: true,

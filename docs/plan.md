@@ -55,4 +55,4 @@
 
 ### リリース4（専用ルーム）・リリース6（アバター空間）
 
-✅ 2026-12-07 に実装（`docs/spec/12-rooms.md`・`docs/spec/13-study-space.md`）。特別授業の専用ルーム（Daily）は未着手（Q40）。
+✅ 2026-12-07 に実装（`docs/spec/12-rooms.md`・`docs/spec/13-study-space.md`）。特別授業の専用ルーム（Daily）は 2026-12-08 に実装（`docs/spec/14-special-lessons.md`。Daily のアカウントと API キーはユーザーが後で設定）。

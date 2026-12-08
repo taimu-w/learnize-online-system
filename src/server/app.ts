@@ -23,6 +23,8 @@ import websocket from "@fastify/websocket";
 import { roomRoutes } from "./routes/rooms.js";
 import { Hub } from "./realtime/hub.js";
 import { stunOnly, type IceProvider } from "./rtc/ice.js";
+import { dailyNotConfigured, type DailyProvider } from "./rtc/daily.js";
+import { specialRoutes } from "./routes/special.js";
 import { attachmentRoutes } from "./routes/attachments.js";
 import { notConfiguredStore, type FileStore } from "./attachments/store.js";
 import { reflectionRoutes } from "./routes/reflections.js";
@@ -58,6 +60,8 @@ export interface AppOptions {
   store?: FileStore;
   /** WebRTC の ICE サーバー（省略時は STUN だけ） */
   ice?: IceProvider;
+  /** 特別授業の通話（Daily）。省略時は使わない（ルームは「準備中」） */
+  daily?: DailyProvider;
   /** ログの出し先（リアルタイムの中継のエラー） */
   log?: (msg: string, err?: unknown) => void;
 }
@@ -72,6 +76,7 @@ export interface AppContext {
   line: LineClient;
   store: FileStore;
   ice: IceProvider;
+  daily: DailyProvider;
   /** リアルタイムの中継（ルーム・自習室） */
   hub: Hub;
 }
@@ -99,6 +104,7 @@ export async function buildApp(opts: AppOptions) {
     line: opts.line ?? notConfiguredLine,
     store: opts.store ?? notConfiguredStore,
     ice: opts.ice ?? stunOnly,
+    daily: opts.daily ?? dailyNotConfigured,
     hub: null as unknown as Hub,
   };
   ctx.hub = new Hub(ctx.db, ctx.clock, ctx.ice.turnConfigured, opts.log);
@@ -137,6 +143,7 @@ export async function buildApp(opts: AppOptions) {
   await app.register(questionRoutes(ctx), { prefix: "/api" });
   await app.register(attachmentRoutes(ctx), { prefix: "/api" });
   await app.register(roomRoutes(ctx), { prefix: "/api" });
+  await app.register(specialRoutes(ctx), { prefix: "/api" });
   app.decorate("hub", ctx.hub);
   app.addHook("onClose", async () => ctx.hub.stop());
 

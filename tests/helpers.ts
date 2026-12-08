@@ -4,6 +4,7 @@ import { ensureAdmin } from "../src/server/auth/admin-bootstrap.js";
 import { ensureDefaults } from "../src/server/bootstrap.js";
 import type { FileStore } from "../src/server/attachments/store.js";
 import { recordingNotifier } from "../src/server/notify/notifier.js";
+import type { DailyProvider } from "../src/server/rtc/daily.js";
 
 /** 時刻を自由に進められる時計 */
 export function fakeClock(start = new Date("2026-12-07T09:00:00+09:00")) {
@@ -23,11 +24,11 @@ export const ADMIN = { code: "9999", password: "admin-pass" };
 export const TEST_BIRTH_YMD = "2010-04-15";
 export const TEST_BIRTH = new Date(`${TEST_BIRTH_YMD}T00:00:00Z`);
 
-export async function setupTestApp(opts: { store?: FileStore } = {}) {
+export async function setupTestApp(opts: { store?: FileStore; daily?: DailyProvider } = {}) {
   const db: Db = createDb(process.env.TEST_DATABASE_URL!);
   const clock = fakeClock();
   const notifier = recordingNotifier();
-  const app = await buildApp({ db, clock, notifier, store: opts.store });
+  const app = await buildApp({ db, clock, notifier, store: opts.store, daily: opts.daily });
   return { db, clock, app, notifier };
 }
 

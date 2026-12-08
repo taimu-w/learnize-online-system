@@ -4,6 +4,7 @@ import { ABSENCE_DEADLINE_MINUTES } from "../lessons/service.js";
 import { addDays, jstDateTime, toJst } from "../../shared/time.js";
 import type { AttendanceRow, AttendanceRule, AttendanceTotal, AttendanceView, ExtensionSource } from "../../shared/attendance-types.js";
 import { roomTimes, type RoomTimes } from "./room-times.js";
+import { closeStaleSpecialVisits } from "../special/service.js";
 
 /**
  * 勤怠の計算（仕様書「勤怠」、docs/spec/08-attendance.md）
@@ -61,6 +62,7 @@ export function computeAttendance(l: LessonForAttendance, room: RoomTimes | null
 /** 期間（日本時間の日付、to を含む）の勤怠。teacherId を渡すとその講師だけ */
 export async function attendanceView(db: Db, from: string, to: string, now: Date, teacherId?: string): Promise<AttendanceView> {
   if (to < from) throw new AttendanceError("期間の終わりは、始まりより後にしてください");
+  await closeStaleSpecialVisits(db, now);
   const lessons = await db.lesson.findMany({
     where: {
       status: { in: ["CONFIRMED", "ABSENT", "CANCELLED"] },
@@ -98,8 +100,60 @@ export async function attendanceView(db: Db, from: string, to: string, now: Date
       minutes: c.minutes,
       adminMinutes: c.adminMinutes,
       adminReason: l.attendance?.adminReason ?? "",
+      specialLesson: false,
     };
   });
+
+  // 特別授業（SpecialLesson）。生徒が欠席しても減らさない。取り消した授業は入れない（0分）
+  const specials = await db.specialLesson.findMany({
+    where: {
+      startAt: { gte: jstDateTime(from, "00:00"), lt: jstDateTime(addDays(to, 1), "00:00"), lte: now },
+      ...(teacherId ? { teacherId } : {}),
+    },
+    include: { teacher: true, subject: true, visits: true, students: true },
+    orderBy: [{ startAt: "asc" }],
+  });
+  for (const s of specials) {
+    const room = roomTimes(s, s.visits, now);
+    const c = computeAttendance(
+      {
+        startAt: s.startAt,
+        endAt: s.endAt,
+        kind: "SPECIAL",
+        status: s.cancelledAt ? "CANCELLED" : "CONFIRMED",
+        absenceReportedAt: null,
+        attendance: { actualEndAt: null, adminMinutes: s.adminMinutes },
+      },
+      room,
+    );
+    const roomUsed = c.extensionSource === "ROOM";
+    rows.push({
+      lessonId: s.id,
+      startAt: s.startAt.toISOString(),
+      endAt: s.endAt.toISOString(),
+      actualStartAt: roomUsed ? room!.actualStartAt.toISOString() : null,
+      actualEndAt: roomUsed && c.rule === "DONE" ? room!.actualEndAt.toISOString() : null,
+      delayMinutes: c.delayMinutes,
+      extensionSource: c.extensionSource,
+      teacherId: s.teacherId,
+      teacherCode: s.teacher.loginCode,
+      teacherName: fullName(s.teacher),
+      studentCode: "",
+      studentName: `${s.title}（${s.students.length}人）`,
+      subjectName: s.subject?.name ?? "",
+      kind: "SPECIAL",
+      status: s.cancelledAt ? "CANCELLED" : "CONFIRMED",
+      rule: c.rule,
+      scheduledMinutes: c.scheduledMinutes,
+      extensionMinutes: c.extensionMinutes,
+      autoMinutes: c.autoMinutes,
+      minutes: c.minutes,
+      adminMinutes: c.adminMinutes,
+      adminReason: s.adminReason,
+      specialLesson: true,
+    });
+  }
+  rows.sort((a, b) => a.startAt.localeCompare(b.startAt));
 
   // 講師ごとの合計（その期間に授業がない講師も0で出す。講師1人のときはその人だけ）
   const teachers = await db.user.findMany({
@@ -162,10 +216,15 @@ export const extensionMinutesOf = (endAt: Date, actualEndAt: Date | null) =>
 /** 塾長が勤怠を直す（理由は必須）。minutes = null で自動の計算に戻す */
 export async function setAdminMinutes(db: Db, lessonId: string, minutes: number | null, reason: string, now: Date) {
   const lesson = await db.lesson.findUnique({ where: { id: lessonId } });
-  if (!lesson || lesson.status === "TENTATIVE") throw new AttendanceError("授業が見つかりません");
+  const special = lesson ? null : await db.specialLesson.findUnique({ where: { id: lessonId } });
+  if (!special && (!lesson || lesson.status === "TENTATIVE")) throw new AttendanceError("授業が見つかりません");
   if (minutes !== null) {
     if (!Number.isInteger(minutes) || minutes < 0 || minutes > 24 * 60) throw new AttendanceError("勤怠の分は0〜1440の整数で入力してください");
     if (!reason.trim()) throw new AttendanceError("直す理由を入力してください");
+  }
+  if (special) {
+    await db.specialLesson.update({ where: { id: lessonId }, data: minutes === null ? { adminMinutes: null, adminReason: "" } : { adminMinutes: minutes, adminReason: reason.trim() } });
+    return;
   }
   const data = minutes === null ? { adminMinutes: null, adminReason: "", adminUpdatedAt: now } : { adminMinutes: minutes, adminReason: reason.trim(), adminUpdatedAt: now };
   await db.lessonAttendance.upsert({ where: { lessonId }, update: data, create: { lessonId, ...data } });

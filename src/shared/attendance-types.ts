@@ -51,6 +51,8 @@ export interface AttendanceRow {
   /** 塾長が直した分（直していなければ null） */
   adminMinutes: number | null;
   adminReason: string;
+  /** 特別授業（塾長が登録したもの）。生徒の欄には授業の名前と人数が入る */
+  specialLesson: boolean;
 }
 
 export interface AttendanceTotal {

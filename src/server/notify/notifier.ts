@@ -28,7 +28,13 @@ export type NotifyEvent =
    * - ANSWER_RETURNED: 塾長が回答を差し戻した → 講師
    * - ANSWER_APPROVED: 塾長が回答を承認した → 生徒
    */
-  | { type: "QUESTION_SUBMITTED" | "QUESTION_ASSIGNED" | "ANSWER_SUBMITTED" | "ANSWER_RETURNED" | "ANSWER_APPROVED"; questionId: string };
+  | { type: "QUESTION_SUBMITTED" | "QUESTION_ASSIGNED" | "ANSWER_SUBMITTED" | "ANSWER_RETURNED" | "ANSWER_APPROVED"; questionId: string }
+  /**
+   * 特別授業（塾長が登録・変更・取消した → 対象の生徒と講師。外れた生徒・前の講師にも）。当日の変更は LINE 連携済みなら LINE
+   */
+  | { type: "SPECIAL_LESSON"; kind: "ADDED" | "CHANGED" | "CANCELLED"; specialLessonId: string; removedStudentIds?: string[]; previousTeacherId?: string | null }
+  /** 特別授業の欠席連絡 → 講師・塾長 */
+  | { type: "SPECIAL_ABSENCE"; specialLessonId: string; studentId: string; reportedAt: Date; late: boolean };
 
 export interface Notifier {
   notify(event: NotifyEvent): Promise<void>;

@@ -30,6 +30,8 @@ import { LineAdminPage } from "./pages/admin/LineAdminPage";
 import { TeacherAttendancePage } from "./pages/TeacherAttendancePage";
 import { LessonEditPage } from "./pages/admin/LessonEditPage";
 import { UserSettingsPage } from "./pages/UserSettingsPage";
+import { SpecialRoomPage } from "./pages/SpecialRoomPage";
+import { SpecialsPage } from "./pages/admin/SpecialsPage";
 import { LessonRoomPage } from "./pages/LessonRoomPage";
 import { StudySpacePage } from "./pages/StudySpacePage";
 import { RoomsPage } from "./pages/admin/RoomsPage";
@@ -68,6 +70,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/room/:lessonId" element={<RequireLogin><LessonRoomPage /></RequireLogin>} />
+          <Route path="/special/:id" element={<RequireLogin><SpecialRoomPage /></RequireLogin>} />
           <Route path="/study" element={<RequireLogin><StudySpacePage /></RequireLogin>} />
           <Route path="/student" element={<RequireRole role="STUDENT"><HomeLayout /></RequireRole>}>
             <Route index element={<MyLessonsPage role="STUDENT" />} />
@@ -110,6 +113,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="reflections" element={<ReflectionsPage role="ADMIN" />} />
             <Route path="questions" element={<QuestionsPage />} />
             <Route path="rooms" element={<RoomsPage />} />
+            <Route path="specials" element={<SpecialsPage />} />
             <Route path="space-settings" element={<SpaceSettingsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

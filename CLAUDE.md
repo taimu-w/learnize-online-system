@@ -65,8 +65,9 @@
 | `docs/spec/11-chat.md` | チャット（リリース5） |
 | `docs/spec/12-rooms.md` | リフレクションの専用ルーム（ビデオ・ホワイトボード・画面共有、リリース4） |
 | `docs/spec/13-study-space.md` | アバター空間（自習室、リリース6） |
-| `docs/rooms-setup.md` | 通話の中継 Cloudflare TURN の準備 |
-| `docs/future/later-releases.md` | 後のリリースの機能の元の仕様（特別授業のルームは未着手） |
+| `docs/spec/14-special-lessons.md` | 特別授業（登録・お知らせ・欠席・Daily のルーム・勤怠） |
+| `docs/rooms-setup.md` | 通話の中継 Cloudflare TURN と、特別授業の Daily の準備 |
+| `docs/future/later-releases.md` | 後のリリースの機能の元の仕様 |
 
 ## 技術スタック（承認済み）
 
@@ -86,7 +87,8 @@ TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/
 | `src/server/reflections/`・`src/server/questions/` | 振り返り・質問機能（見られる項目の出し分けはここ） |
 | `src/server/chat/` | チャット（未読のお知らせを含む） |
 | `src/server/realtime/` | WebSocket（`/api/ws`）。ルーム・自習室の合図・ホワイトボード・チャットの中継 |
-| `src/server/rooms/`・`src/server/space/`・`src/server/rtc/` | ルームの開閉と入れる人の確認、自習室（時間・会話のグループ・アバター）、ICE サーバー |
+| `src/server/rooms/`・`src/server/space/`・`src/server/rtc/` | ルームの開閉と入れる人の確認、自習室（時間・会話のグループ・アバター）、ICE サーバー、Daily（`rtc/daily.ts`） |
+| `src/server/special/` | 特別授業（登録・欠席・ルームの入退室） |
 | `src/web/rtc/`・`src/web/room/` | WebRTC（P2P）、ビデオの枠・ホワイトボード |
 | `src/server/attachments/` | 添付（R2 への保存、上限の確認、保存期間を過ぎたら削除） |
 | `src/scheduler/` | 自動調整（画面・DBに依存しない純粋な処理） |
@@ -118,5 +120,6 @@ npm run build && npm start  # 本番と同じ形で起動（http://localhost:300
 - メールは Gmail API（`GMAIL_USER`・`GMAIL_CLIENT_ID`・`GMAIL_CLIENT_SECRET`・`GMAIL_REFRESH_TOKEN`）で送る。Render の無料プランは SMTP を止めているため。値が無ければ送らず、管理画面の「通知の記録」に残るだけ。公開の手順は `docs/deploy.md`
 - 添付は Cloudflare R2（`R2_ACCOUNT_ID`・`R2_ACCESS_KEY_ID`・`R2_SECRET_ACCESS_KEY`・`R2_BUCKET`）。値が無ければ添付の欄を出さない。無料枠に収める上限は `docs/r2-setup.md`。テストはメモリの置き場所（`memoryStore`）を使う
 - 通話の中継は `CLOUDFLARE_TURN_KEY_ID`・`CLOUDFLARE_TURN_API_TOKEN`。値が無ければ STUN だけ。手順は `docs/rooms-setup.md`。ルームを試すときは `npx tsx scripts/dev-room-lesson.ts` で数分後に始まる授業を作る
+- 特別授業の通話は Daily（`DAILY_API_KEY`）。値が無ければ特別授業のルームは「準備中」（登録・お知らせ・勤怠は使える）。テストは `fakeDaily()`。手順は `docs/rooms-setup.md`
 - LINE は `LINE_CHANNEL_SECRET`・`LINE_CHANNEL_ACCESS_TOKEN`。値が無ければ LINE は使わず、通知はすべてメール。手順は `docs/line-setup.md`
 - 画面で締め切りの前後を試すときは、`.env` に `DEV_FAKE_NOW="2026-12-12T16:30:00+09:00"` のように書いて起動する（本番では無視される）。

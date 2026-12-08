@@ -65,6 +65,34 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
       if (!q.teacher) return [];
       return [{ kind: e.type, dedupeKey: key(q.teacher.id), userId: q.teacher.id, to: q.teacher.email ?? "", ...M.questionMail(e.type, fullName(q.teacher), info, appUrl) }];
     }
+    if (e.type === "SPECIAL_LESSON" || e.type === "SPECIAL_ABSENCE") {
+      const l = await db.specialLesson.findUnique({ where: { id: e.specialLessonId }, include: { subject: true, teacher: true, students: { include: { student: true } } } });
+      if (!l) return [];
+      const si: M.SpecialInfo = { title: l.title, subjectName: l.subject?.name ?? null, startAt: l.startAt, endAt: l.endAt, note: l.note };
+      const preferLine = toJst(l.startAt).dateKey === toJst(clock()).dateKey;
+      if (e.type === "SPECIAL_ABSENCE") {
+        const st = l.students.find((s) => s.studentId === e.studentId)?.student;
+        if (!st) return [];
+        const key = (who: string) => `special-absence:${l.id}:${st.id}:${who}`;
+        return [
+          { kind: "SPECIAL_ABSENCE", dedupeKey: key(l.teacher.id), userId: l.teacher.id, to: l.teacher.email ?? "", preferLine: true, ...M.specialAbsence("TEACHER", fullName(l.teacher), fullName(st), si, e.reportedAt, e.late, appUrl) },
+          { kind: "SPECIAL_ABSENCE", dedupeKey: key("admin"), userId: null, to: await adminEmail(), preferLine: true, toAdmin: true, ...M.specialAbsence("ADMIN", null, fullName(st), si, e.reportedAt, e.late, appUrl) },
+        ];
+      }
+      const key = (who: string) => `special-${e.kind.toLowerCase()}:${l.id}:${stamp}:${who}`;
+      const items: OutboxItem[] = [];
+      // 欠席の連絡をした生徒にも、変更・取消は知らせる
+      for (const s of l.students)
+        items.push({ kind: `SPECIAL_${e.kind}`, dedupeKey: key(s.studentId), userId: s.studentId, to: s.student.email ?? "", preferLine, ...M.specialChange(e.kind, "STUDENT", fullName(s.student), si, appUrl) });
+      items.push({ kind: `SPECIAL_${e.kind}`, dedupeKey: key(l.teacher.id), userId: l.teacher.id, to: l.teacher.email ?? "", preferLine, ...M.specialChange(e.kind, "TEACHER", fullName(l.teacher), si, appUrl) });
+      const removed = [...(e.removedStudentIds ?? []), ...(e.previousTeacherId ? [e.previousTeacherId] : [])];
+      if (removed.length) {
+        const users = await db.user.findMany({ where: { id: { in: removed } } });
+        for (const u of users)
+          items.push({ kind: "SPECIAL_CHANGED", dedupeKey: key(u.id), userId: u.id, to: u.email ?? "", preferLine, ...M.specialRemovedFromYou(fullName(u), si, appUrl) });
+      }
+      return items;
+    }
     if (e.type === "WEEK_CONFIRMED") {
       const week = await db.week.findUniqueOrThrow({ where: { id: e.weekId } });
       const lessons = await db.lesson.findMany({

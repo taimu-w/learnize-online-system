@@ -36,6 +36,7 @@ export const ADMIN_NAV: { group: string; items: Item[] }[] = [
       { to: "/admin/submissions", label: "提出状況", icon: InboxIcon },
       { to: "/admin/week-off", label: "今週休み", icon: PauseIcon },
       { to: "/admin/attendance", label: "勤怠", icon: ClockIcon },
+      { to: "/admin/specials", label: "特別授業", icon: VideoIcon },
     ],
   },
   {

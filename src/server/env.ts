@@ -41,6 +41,8 @@ const EnvSchema = z.object({
    */
   CLOUDFLARE_TURN_KEY_ID: z.string().optional().or(z.literal("").transform(() => undefined)),
   CLOUDFLARE_TURN_API_TOKEN: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** 特別授業の通話（Daily）。無ければ特別授業のルームは「準備中」 */
+  DAILY_API_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** メールに載せるアプリのURL（例: https://xxxx.onrender.com） */
   APP_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
 });

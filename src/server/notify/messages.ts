@@ -202,3 +202,46 @@ export function questionMail(kind: QuestionMailKind, name: string | null, q: { c
       };
   }
 }
+
+// ───────── 特別授業 ─────────
+
+export interface SpecialInfo {
+  title: string;
+  subjectName: string | null;
+  startAt: Date;
+  endAt: Date;
+  note: string;
+}
+const fmtSpecial = (l: SpecialInfo) => `${fmtDay(l.startAt)}${fmtTime(l.startAt)}〜${fmtTime(l.endAt)} ${l.title}${l.subjectName ? `（${l.subjectName}）` : ""}`;
+const SPECIAL_TITLE: Record<ChangeKind, string> = { ADDED: "特別授業のお知らせ", CHANGED: "特別授業の変更", CANCELLED: "特別授業の取消" };
+
+export function specialChange(kind: ChangeKind, who: "STUDENT" | "TEACHER", name: string, l: SpecialInfo, appUrl?: string) {
+  const head =
+    kind === "ADDED" ? "特別授業があります。" : kind === "CHANGED" ? "特別授業の内容が変わりました（変更後の内容です）。" : "特別授業が取り消されました。";
+  const lines = [head, "", `・${fmtSpecial(l)}`];
+  if (kind !== "CANCELLED" && l.note) lines.push("", l.note);
+  if (kind !== "CANCELLED") lines.push("", "当日は、アプリのホームの「特別授業」からルームに入ってください。");
+  if (kind !== "CANCELLED" && who === "STUDENT") lines.push("欠席するときは、授業の開始1時間前までにアプリから連絡してください。");
+  return { subject: `【${SPECIAL_TITLE[kind]}】${fmtDateTime(l.startAt)} ${l.title}`, text: compose(name, lines, appUrl) };
+}
+
+/** 対象から外れた生徒・前の講師へ */
+export function specialRemovedFromYou(name: string, l: SpecialInfo, appUrl?: string) {
+  return { subject: `【特別授業の変更】${fmtDateTime(l.startAt)} ${l.title}`, text: compose(name, ["次の特別授業の対象から外れました。", "", `・${fmtSpecial(l)}`], appUrl) };
+}
+
+export function specialAbsence(who: "TEACHER" | "ADMIN", name: string | null, studentName: string, l: SpecialInfo, reportedAt: Date, late: boolean, appUrl?: string) {
+  return {
+    subject: `【欠席連絡】${fmtDateTime(l.startAt)} ${l.title} ${studentName}`,
+    text: compose(
+      name,
+      [
+        `${studentName}さんから特別授業の欠席の連絡がありました。`,
+        "",
+        `・${fmtSpecial(l)}`,
+        `・連絡: ${fmtDateTime(reportedAt)}${late ? "（開始1時間を切ってからの直前の欠席）" : ""}`,
+      ],
+      appUrl,
+    ),
+  };
+}
