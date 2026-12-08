@@ -3,7 +3,8 @@ import { fullName } from "../submission/context.js";
 import { ABSENCE_DEADLINE_MINUTES } from "../lessons/service.js";
 import { addDays, jstDateTime, toJst } from "../../shared/time.js";
 import type { AttendanceRow, AttendanceRule, AttendanceTotal, AttendanceView, ExtensionSource } from "../../shared/attendance-types.js";
-import { roomTimes, type RoomTimes } from "./room-times.js";
+import { prevStudentLeftAt, roomTimes, type RoomTimes } from "./room-times.js";
+import { lessonsBefore } from "./prev-lesson.js";
 import { closeStaleSpecialVisits } from "../special/service.js";
 
 /**
@@ -73,8 +74,12 @@ export async function attendanceView(db: Db, from: string, to: string, now: Date
     orderBy: [{ startAt: "asc" }],
   });
 
+  // 前の授業が延びたかを見るための、同じ講師の授業（期間の前日の分も）
+  const teacherIds = teacherId ? [teacherId] : (await db.user.findMany({ where: { role: "TEACHER" }, select: { id: true } })).map((t) => t.id);
+  const prevs = await lessonsBefore(db, teacherIds, jstDateTime(from, "00:00"), jstDateTime(addDays(to, 1), "00:00"));
+
   const rows: AttendanceRow[] = lessons.map((l) => {
-    const room = roomTimes(l, l.roomVisits, now);
+    const room = roomTimes(l, l.roomVisits, now, prevStudentLeftAt(l, prevs, now));
     const c = computeAttendance(l, room);
     const actualEndAt = c.extensionSource === "ROOM" ? room!.actualEndAt : (l.attendance?.actualEndAt ?? null);
     return {
@@ -114,7 +119,7 @@ export async function attendanceView(db: Db, from: string, to: string, now: Date
     orderBy: [{ startAt: "asc" }],
   });
   for (const s of specials) {
-    const room = roomTimes(s, s.visits, now);
+    const room = roomTimes(s, s.visits, now, prevStudentLeftAt(s, prevs, now));
     const c = computeAttendance(
       {
         startAt: s.startAt,

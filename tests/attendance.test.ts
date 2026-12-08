@@ -3,7 +3,7 @@ import { adminClient, resetData, setupTestApp, userClient, TEST_BIRTH } from "./
 import { jstDateTime } from "../src/shared/time.js";
 import { getOrCreateWeek } from "../src/server/admin/weeks.js";
 import { computeAttendance } from "../src/server/attendance/service.js";
-import { roomTimes } from "../src/server/attendance/room-times.js";
+import { prevStudentLeftAt, roomTimes } from "../src/server/attendance/room-times.js";
 import type { AttendanceView } from "../src/shared/attendance-types.js";
 
 const { db, clock, app } = await setupTestApp();
@@ -161,6 +161,54 @@ describe("ルームの入退室から延長を自動で決める（Q41）", () =
     expect(r).toMatchObject({ delayMinutes: 10, extensionMinutes: 0 });
     // さらに 5分 長引いた
     expect(roomTimes(lesson, [v("STUDENT", "16:58", "17:45"), v("TEACHER", "17:10", "17:46")], now)).toMatchObject({ delayMinutes: 10, extensionMinutes: 5 });
+  });
+
+  it("生徒が遅れて来ても、開始は講師がいた時刻（前の授業が予定どおりのとき）", () => {
+    const r = roomTimes(lesson, [v("TEACHER", "16:58", "17:31"), v("STUDENT", "17:08", "17:31")], now)!;
+    expect(r.actualStartAt).toEqual(at("2026-12-14", "17:00"));
+    expect(r).toMatchObject({ delayMinutes: 0, extensionMinutes: 1 });
+  });
+
+  it("前の授業が延びたとき: 前の生徒の退室の1分後に始まる（講師がいれば）。講師が後から来たら来た時刻", () => {
+    const prevLeft = at("2026-12-14", "17:10");
+    // 講師は 17:09 にはもう移っていた → 17:11 開始
+    const r = roomTimes(lesson, [v("TEACHER", "17:09", "17:45"), v("STUDENT", "16:58", "17:45")], now, prevLeft)!;
+    expect(r.actualStartAt).toEqual(at("2026-12-14", "17:11"));
+    expect(r).toMatchObject({ delayMinutes: 11, extensionMinutes: 4 });
+    // 講師が 17:13 に来た → 17:13 開始
+    expect(roomTimes(lesson, [v("TEACHER", "17:13", "17:45"), v("STUDENT", "16:58", "17:45")], now, prevLeft)!.actualStartAt).toEqual(at("2026-12-14", "17:13"));
+  });
+
+  it("前の授業が延びたか: 同じ講師の、直前に終わる授業の生徒が予定の終わりより後に出たとき", () => {
+    const prev = { id: "p", teacherId: "t", startAt: at("2026-12-14", "16:30"), endAt: at("2026-12-14", "17:00") };
+    const me = { id: "m", teacherId: "t", startAt: at("2026-12-14", "17:00") };
+    expect(prevStudentLeftAt(me, [{ ...prev, visits: [v("STUDENT", "16:30", "17:10")] }], now)).toEqual(at("2026-12-14", "17:10"));
+    // 予定どおりに出た・ほかの講師の授業 → null
+    expect(prevStudentLeftAt(me, [{ ...prev, visits: [v("STUDENT", "16:30", "16:59")] }], now)).toBeNull();
+    expect(prevStudentLeftAt(me, [{ ...prev, teacherId: "x", visits: [v("STUDENT", "16:30", "17:10")] }], now)).toBeNull();
+    // まだ前の生徒がいる → 今
+    expect(prevStudentLeftAt(me, [{ ...prev, visits: [v("STUDENT", "16:30", null)] }], at("2026-12-14", "17:05"))).toEqual(at("2026-12-14", "17:05"));
+  });
+
+  it("API: 前の授業が延びた分は、次の授業の開始の遅れになる（延長に二重に数えない）", async () => {
+    clock.set(at("2026-12-14", "20:00"));
+    const a = await mk(at("2026-12-14", "16:30"));
+    const b = await mk(at("2026-12-14", "17:00"));
+    await db.lesson.update({ where: { id: a.id }, data: { endAt: at("2026-12-14", "17:00") } });
+    await db.lessonRoomVisit.createMany({
+      data: [
+        { lessonId: a.id, userId: ids.t1, role: "TEACHER", enteredAt: at("2026-12-14", "16:29"), leftAt: at("2026-12-14", "17:10") },
+        { lessonId: a.id, userId: ids.s1, role: "STUDENT", enteredAt: at("2026-12-14", "16:29"), leftAt: at("2026-12-14", "17:10") },
+        { lessonId: b.id, userId: ids.t1, role: "TEACHER", enteredAt: at("2026-12-14", "17:10"), leftAt: at("2026-12-14", "17:45") },
+        { lessonId: b.id, userId: ids.s1, role: "STUDENT", enteredAt: at("2026-12-14", "16:58"), leftAt: at("2026-12-14", "17:45") },
+      ],
+    });
+    const view = (await admin("GET", "/api/admin/attendance?from=2026-12-14&to=2026-12-14")).json() as AttendanceView;
+    const ra = view.rows.find((r) => r.lessonId === a.id)!;
+    const rb = view.rows.find((r) => r.lessonId === b.id)!;
+    expect(ra).toMatchObject({ extensionMinutes: 10, minutes: 40 });
+    expect(rb).toMatchObject({ delayMinutes: 11, extensionMinutes: 4 });
+    expect(rb.actualStartAt).toBe(at("2026-12-14", "17:11").toISOString());
   });
 
   it("途中で切れて入り直しても、最後にそろっていた時刻まで。塾長は数えない", () => {

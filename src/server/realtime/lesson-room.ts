@@ -11,7 +11,8 @@ import type { Client, Hub, Space } from "./hub.js";
 import { closeVisit, openVisit } from "../rooms/service.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { roomWindow } from "../rooms/window.js";
-import { roomTimes } from "../attendance/room-times.js";
+import { actualStartOf } from "../attendance/room-times.js";
+import { prevStudentLeftFor } from "../attendance/prev-lesson.js";
 
 /** 誰もいないまま、これだけたったら片付ける（ルームが閉じていなくても。ボードとチャットは消える） */
 const DISPOSE_EMPTY_MS = 3 * 60 * 60_000;
@@ -25,9 +26,7 @@ export class LessonRoom implements Space {
   private emptySince: Date | null = null;
 
   private lastFlow = "";
-  /** 講師と生徒の両方がいる間、そろった時刻 */
-  private bothSince: Date | null = null;
-  /** 授業が始まった時刻（予定の開始以降で、講師と生徒がそろった時刻） */
+  /** 授業が始まった時刻（予定の開始以降で講師がいた時刻。前の授業が延びたときは、前の生徒の退室の1分後から。room-times.ts） */
   startedAt: Date | null = null;
 
   constructor(
@@ -49,25 +48,23 @@ export class LessonRoom implements Space {
 
   /** ルームを作ったとき: 前の入退室の記録から、始まった時刻を読む（サーバーの再起動のあと） */
   async init(now: Date) {
-    const visits = await this.hub.db.lessonRoomVisit.findMany({ where: { lessonId: this.info.lessonId } });
-    const t = roomTimes({ startAt: new Date(this.info.startAt), endAt: new Date(this.info.endAt) }, visits, now);
-    this.startedAt ??= t?.actualStartAt ?? null;
+    await this.updateStarted(now, false);
   }
 
-  /** 講師と生徒がそろったか・欠けたかを見て、始まった時刻を決める */
-  private updateStarted(now: Date) {
-    const both = this.hasRole("TEACHER") && this.hasRole("STUDENT");
-    if (!both) {
-      this.bothSince = null;
-      return;
-    }
-    this.bothSince ??= now;
-    const start = new Date(this.info.startAt);
-    if (!this.startedAt && now >= start) {
-      this.startedAt = this.bothSince > start ? this.bothSince : start;
-      this.lastFlow = "";
-      this.pushFlow();
-    }
+  /** 入退室の記録から、始まった時刻を決める（勤怠と同じ決め方） */
+  private async updateStarted(now: Date, push = true) {
+    if (this.startedAt) return;
+    const startAt = new Date(this.info.startAt);
+    if (now < startAt) return;
+    const visits = await this.hub.db.lessonRoomVisit.findMany({ where: { lessonId: this.info.lessonId } });
+    if (!visits.some((v) => v.role === "TEACHER")) return;
+    const prev = await prevStudentLeftFor(this.hub.db, { id: this.info.lessonId, teacherId: this.teacherId, startAt }, now);
+    const s = actualStartOf({ startAt }, visits, now, prev);
+    if (!s || this.startedAt) return;
+    this.startedAt = s;
+    if (!push) return;
+    this.lastFlow = "";
+    this.pushFlow();
   }
 
   /** 前後の授業の様子を、変わっていれば全員に（to を渡すとその人にだけ必ず）送る */
@@ -118,7 +115,7 @@ export class LessonRoom implements Space {
     this.broadcast({ t: "peer-join", peer: this.peerInfo(c) }, c);
     this.pushFlow(c);
     this.hub.refreshFlow(this.teacherId);
-    this.updateStarted(now);
+    await this.updateStarted(now);
   }
 
   async remove(c: Client, now: Date) {
@@ -126,7 +123,6 @@ export class LessonRoom implements Space {
     if (this.clients.size === 0) this.emptySince = now;
     this.broadcast({ t: "peer-leave", id: c.id });
     this.hub.refreshFlow(this.teacherId);
-    this.updateStarted(now);
     const visit = this.visits.get(c.id);
     this.visits.delete(c.id);
     if (visit) await closeVisit(this.hub.db, await visit, now);
@@ -184,7 +180,7 @@ export class LessonRoom implements Space {
   }
 
   async tick(now: Date) {
-    this.updateStarted(now);
+    await this.updateStarted(now);
     if (this.clients.size > 0 || !this.emptySince) return false;
     if (now.getTime() - this.emptySince.getTime() > DISPOSE_EMPTY_MS) return true;
     // ルームが閉じたら片付ける（ボードとチャットも消える）

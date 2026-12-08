@@ -3,7 +3,8 @@ import type { Db } from "../db.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { fullName } from "../submission/context.js";
 import { AttendanceError, extensionEndAt, extensionMinutesOf } from "../attendance/service.js";
-import { roomTimes } from "../attendance/room-times.js";
+import { prevStudentLeftAt, roomTimes, type LessonForPrev } from "../attendance/room-times.js";
+import { lessonsBefore, prevStudentLeftFor } from "../attendance/prev-lesson.js";
 import type {
   ReflectionItem,
   ReflectionListView,
@@ -81,7 +82,11 @@ export async function listReflections(db: Db, viewer: Viewer, now: Date, q: Refl
     take: PAGE_SIZE + 1,
   });
   const page = lessons.slice(0, PAGE_SIZE);
-  const items = page.map((l) => toItem(l, viewer, now));
+  // 前の授業が延びたかを見る（実際の開始の決め方。room-times.ts）
+  const prevs = page.length
+    ? await lessonsBefore(db, [...new Set(page.map((l) => l.teacherId))], page[page.length - 1]!.startAt, page[0]!.startAt)
+    : [];
+  const items = page.map((l) => toItem(l, viewer, now, prevs));
 
   let students: ReflectionListView["students"] = [];
   if (viewer.role !== "STUDENT") {
@@ -113,15 +118,15 @@ type LessonWithReflections = Prisma.LessonGetPayload<{
 }>;
 
 /** 延長時間の欄: ルームを使った授業は入退室から自動（講師は確認だけ）。使わなかった授業は講師が入れる */
-function extensionView(l: LessonWithReflections, now: Date): NonNullable<ReflectionItem["extension"]> {
+function extensionView(l: LessonWithReflections, now: Date, prevs: LessonForPrev[]): NonNullable<ReflectionItem["extension"]> {
   const adminLocked = l.attendance?.adminMinutes != null;
-  const room = roomTimes(l, l.roomVisits, now);
+  const room = roomTimes(l, l.roomVisits, now, prevStudentLeftAt(l, prevs, now));
   if (room) return { minutes: room.extensionMinutes, locked: true, source: "ROOM", delayMinutes: room.delayMinutes, adminLocked };
   return { minutes: extensionMinutesOf(l.endAt, l.attendance?.actualEndAt ?? null), locked: adminLocked, source: l.attendance?.actualEndAt ? "TEACHER" : null, delayMinutes: 0, adminLocked };
 }
 
 /** 役割に応じて、見られる項目だけにする */
-function toItem(l: LessonWithReflections, viewer: Viewer, now: Date): ReflectionItem {
+function toItem(l: LessonWithReflections, viewer: Viewer, now: Date, prevs: LessonForPrev[]): ReflectionItem {
   const isStudent = viewer.role === "STUDENT";
   const sr = l.studentReflection;
   const tr = l.teacherReflection;
@@ -153,7 +158,7 @@ function toItem(l: LessonWithReflections, viewer: Viewer, now: Date): Reflection
     // 延長時間は、その授業の講師と塾長だけ
     extension:
       viewer.role === "ADMIN" || (viewer.role === "TEACHER" && l.teacherId === viewer.id)
-        ? extensionView(l, now)
+        ? extensionView(l, now, prevs)
         : null,
     canWriteStudent: isStudent && l.studentId === viewer.id && writable(l, now),
     canWriteTeacher: viewer.role === "TEACHER" && l.teacherId === viewer.id && writable(l, now),
@@ -190,7 +195,7 @@ export async function saveTeacherReflection(db: Db, teacherId: string, lessonId:
   };
   const reflection = db.teacherReflection.upsert({ where: { lessonId }, update: data, create: { lessonId, ...data } });
   // ルームを使った授業は、延長を入退室から自動で決める（講師の入力は使わない）
-  if (input.extensionMinutes === undefined || roomTimes(lesson, lesson.roomVisits, now)) {
+  if (input.extensionMinutes === undefined || roomTimes(lesson, lesson.roomVisits, now, await prevStudentLeftFor(db, lesson, now))) {
     await reflection;
     return;
   }
