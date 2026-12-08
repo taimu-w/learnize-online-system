@@ -6,12 +6,12 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
-import { useAuth } from "../auth";
+import { homePath, useAuth } from "../auth";
 import { formatDateTime } from "../format";
 import { MathText } from "../MathText";
 import { RealtimeSocket, type SocketStatus } from "../rtc/socket";
 import { canShareScreen, getLocalMedia, PeerMesh, preferredDevice, setPreferredDevice, type RemoteMedia } from "../rtc/mesh";
-import { ControlButton, DevicePicker, MicMeter, StreamAudio, StreamVideo, useSpeaking, VideoTile } from "../room/media-ui";
+import { ControlButton, DevicePicker, LESSON_REACTIONS, MicMeter, ReactionPicker, StreamAudio, StreamVideo, useSpeaking, VideoTile } from "../room/media-ui";
 import { Whiteboard } from "../room/Whiteboard";
 import { applyWbOp, emptyBoard, type WbBoard, type WbItem, type WbOp } from "../../shared/whiteboard";
 import type { LessonFlow, LessonRoomInfo, MediaState, PeerInfo, RoomChatMessage, ServerMsg } from "../../shared/realtime-types";
@@ -19,10 +19,9 @@ import type { LessonRoomView } from "../../shared/room-types";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
 import { personName } from "../../shared/names";
 import { jstHHMM } from "../../shared/time";
+import { usePolling } from "../usePolling";
 
-function backPath(role: Role) {
-  return role === "ADMIN" ? "/admin/rooms" : role === "TEACHER" ? "/teacher" : "/student";
-}
+const backPath = (role: Role) => homePath(role, "/admin/rooms");
 
 export function LessonRoomPage() {
   const { lessonId = "" } = useParams();
@@ -43,12 +42,8 @@ export function LessonRoomPage() {
       })
       .catch((e) => setError((e as Error).message));
   }, [lessonId]);
-  useEffect(() => {
-    load();
-    if (joined) return;
-    const t = setInterval(load, 15_000);
-    return () => clearInterval(t);
-  }, [load, joined]);
+  useEffect(load, [load, joined]);
+  usePolling(load, 15_000, !joined);
 
   if (!me) return null;
   if (ended)
@@ -630,39 +625,11 @@ function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: 
         >
           💬
         </ControlButton>
-        <ReactionPicker onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
+        <ReactionPicker emojis={LESSON_REACTIONS} onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
         <ControlButton danger onClick={leave} label="退室">
           🚪
         </ControlButton>
       </footer>
-    </div>
-  );
-}
-
-function ReactionPicker({ onPick }: { onPick: (emoji: string) => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="relative">
-      <ControlButton onClick={() => setOpen(!open)} label="リアクション">
-        👍
-      </ControlButton>
-      {open && (
-        <div className="absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 gap-1 rounded-xl bg-slate-800 p-1.5 shadow-lg ring-1 ring-slate-700">
-          {["👍", "👏", "🙋", "❓", "😊", "💡"].map((e) => (
-            <button
-              key={e}
-              type="button"
-              className="rounded-lg px-1.5 py-1 text-2xl hover:bg-slate-700"
-              onClick={() => {
-                onPick(e);
-                setOpen(false);
-              }}
-            >
-              {e}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

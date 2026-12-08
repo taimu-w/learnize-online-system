@@ -3,6 +3,7 @@ import { api } from "../api";
 import { formatDateTime } from "../format";
 import { Card, Notice, SmallButton } from "../ui";
 import type { MyLineView } from "../../shared/line-types";
+import { usePolling } from "../usePolling";
 
 /** 自分の LINE 連携（生徒・講師・塾長で共通）。友だち追加 → コードを出す → LINE でコードを送る */
 export function LineLinkCard({ role }: { role: "STUDENT" | "TEACHER" | "ADMIN" }) {
@@ -14,11 +15,7 @@ export function LineLinkCard({ role }: { role: "STUDENT" | "TEACHER" | "ADMIN" }
   useEffect(load, [load]);
 
   // コードを出しているあいだは、連携できたかを数秒ごとに確かめる
-  useEffect(() => {
-    if (!v?.code || v.linked) return;
-    const t = setInterval(load, 4000);
-    return () => clearInterval(t);
-  }, [v?.code, v?.linked, load]);
+  usePolling(load, 4000, !!v?.code && !v.linked);
 
   if (!v) return msg ? <Notice kind="error">{msg.text}</Notice> : <p className="text-slate-500">読み込み中…</p>;
 

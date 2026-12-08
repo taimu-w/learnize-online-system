@@ -214,3 +214,37 @@ export function DevicePicker({ kind, value, refreshKey, onChange, light = false 
     </label>
   );
 }
+
+/** ルームで使うリアクション */
+export const LESSON_REACTIONS = ["👍", "👏", "🙋", "❓", "😊", "💡"];
+/** 自習室で使うリアクション */
+export const STUDY_REACTIONS = ["👋", "👍", "☕", "🔥", "🙏", "😊"];
+
+/** リアクションのボタン。押すと絵文字の一覧が上に開き、選ぶと閉じる */
+export function ReactionPicker({ emojis, icon = emojis[0], onPick }: { emojis: string[]; icon?: string; onPick: (emoji: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
+      <ControlButton onClick={() => setOpen(!open)} label="リアクション">
+        {icon}
+      </ControlButton>
+      {open && (
+        <div className="absolute bottom-full left-1/2 z-20 mb-2 flex -translate-x-1/2 gap-1 rounded-xl bg-slate-800 p-1.5 shadow-lg ring-1 ring-slate-700">
+          {emojis.map((e) => (
+            <button
+              key={e}
+              type="button"
+              className="rounded-lg px-1.5 py-1 text-2xl hover:bg-slate-700"
+              onClick={() => {
+                onPick(e);
+                setOpen(false);
+              }}
+            >
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

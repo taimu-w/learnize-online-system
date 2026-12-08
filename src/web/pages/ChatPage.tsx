@@ -9,6 +9,7 @@ import { AttachmentList, AttachmentPicker } from "../Attachments";
 import { UnreadBadge } from "../chat/useChatUnread";
 import type { AttachmentDto } from "../../shared/attachment-types";
 import { ROLE_LABEL } from "../../shared/roles";
+import { usePolling } from "../usePolling";
 import {
   CHAT_GROUP_NAME_MAX_LENGTH,
   CHAT_MESSAGE_MAX_LENGTH,
@@ -22,22 +23,6 @@ import {
 const ROOM_POLL_MS = 5_000;
 /** 一覧を読み直す間隔 */
 const LIST_POLL_MS = 15_000;
-
-function usePolling(fn: () => void, ms: number) {
-  const ref = useRef(fn);
-  ref.current = fn;
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (document.visibilityState !== "hidden") ref.current();
-    }, ms);
-    const onVisible = () => document.visibilityState === "visible" && ref.current();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [ms]);
-}
 
 /** 生徒・講師・塾長のチャット。basePath は /student/chat など */
 export function ChatPage({ basePath }: { basePath: string }) {

@@ -5,10 +5,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { useAuth } from "../auth";
+import { homePath, useAuth } from "../auth";
 import { RealtimeSocket, type SocketStatus } from "../rtc/socket";
 import { getLocalMedia, PeerMesh, preferredDevice, setPreferredDevice, type RemoteMedia } from "../rtc/mesh";
-import { ControlButton, DevicePicker, StreamAudio, useSpeaking } from "../room/media-ui";
+import { ControlButton, DevicePicker, ReactionPicker, STUDY_REACTIONS, StreamAudio, useSpeaking } from "../room/media-ui";
 import type { StudySpaceView } from "../../shared/room-types";
 import type { PeerInfo, ServerMsg } from "../../shared/realtime-types";
 import { DOOR_SLOTS, DOOR_WALL_ROW, TILE, doorRect, findPath, MAP_HEIGHT, MAP_WIDTH, SEATS, seatAt, stepToward, TALK_RADIUS, zoneAt, ZONES, type Dir } from "../../shared/study-map";
@@ -18,8 +18,9 @@ import { ART, backgrounds, dirOf, doorSprite, furnitureProps } from "../room/pix
 import { AvatarEditor, AvatarFace } from "../room/AvatarParts";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
 import { jstHHMM, toJst, WEEKDAY_LABELS } from "../../shared/time";
+import { usePolling } from "../usePolling";
 
-const homeOf = (role: Role) => (role === "ADMIN" ? "/admin/rooms" : role === "TEACHER" ? "/teacher" : "/student");
+const homeOf = (role: Role) => homePath(role, "/admin/rooms");
 
 export function StudySpacePage() {
   const { me } = useAuth();
@@ -37,12 +38,8 @@ export function StudySpacePage() {
       })
       .catch((e) => setError((e as Error).message));
   }, []);
-  useEffect(() => {
-    load();
-    if (inside) return;
-    const t = setInterval(load, 20_000);
-    return () => clearInterval(t);
-  }, [load, inside]);
+  useEffect(load, [load, inside]);
+  usePolling(load, 20_000, !inside);
   if (!me) return null;
   if (inside && v)
     return (
@@ -842,7 +839,7 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
         <ControlButton on={!quiet} onClick={() => setQuiet(!quiet)} label={quiet ? "話さない" : "話せる"}>
           {quiet ? "🤫" : "💬"}
         </ControlButton>
-        <StudyReactions onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
+        <ReactionPicker emojis={STUDY_REACTIONS} icon="👋" onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
         <ControlButton on={panel} onClick={() => setPanel(!panel)} label="いる人">
           👥
         </ControlButton>
@@ -850,34 +847,6 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
           🚪
         </ControlButton>
       </footer>
-    </div>
-  );
-}
-
-function StudyReactions({ onPick }: { onPick: (emoji: string) => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="relative">
-      <ControlButton onClick={() => setOpen(!open)} label="リアクション">
-        👋
-      </ControlButton>
-      {open && (
-        <div className="absolute bottom-full left-1/2 z-20 mb-2 flex -translate-x-1/2 gap-1 rounded-xl bg-slate-800 p-1.5 shadow-lg ring-1 ring-slate-700">
-          {["👋", "👍", "☕", "🔥", "🙏", "😊"].map((e) => (
-            <button
-              key={e}
-              type="button"
-              className="rounded-lg px-1.5 py-1 text-2xl hover:bg-slate-700"
-              onClick={() => {
-                onPick(e);
-                setOpen(false);
-              }}
-            >
-              {e}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

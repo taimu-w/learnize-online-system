@@ -6,6 +6,7 @@ import { Card, Notice } from "../../ui";
 import { addDays, jstHHMM, toJst } from "../../../shared/time";
 import { ROLE_LABEL } from "../../../shared/roles";
 import type { AdminRoomRow, AdminRoomsView } from "../../../shared/room-types";
+import { usePolling } from "../../usePolling";
 
 function StateBadge({ r }: { r: AdminRoomRow }) {
   if (r.lessonStatus === "ABSENT") return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">欠席</span>;
@@ -31,11 +32,8 @@ export function RoomsPage() {
       })
       .catch((e) => setError((e as Error).message));
   }, [date]);
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 10_000);
-    return () => clearInterval(t);
-  }, [load]);
+  useEffect(load, [load]);
+  usePolling(load, 10_000);
   const d = formatDay(date);
 
   return (

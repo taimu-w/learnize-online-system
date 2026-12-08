@@ -6,15 +6,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
-import { useAuth } from "../auth";
+import { homePath, useAuth } from "../auth";
 import { formatDateTime } from "../format";
 import { Card, Notice } from "../ui";
 import type { SpecialJoinResult, SpecialRoomView } from "../../shared/special-types";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
 import { jstHHMM } from "../../shared/time";
+import { usePolling } from "../usePolling";
 
 const HEARTBEAT_MS = 30_000;
-const backPath = (role: Role) => (role === "ADMIN" ? "/admin/specials" : role === "TEACHER" ? "/teacher" : "/student");
+const backPath = (role: Role) => homePath(role, "/admin/specials");
 
 export function SpecialRoomPage() {
   const { id = "" } = useParams();
@@ -36,11 +37,9 @@ export function SpecialRoomPage() {
       .catch((e) => setError((e as Error).message));
   }, [id]);
   useEffect(() => {
-    if (call) return;
-    load();
-    const t = setInterval(load, 15_000);
-    return () => clearInterval(t);
+    if (!call) load();
   }, [load, call]);
+  usePolling(load, 15_000, !call);
 
   // 入っている間: 30秒ごとに合図。画面を閉じたら退室の合図
   useEffect(() => {
