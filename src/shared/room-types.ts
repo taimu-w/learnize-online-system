@@ -1,5 +1,6 @@
-import type { LessonFlow } from "./realtime-types.js";
 /** 専用ルーム・自習室（画面とサーバーで共通の型） */
+import type { AvatarLook } from "./avatar-look.js";
+import type { LessonFlow } from "./realtime-types.js";
 import type { Role } from "./roles.js";
 
 export interface StudyHourDto {
@@ -78,9 +79,7 @@ export interface AdminRoomsView {
   turnConfigured: boolean;
 }
 
-export interface AvatarDto {
-  color: string;
-  emoji: string;
+export interface AvatarDto extends AvatarLook {
   nickname: string;
   /** 名前（nickname が空のときに出す） */
   defaultName: string;
@@ -105,5 +104,3 @@ export interface IceServersView {
   turn: boolean;
 }
 
-export const AVATAR_COLORS = ["#0ea5e9", "#22c55e", "#f97316", "#ec4899", "#8b5cf6", "#eab308", "#14b8a6", "#ef4444", "#64748b"] as const;
-export const AVATAR_EMOJIS = ["", "😀", "😎", "🤓", "🐱", "🐶", "🐰", "🐻", "🐼", "🦊", "🐸", "🐧", "🌟", "📚", "✏️", "🎧"] as const;

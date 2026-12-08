@@ -26,6 +26,7 @@ import type { MyProfile, MyProfileUpdate } from "../shared/profile-types";
 import type { ReflectionListView, StudentReflectionInput, TeacherReflectionInput } from "../shared/reflection-types";
 import type { AttachmentUsage } from "../shared/attachment-types";
 import type { AdminRoomsView, AvatarDto, IceServersView, LessonRoomView, SpaceSettingsDto, StudySpaceView } from "../shared/room-types";
+import type { AvatarLook } from "../shared/avatar-look";
 import type { AdminSpecialView, MySpecialDto, SpecialInput, SpecialJoinResult, SpecialRoomView } from "../shared/special-types";
 import type { AdminQuestionsView, AnswerCountsView, StaffQuestion, StudentQuestion } from "../shared/question-types";
 
@@ -80,7 +81,7 @@ export const api = {
     mine: () => request<{ rooms: { lessonId: string; label: string; startAt: string; state: "before" | "open" | "closed"; opensAt: string }[] }>("GET", "/api/rooms/mine"),
     study: () => request<StudySpaceView>("GET", "/api/study"),
     avatar: () => request<AvatarDto>("GET", "/api/me/avatar"),
-    saveAvatar: (input: { color: string; emoji: string; nickname: string }) => request<AvatarDto>("PUT", "/api/me/avatar", input),
+    saveAvatar: (input: AvatarLook & { nickname: string }) => request<AvatarDto>("PUT", "/api/me/avatar", input),
     admin: (date?: string) => request<AdminRoomsView>("GET", `/api/admin/rooms${date ? `?date=${date}` : ""}`),
     spaceSettings: () => request<SpaceSettingsDto>("GET", "/api/admin/space-settings"),
     saveSpaceSettings: (s: SpaceSettingsDto) => request<SpaceSettingsDto>("PUT", "/api/admin/space-settings", s),

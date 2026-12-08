@@ -1,15 +1,19 @@
 /**
  * 自習室（アバター空間）の地図。画面とサーバーで共通。
- * 座標は論理座標（横 MAP_WIDTH × 縦 MAP_HEIGHT）。
+ * 32×32 のタイル（ドット絵では 16×16）を 50×32 並べた、上から見たゲームのような地図。
+ * 座標は論理座標（横 MAP_WIDTH × 縦 MAP_HEIGHT）。アバターの位置は足もと。
  */
-export const MAP_WIDTH = 1600;
-export const MAP_HEIGHT = 1000;
-/** アバターの半径 */
-export const AVATAR_RADIUS = 22;
+export const TILE = 32;
+export const COLS = 50;
+export const ROWS = 32;
+export const MAP_WIDTH = COLS * TILE;
+export const MAP_HEIGHT = ROWS * TILE;
+/** アバターの足もとの当たりの半径 */
+export const AVATAR_RADIUS = 12;
 /** この距離より近いと話せる */
 export const TALK_RADIUS = 170;
 /** 1秒に動ける距離 */
-export const MOVE_SPEED = 320;
+export const MOVE_SPEED = 210;
 
 export interface Rect {
   x: number;
@@ -18,173 +22,341 @@ export interface Rect {
   h: number;
 }
 
+export type Floor = "wood" | "parquet" | "carpet" | "stone" | "grass" | "path" | "water";
+export type Tile = Floor | "wall" | "hedge";
+
 export interface Zone extends Rect {
   name: string;
-  /** 床の模様 */
-  floor: "tile" | "carpet" | "wood" | "garden" | "hall";
-  color: string;
   /** 静かに勉強する場所（入ると自動で「話さない」にする） */
   silent?: boolean;
+  /** 名前の札を出す場所（タイル） */
+  label: { tx: number; ty: number };
 }
 
-/** ぶつかるもの（家具・壁） */
-export interface Obstacle extends Rect {
-  kind: "wall" | "desk" | "carrel" | "sofa" | "sofaV" | "table" | "cafeTable" | "counter" | "shelf" | "plant" | "vending" | "bench" | "piano" | "aquarium";
+export type Dir = "down" | "up" | "left" | "right";
+
+export type FurnitureKind =
+  | "desk"
+  | "chair"
+  | "carrel"
+  | "shelf"
+  | "plant"
+  | "bigPlant"
+  | "sofa"
+  | "armchair"
+  | "coffeeTable"
+  | "rug"
+  | "counter"
+  | "stool"
+  | "vending"
+  | "cafeTable"
+  | "piano"
+  | "tree"
+  | "bench"
+  | "flowerbed"
+  | "lampPost"
+  | "waterServer"
+  | "bush"
+  | "floorLamp"
+  | "beanbag";
+
+/** 家具（タイルの位置と大きさ）。座れる家具は dir の向きに座る */
+export interface Furniture {
+  kind: FurnitureKind;
+  tx: number;
+  ty: number;
+  tw: number;
+  th: number;
+  dir?: Dir;
+  /** 色や置くものの違い */
+  variant?: number;
 }
 
-/** 飾り（ぶつからない） */
-export interface Decor extends Rect {
-  kind: "chair" | "chairUp" | "rug" | "lamp" | "window" | "clock" | "board" | "poster" | "cushion" | "sign" | "flowers";
-  color?: string;
-  text?: string;
+/** 壁にかけるもの（窓・ホワイトボードなど。壁の面のタイルに描く） */
+export interface WallDecor {
+  kind: "window" | "board" | "clock" | "tv" | "menu" | "poster" | "notice";
+  tx: number;
+  ty: number;
+  tw: number;
+  th: number;
 }
 
-/** 部屋の外側の壁の厚さ（上は窓のある壁） */
-export const TOP_WALL = 64;
-export const SIDE_WALL = 20;
+// ───────── タイル ─────────
+
+const rectT = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x: x0 * TILE, y: y0 * TILE, w: (x1 - x0 + 1) * TILE, h: (y1 - y0 + 1) * TILE });
+
+function buildTiles(): Tile[] {
+  const t: Tile[] = new Array<Tile>(COLS * ROWS).fill("wall");
+  const fill = (x0: number, y0: number, x1: number, y1: number, f: Tile) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) t[y * COLS + x] = f;
+  };
+  fill(1, 3, 23, 17, "wood"); // 自習スペース
+  fill(25, 3, 48, 14, "parquet"); // ラウンジ
+  fill(1, 20, 15, 30, "carpet"); // もくもくエリア
+  fill(17, 20, 23, 30, "stone"); // ろうか
+  fill(25, 17, 48, 30, "grass"); // 中庭
+  // 部屋と部屋の出入口
+  fill(24, 8, 24, 10, "parquet"); // 自習スペース ↔ ラウンジ
+  fill(5, 18, 7, 19, "carpet"); // 自習スペース ↔ もくもく
+  fill(18, 18, 21, 19, "stone"); // 自習スペース ↔ ろうか
+  fill(16, 24, 16, 26, "stone"); // もくもく ↔ ろうか
+  fill(24, 22, 24, 25, "path"); // ろうか ↔ 中庭
+  fill(33, 15, 36, 16, "parquet"); // ラウンジ ↔ 中庭
+  // 中庭: 扉の前の石だたみと小道、池
+  fill(25, 17, 48, 18, "path");
+  fill(25, 23, 35, 24, "path");
+  fill(34, 19, 35, 24, "path");
+  fill(39, 24, 45, 28, "water");
+  // 中庭の外側は生け垣
+  fill(25, 31, 49, 31, "hedge");
+  fill(49, 17, 49, 31, "hedge");
+  return t;
+}
+
+export const TILES: Tile[] = buildTiles();
+
+export function tileAt(tx: number, ty: number): Tile {
+  if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return "wall";
+  return TILES[ty * COLS + tx]!;
+}
+
+export const isSolidTile = (t: Tile) => t === "wall" || t === "hedge" || t === "water";
 
 export const ZONES: Zone[] = [
-  { name: "自習スペース", x: SIDE_WALL, y: TOP_WALL, w: 885, h: 541, floor: "tile", color: "#eaf4fb" },
-  { name: "もくもくエリア（話さない）", x: SIDE_WALL, y: 625, w: 545, h: 355, floor: "carpet", color: "#ece7fb", silent: true },
-  { name: "ろうか", x: 585, y: 625, w: 320, h: 355, floor: "hall", color: "#f1ece4" },
-  { name: "ラウンジ", x: 925, y: TOP_WALL, w: 655, h: 441, floor: "wood", color: "#f5e3c8" },
-  { name: "ルームの入口", x: 925, y: 525, w: 655, h: 455, floor: "garden", color: "#e3f4df" },
+  { name: "自習スペース", ...rectT(1, 3, 23, 17), label: { tx: 12, ty: 3 } },
+  { name: "ラウンジ", ...rectT(25, 3, 48, 14), label: { tx: 36, ty: 3 } },
+  { name: "もくもくエリア（話さない）", ...rectT(1, 20, 15, 30), silent: true, label: { tx: 8, ty: 20 } },
+  { name: "ろうか", ...rectT(17, 20, 23, 30), label: { tx: 20, ty: 22 } },
+  { name: "中庭・ルームの入口", ...rectT(25, 17, 48, 30), label: { tx: 30, ty: 21 } },
 ];
 
-/** 部屋の間の壁（すきまが通り道） */
-function walls(): Obstacle[] {
-  const w = (x: number, y: number, ww: number, h: number): Obstacle => ({ kind: "wall", x, y, w: ww, h });
-  return [
-    // 自習スペース | ラウンジ（すきま y 250〜390）
-    w(905, TOP_WALL, 20, 186),
-    w(905, 390, 20, 215),
-    // 自習スペース | もくもく・ろうか（すきま x 240〜370 と 650〜840）
-    w(SIDE_WALL, 605, 220, 20),
-    w(370, 605, 280, 20),
-    w(840, 605, 85, 20),
-    // ラウンジ | ルームの入口（すきま x 1170〜1330）
-    w(925, 505, 245, 20),
-    w(1330, 505, MAP_WIDTH - SIDE_WALL - 1330, 20),
-    // もくもく | ろうか（すきま y 740〜880）
-    w(565, 625, 20, 115),
-    w(565, 880, 20, MAP_HEIGHT - SIDE_WALL - 880),
-    // ろうか | ルームの入口（すきま y 690〜900）
-    w(905, 625, 20, 65),
-    w(905, 900, 20, MAP_HEIGHT - SIDE_WALL - 900),
-  ];
-}
+// ───────── 家具 ─────────
 
-function studyFurniture(): Obstacle[] {
-  const out: Obstacle[] = [];
-  // 2人がけの机を 3列 × 3行
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) out.push({ kind: "desk", x: 90 + col * 260, y: 150 + row * 150, w: 150, h: 54 });
-  }
-  out.push({ kind: "shelf", x: 40, y: TOP_WALL + 4, w: 190, h: 34 });
-  out.push({ kind: "shelf", x: 660, y: TOP_WALL + 4, w: 190, h: 34 });
-  out.push({ kind: "plant", x: 34, y: 540, w: 44, h: 44 });
-  out.push({ kind: "plant", x: 846, y: 540, w: 44, h: 44 });
-  return out;
-}
+function buildFurniture(): Furniture[] {
+  const f: Furniture[] = [];
+  const add = (kind: FurnitureKind, tx: number, ty: number, tw = 1, th = 1, dir?: Dir, variant = 0) => f.push({ kind, tx, ty, tw, th, dir, variant });
 
-function quietFurniture(): Obstacle[] {
-  const out: Obstacle[] = [];
-  // ひとり用の机（仕切り付き）
-  for (let row = 0; row < 2; row++) {
-    for (let col = 0; col < 4; col++) out.push({ kind: "carrel", x: 60 + col * 120, y: 690 + row * 140, w: 90, h: 50 });
-  }
-  out.push({ kind: "shelf", x: 40, y: 935, w: 200, h: 30 });
-  out.push({ kind: "plant", x: 500, y: 920, w: 44, h: 44 });
-  return out;
-}
-
-function loungeFurniture(): Obstacle[] {
-  return [
-    // ソファとローテーブル（ラグの上）
-    { kind: "sofa", x: 990, y: 130, w: 210, h: 56 },
-    { kind: "table", x: 1035, y: 225, w: 120, h: 66 },
-    { kind: "sofa", x: 990, y: 330, w: 210, h: 56 },
-    { kind: "sofaV", x: 1225, y: 195, w: 56, h: 130 },
-    // カフェのカウンター
-    { kind: "counter", x: 1360, y: TOP_WALL + 4, w: 200, h: 50 },
-    { kind: "vending", x: 1310, y: TOP_WALL + 4, w: 44, h: 54 },
-    // 丸テーブル
-    { kind: "cafeTable", x: 1370, y: 210, w: 60, h: 60 },
-    { kind: "cafeTable", x: 1470, y: 320, w: 60, h: 60 },
-    { kind: "plant", x: 940, y: 445, w: 44, h: 44 },
-    { kind: "plant", x: 1525, y: 445, w: 44, h: 44 },
-    { kind: "piano", x: 1380, y: 410, w: 110, h: 50 },
-  ];
-}
-
-function entranceFurniture(): Obstacle[] {
-  return [
-    { kind: "bench", x: 1000, y: 930, w: 150, h: 34 },
-    { kind: "bench", x: 1380, y: 930, w: 150, h: 34 },
-    { kind: "plant", x: 940, y: 860, w: 44, h: 44 },
-    { kind: "plant", x: 1525, y: 545, w: 44, h: 44 },
-    { kind: "aquarium", x: 1230, y: 935, w: 110, h: 34 },
-  ];
-}
-
-export const OBSTACLES: Obstacle[] = [...walls(), ...studyFurniture(), ...quietFurniture(), ...loungeFurniture(), ...entranceFurniture()];
-
-function decorations(): Decor[] {
-  const out: Decor[] = [];
-  // 窓（上の壁）
-  for (const x of [270, 420, 1000, 1150]) out.push({ kind: "window", x, y: 8, w: 110, h: 44 });
-  out.push({ kind: "clock", x: 575, y: 12, w: 40, h: 40 });
-  out.push({ kind: "board", x: 1235, y: 10, w: 60, h: 44, text: "MENU" });
-  // 自習スペースの椅子（机の手前と奥）
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
-      const x = 90 + col * 260;
-      const y = 150 + row * 150;
-      out.push({ kind: "chairUp", x: x + 22, y: y - 30, w: 36, h: 30 });
-      out.push({ kind: "chairUp", x: x + 92, y: y - 30, w: 36, h: 30 });
-      out.push({ kind: "chair", x: x + 22, y: y + 56, w: 36, h: 30 });
-      out.push({ kind: "chair", x: x + 92, y: y + 56, w: 36, h: 30 });
+  // 自習スペース: 3×3 の机の島（机の上下にいす2つずつ）
+  let v = 0;
+  for (const ty of [6, 10, 14])
+    for (const tx of [3, 9, 15]) {
+      add("desk", tx, ty, 3, 1, undefined, v++);
+      for (const cx of [tx, tx + 2]) {
+        add("chair", cx, ty - 1, 1, 1, "down", 0);
+        add("chair", cx, ty + 1, 1, 1, "up", 0);
+      }
     }
-  }
-  // もくもくエリア: 机の手前の椅子とスタンド
-  for (let row = 0; row < 2; row++) {
-    for (let col = 0; col < 4; col++) {
-      out.push({ kind: "chair", x: 87 + col * 120, y: 742 + row * 140, w: 36, h: 30 });
-    }
-  }
-  out.push({ kind: "poster", x: 300, y: 940, w: 120, h: 30, text: "しずかに 🤫" });
+  add("shelf", 19, 3, 2, 1, undefined, 0);
+  add("shelf", 21, 3, 2, 1, undefined, 1);
+  add("plant", 23, 3);
+  add("bigPlant", 1, 3);
+  add("waterServer", 23, 6);
+  // 読書コーナー
+  add("rug", 19, 12, 5, 4, undefined, 1);
+  add("armchair", 19, 13, 1, 1, "right", 0);
+  add("coffeeTable", 20, 13, 2, 1, undefined, 1);
+  add("armchair", 22, 13, 1, 1, "left", 0);
+  add("floorLamp", 23, 12);
+  add("plant", 1, 17);
+  add("plant", 23, 17);
+
   // ラウンジ
-  out.push({ kind: "rug", x: 960, y: 110, w: 340, h: 300, color: "#f9a8d4" });
-  out.push({ kind: "cushion", x: 1010, y: 140, w: 34, h: 30, color: "#fde68a" });
-  out.push({ kind: "cushion", x: 1150, y: 340, w: 34, h: 30, color: "#a5f3fc" });
+  add("rug", 27, 6, 9, 7, undefined, 0);
+  add("sofa", 29, 6, 3, 1, "down", 0);
+  add("coffeeTable", 29, 8, 3, 2, undefined, 0);
+  add("sofa", 29, 11, 3, 1, "up", 0);
+  add("armchair", 27, 9, 1, 1, "right", 1);
+  add("armchair", 33, 9, 1, 1, "left", 1);
+  add("vending", 38, 3, 1, 1, undefined, 0);
+  add("vending", 39, 3, 1, 1, undefined, 1);
+  add("counter", 41, 3, 7, 1);
+  for (const x of [42, 44, 46]) add("stool", x, 4, 1, 1, "up");
   for (const [x, y] of [
-    [1335, 225],
-    [1440, 225],
-    [1435, 335],
-    [1540, 335],
-  ] as const)
-    out.push({ kind: "chair", x, y, w: 30, h: 28 });
-  out.push({ kind: "lamp", x: 1290, y: 120, w: 30, h: 30 });
-  // ルームの入口
-  out.push({ kind: "sign", x: 1150, y: 545, w: 200, h: 40, text: "ルームの入口" });
-  out.push({ kind: "flowers", x: 1000, y: 880, w: 140, h: 30 });
-  out.push({ kind: "flowers", x: 1390, y: 880, w: 140, h: 30 });
+    [38, 8],
+    [42, 8],
+    [38, 12],
+    [42, 12],
+  ] as const) {
+    add("cafeTable", x, y);
+    add("chair", x - 1, y, 1, 1, "right", 1);
+    add("chair", x + 1, y, 1, 1, "left", 1);
+  }
+  add("piano", 46, 10, 2, 1);
+  add("stool", 46, 11, 1, 1, "up");
+  add("bigPlant", 48, 3);
+  add("plant", 25, 14);
+  add("plant", 48, 14);
+  add("beanbag", 25, 4, 1, 1, "down", 0);
+  add("beanbag", 26, 4, 1, 1, "down", 1);
+
+  // もくもくエリア: 仕切りのある1人用の机
+  for (const ty of [22, 27])
+    for (const tx of [2, 4, 6, 8, 10, 12]) {
+      add("carrel", tx, ty, 1, 1, undefined, (tx + ty) % 3);
+      add("chair", tx, ty + 1, 1, 1, "up", 2);
+    }
+  add("shelf", 1, 20, 2, 1, undefined, 2);
+  add("shelf", 12, 20, 2, 1, undefined, 3);
+  add("rug", 2, 25, 11, 1, undefined, 2);
+  add("plant", 15, 20);
+  add("plant", 1, 30);
+  add("floorLamp", 15, 30);
+  add("beanbag", 13, 30, 1, 1, "up", 2);
+
   // ろうか
-  out.push({ kind: "rug", x: 640, y: 700, w: 200, h: 200, color: "#c7d2fe" });
-  out.push({ kind: "sign", x: 640, y: 645, w: 200, h: 36, text: "ようこそ 自習室へ" });
+  add("rug", 18, 24, 5, 4, undefined, 3);
+  add("plant", 17, 20);
+  add("plant", 22, 20);
+  add("bench", 19, 30, 3, 1, "up", 0);
+  add("plant", 17, 30);
+  add("plant", 23, 30);
+
+  // 中庭
+  add("flowerbed", 26, 20, 4, 1, undefined, 0);
+  add("flowerbed", 37, 20, 4, 1, undefined, 1);
+  add("flowerbed", 43, 20, 4, 1, undefined, 2);
+  add("bench", 40, 22, 3, 1, "down", 1);
+  add("lampPost", 32, 21);
+  add("lampPost", 37, 26);
+  for (const [x, y] of [
+    [26, 28],
+    [30, 29],
+    [35, 29],
+    [47, 23],
+    [47, 28],
+  ] as const)
+    add("tree", x, y);
+  add("bush", 25, 30);
+  add("bush", 33, 30);
+  add("bush", 46, 30);
+  add("bush", 48, 19);
+  return f;
+}
+
+export const FURNITURE: Furniture[] = buildFurniture();
+
+export const WALL_DECOR: WallDecor[] = [
+  { kind: "window", tx: 2, ty: 1, tw: 2, th: 2 },
+  { kind: "window", tx: 5, ty: 1, tw: 2, th: 2 },
+  { kind: "board", tx: 9, ty: 1, tw: 4, th: 2 },
+  { kind: "clock", tx: 14, ty: 1, tw: 1, th: 1 },
+  { kind: "window", tx: 16, ty: 1, tw: 2, th: 2 },
+  { kind: "window", tx: 26, ty: 1, tw: 2, th: 2 },
+  { kind: "tv", tx: 29, ty: 1, tw: 3, th: 2 },
+  { kind: "window", tx: 34, ty: 1, tw: 2, th: 2 },
+  { kind: "menu", tx: 42, ty: 1, tw: 3, th: 2 },
+  { kind: "poster", tx: 8, ty: 18, tw: 3, th: 2 },
+  { kind: "notice", tx: 22, ty: 18, tw: 2, th: 2 },
+];
+
+/** 家具のうち、ぶつかる部分（論理座標）。座る家具・じゅうたんはぶつからない */
+export function solidOf(f: Furniture): Rect | null {
+  const x = f.tx * TILE;
+  const y = f.ty * TILE;
+  const w = f.tw * TILE;
+  const h = f.th * TILE;
+  switch (f.kind) {
+    case "desk":
+    case "coffeeTable":
+      return { x: x + 2, y: y + 4, w: w - 4, h: h - 8 };
+    case "carrel":
+    case "counter":
+    case "shelf":
+    case "vending":
+    case "piano":
+    case "waterServer":
+      return { x, y, w, h };
+    case "cafeTable":
+    case "plant":
+    case "bigPlant":
+    case "bush":
+    case "flowerbed":
+      return { x: x + 4, y: y + 4, w: w - 8, h: h - 8 };
+    case "tree":
+      return { x: x + 6, y: y + 6, w: 20, h: 22 };
+    case "lampPost":
+    case "floorLamp":
+      return { x: x + 10, y: y + 14, w: 12, h: 14 };
+    default:
+      return null;
+  }
+}
+
+/** 座れる場所（足もとの位置と向き） */
+export interface Seat {
+  x: number;
+  y: number;
+  dir: Dir;
+}
+
+function buildSeats(): Seat[] {
+  const out: Seat[] = [];
+  for (const f of FURNITURE) {
+    if (!["chair", "stool", "sofa", "armchair", "bench", "beanbag"].includes(f.kind)) continue;
+    for (let i = 0; i < f.tw; i++) out.push({ x: (f.tx + i) * TILE + TILE / 2, y: f.ty * TILE + TILE / 2, dir: f.dir ?? "down" });
+  }
+  return out;
+}
+export const SEATS: Seat[] = buildSeats();
+
+/** 足もとがこの距離より近いと、止まったときに座る */
+export const SEAT_SNAP = 11;
+
+export function seatAt(x: number, y: number): Seat | null {
+  let best: Seat | null = null;
+  let bd = SEAT_SNAP;
+  for (const s of SEATS) {
+    const d = Math.hypot(s.x - x, s.y - y);
+    if (d < bd) {
+      bd = d;
+      best = s;
+    }
+  }
+  return best;
+}
+
+// ───────── ぶつかるもの ─────────
+
+/** ぶつかるもの（壁・生け垣・池・家具） */
+export interface Obstacle extends Rect {
+  kind: string;
+}
+
+function buildObstacles(): Obstacle[] {
+  const out: Obstacle[] = [];
+  // 同じ行で続くタイルはまとめる
+  for (let ty = 0; ty < ROWS; ty++) {
+    let start = -1;
+    for (let tx = 0; tx <= COLS; tx++) {
+      const solid = tx < COLS && isSolidTile(tileAt(tx, ty));
+      if (solid && start < 0) start = tx;
+      if (!solid && start >= 0) {
+        out.push({ kind: "wall", x: start * TILE, y: ty * TILE, w: (tx - start) * TILE, h: TILE });
+        start = -1;
+      }
+    }
+  }
+  for (const f of FURNITURE) {
+    const r = solidOf(f);
+    if (r) out.push({ kind: f.kind, ...r });
+  }
   return out;
 }
 
-export const DECOR: Decor[] = decorations();
+export const OBSTACLES: Obstacle[] = buildObstacles();
 
-/** 入ったときに現れる場所（入口のまわり） */
-export const SPAWN = { x: 740, y: 820 };
+/** 入ったときに現れる場所（ろうかのまんなか） */
+export const SPAWN = { x: 20 * TILE + TILE / 2, y: 25 * TILE + TILE / 2 };
 
-/** ルームの入口に並べる扉の場所（自分が入れるルームを順に置く） */
+/** 中庭の扉の並び（ラウンジの下の壁。左に3つ、右に3つ） */
+export const DOOR_SLOTS = [25, 28, 31, 38, 41, 44];
+/** 扉の壁のいちばん下のタイルの行 */
+export const DOOR_WALL_ROW = 16;
+
+/** 扉の前の、立つと「ルームに入りますか？」と聞く場所 */
 export function doorRect(index: number): Rect {
-  const col = index % 3;
-  const row = Math.floor(index / 3);
-  return { x: 990 + col * 190, y: 620 + row * 140, w: 130, h: 96 };
+  const tx = DOOR_SLOTS[index % DOOR_SLOTS.length]!;
+  return { x: tx * TILE + 4, y: (DOOR_WALL_ROW + 1) * TILE + 2, w: 2 * TILE - 8, h: 26 };
 }
 
 export function clampToMap(x: number, y: number): { x: number; y: number } {
@@ -230,20 +402,20 @@ export function zoneAt(x: number, y: number): Zone | null {
 
 // ───────── 道を探す（クリックした場所まで、壁や家具をよけて歩く） ─────────
 
-const CELL = 20;
-const COLS = Math.ceil(MAP_WIDTH / CELL);
-const ROWS = Math.ceil(MAP_HEIGHT / CELL);
+const CELL = 16;
+const GC = Math.ceil(MAP_WIDTH / CELL);
+const GR = Math.ceil(MAP_HEIGHT / CELL);
 let freeGrid: Uint8Array | null = null;
 
 function grid(): Uint8Array {
   if (freeGrid) return freeGrid;
-  const g = new Uint8Array(COLS * ROWS);
-  for (let r = 0; r < ROWS; r++)
-    for (let c = 0; c < COLS; c++) {
+  const g = new Uint8Array(GC * GR);
+  for (let r = 0; r < GR; r++)
+    for (let c = 0; c < GC; c++) {
       const x = c * CELL + CELL / 2;
       const y = r * CELL + CELL / 2;
       const p = clampToMap(x, y);
-      g[r * COLS + c] = p.x === x && p.y === y && !blocked(x, y) ? 1 : 0;
+      g[r * GC + c] = p.x === x && p.y === y && !blocked(x, y) ? 1 : 0;
     }
   freeGrid = g;
   return g;
@@ -252,12 +424,51 @@ function grid(): Uint8Array {
 /** 2点の間をまっすぐ歩けるか（途中で何にもぶつからない） */
 export function straightPath(x1: number, y1: number, x2: number, y2: number): boolean {
   const d = Math.hypot(x2 - x1, y2 - y1);
-  const n = Math.max(1, Math.ceil(d / 8));
+  const n = Math.max(1, Math.ceil(d / 6));
   for (let i = 1; i <= n; i++) {
     const t = i / n;
     if (blocked(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return false;
   }
   return true;
+}
+
+/** 小さい順に取り出せる入れ物（A* の候補） */
+class MinHeap {
+  private a: { i: number; f: number }[] = [];
+  get size() {
+    return this.a.length;
+  }
+  push(v: { i: number; f: number }) {
+    const a = this.a;
+    a.push(v);
+    let k = a.length - 1;
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (a[p]!.f <= a[k]!.f) break;
+      [a[p], a[k]] = [a[k]!, a[p]!];
+      k = p;
+    }
+  }
+  pop(): { i: number; f: number } {
+    const a = this.a;
+    const top = a[0]!;
+    const last = a.pop()!;
+    if (a.length) {
+      a[0] = last;
+      let k = 0;
+      for (;;) {
+        const l = 2 * k + 1;
+        const r = l + 1;
+        let m = k;
+        if (l < a.length && a[l]!.f < a[m]!.f) m = l;
+        if (r < a.length && a[r]!.f < a[m]!.f) m = r;
+        if (m === k) break;
+        [a[m], a[k]] = [a[k]!, a[m]!];
+        k = m;
+      }
+    }
+    return top;
+  }
 }
 
 /**
@@ -266,18 +477,26 @@ export function straightPath(x1: number, y1: number, x2: number, y2: number): bo
  */
 export function findPath(sx: number, sy: number, tx: number, ty: number): { x: number; y: number }[] {
   const t0 = clampToMap(tx, ty);
-  if (straightPath(sx, sy, t0.x, t0.y)) return [t0];
+  if (!blocked(t0.x, t0.y) && straightPath(sx, sy, t0.x, t0.y)) return [t0];
   const g = grid();
-  const cell = (x: number, y: number) => [Math.min(COLS - 1, Math.max(0, Math.floor(x / CELL))), Math.min(ROWS - 1, Math.max(0, Math.floor(y / CELL)))] as const;
+  const cell = (x: number, y: number) => [Math.min(GC - 1, Math.max(0, Math.floor(x / CELL))), Math.min(GR - 1, Math.max(0, Math.floor(y / CELL)))] as const;
   const nearestFree = (c: number, r: number) => {
-    if (g[r * COLS + c]) return r * COLS + c;
-    for (let rad = 1; rad < 12; rad++)
+    if (g[r * GC + c]) return r * GC + c;
+    for (let rad = 1; rad < 14; rad++) {
+      let best = -1;
+      let bd = Infinity;
       for (let dr = -rad; dr <= rad; dr++)
         for (let dc = -rad; dc <= rad; dc++) {
+          if (Math.max(Math.abs(dr), Math.abs(dc)) !== rad) continue;
           const rr = r + dr;
           const cc = c + dc;
-          if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && g[rr * COLS + cc]) return rr * COLS + cc;
+          if (rr >= 0 && rr < GR && cc >= 0 && cc < GC && g[rr * GC + cc] && dr * dr + dc * dc < bd) {
+            bd = dr * dr + dc * dc;
+            best = rr * GC + cc;
+          }
         }
+      if (best >= 0) return best;
+    }
     return -1;
   };
   const [sc, sr] = cell(sx, sy);
@@ -286,31 +505,36 @@ export function findPath(sx: number, sy: number, tx: number, ty: number): { x: n
   const goal = nearestFree(tc, tr);
   if (start < 0 || goal < 0) return [];
   // A*（8方向）
-  const gScore = new Float64Array(COLS * ROWS).fill(Infinity);
-  const from = new Int32Array(COLS * ROWS).fill(-1);
-  const closed = new Uint8Array(COLS * ROWS);
-  const h = (i: number) => Math.hypot((i % COLS) - (goal % COLS), Math.floor(i / COLS) - Math.floor(goal / COLS));
-  const open: { i: number; f: number }[] = [{ i: start, f: h(start) }];
+  const gScore = new Float64Array(GC * GR).fill(Infinity);
+  const from = new Int32Array(GC * GR).fill(-1);
+  const closed = new Uint8Array(GC * GR);
+  const gx = goal % GC;
+  const gy = Math.floor(goal / GC);
+  const h = (i: number) => Math.hypot((i % GC) - gx, Math.floor(i / GC) - gy);
+  const open = new MinHeap();
+  open.push({ i: start, f: h(start) });
   gScore[start] = 0;
-  while (open.length) {
-    let bi = 0;
-    for (let k = 1; k < open.length; k++) if (open[k]!.f < open[bi]!.f) bi = k;
-    const { i } = open.splice(bi, 1)[0]!;
-    if (i === goal) break;
+  let found = start === goal;
+  while (open.size && !found) {
+    const { i } = open.pop();
+    if (i === goal) {
+      found = true;
+      break;
+    }
     if (closed[i]) continue;
     closed[i] = 1;
-    const c = i % COLS;
-    const r = Math.floor(i / COLS);
+    const c = i % GC;
+    const r = Math.floor(i / GC);
     for (let dr = -1; dr <= 1; dr++)
       for (let dc = -1; dc <= 1; dc++) {
         if (!dr && !dc) continue;
         const cc = c + dc;
         const rr = r + dr;
-        if (cc < 0 || rr < 0 || cc >= COLS || rr >= ROWS) continue;
-        const j = rr * COLS + cc;
+        if (cc < 0 || rr < 0 || cc >= GC || rr >= GR) continue;
+        const j = rr * GC + cc;
         if (!g[j] || closed[j]) continue;
         // 斜めは、角を削らないときだけ
-        if (dr && dc && (!g[r * COLS + cc] || !g[rr * COLS + c])) continue;
+        if (dr && dc && (!g[r * GC + cc] || !g[rr * GC + c])) continue;
         const ng = gScore[i]! + (dr && dc ? Math.SQRT2 : 1);
         if (ng < gScore[j]!) {
           gScore[j] = ng;
@@ -319,12 +543,13 @@ export function findPath(sx: number, sy: number, tx: number, ty: number): { x: n
         }
       }
   }
-  if (from[goal] === -1 && goal !== start) return [];
+  if (!found) return [];
   const cells: { x: number; y: number }[] = [];
-  for (let i = goal; i !== -1 && i !== start; i = from[i]!) cells.push({ x: (i % COLS) * CELL + CELL / 2, y: Math.floor(i / COLS) * CELL + CELL / 2 });
+  for (let i = goal; i !== -1 && i !== start; i = from[i]!) cells.push({ x: (i % GC) * CELL + CELL / 2, y: Math.floor(i / GC) * CELL + CELL / 2 });
   cells.reverse();
   // 着く場所は、通れるならクリックした場所そのもの
   if (!blocked(t0.x, t0.y)) cells.push(t0);
+  if (cells.length === 0) return [];
   // まっすぐ行ける点は飛ばす（なめらかに歩く）
   const out: { x: number; y: number }[] = [];
   let cx = sx;

@@ -16,10 +16,8 @@ export interface MediaState {
   screen: string | null;
 }
 
-export interface AvatarLook {
-  color: string;
-  emoji: string;
-}
+import type { AvatarLook } from "./avatar-look.js";
+export type { AvatarLook };
 
 export interface PeerInfo {
   /** 接続ごとの id（同じ人でも入り直すと変わる） */

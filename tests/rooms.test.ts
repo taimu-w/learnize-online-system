@@ -3,6 +3,7 @@ import type WebSocket from "ws";
 import { ADMIN, resetData, setupTestApp, TEST_BIRTH, TEST_BIRTH_YMD } from "./helpers.js";
 import { blocked, doorRect, findPath, SPAWN, straightPath, ZONES } from "../src/shared/study-map.js";
 import { jstDateTime } from "../src/shared/time.js";
+import { HAIR_STYLE_IDS } from "../src/shared/avatar-look.js";
 import { roomWindow } from "../src/server/rooms/window.js";
 import { studyRoomStatus } from "../src/server/space/hours.js";
 import { computeTalkGroups } from "../src/server/space/talk-groups.js";
@@ -453,10 +454,17 @@ describe("自習室", () => {
     expect(st.statusCode).toBe(403);
   });
 
-  it("アバターの見た目を保存できる", async () => {
+  it("アバター: 保存していなければ人ごとに決まったおまかせ。見た目を保存できる。決まった値しか選べない", async () => {
     const c = `sid=${await sid("01")}`;
-    const r = await app.inject({ method: "PUT", url: "/api/me/avatar", headers: { cookie: c }, payload: { color: "#22c55e", emoji: "🐱", nickname: "はな" } });
+    const before = (await app.inject({ method: "GET", url: "/api/me/avatar", headers: { cookie: c } })).json();
+    const again = (await app.inject({ method: "GET", url: "/api/me/avatar", headers: { cookie: c } })).json();
+    expect(again).toEqual(before);
+    expect(HAIR_STYLE_IDS).toContain(before.hair);
+    const look = { color: "#5cc28a", skin: 2, hair: "twintails", hairColor: "#e89ab5", outfit: "uniform", bottom: "plaidSkirt", accessory: "catEars", nickname: "はな" };
+    const r = await app.inject({ method: "PUT", url: "/api/me/avatar", headers: { cookie: c }, payload: look });
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toMatchObject({ color: "#22c55e", emoji: "🐱", nickname: "はな", defaultName: "山田 花子" });
+    expect(r.json()).toMatchObject({ ...look, defaultName: "山田 花子" });
+    const bad = await app.inject({ method: "PUT", url: "/api/me/avatar", headers: { cookie: c }, payload: { ...look, hair: "rainbow" } });
+    expect(bad.statusCode).toBe(400);
   });
 });

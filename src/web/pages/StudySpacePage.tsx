@@ -9,10 +9,13 @@ import { useAuth } from "../auth";
 import { RealtimeSocket, type SocketStatus } from "../rtc/socket";
 import { getLocalMedia, PeerMesh, preferredDevice, setPreferredDevice, type RemoteMedia } from "../rtc/mesh";
 import { ControlButton, DevicePicker, StreamAudio, useSpeaking } from "../room/media-ui";
-import { AVATAR_COLORS, AVATAR_EMOJIS, type AvatarDto, type StudySpaceView } from "../../shared/room-types";
+import type { StudySpaceView } from "../../shared/room-types";
 import type { PeerInfo, ServerMsg } from "../../shared/realtime-types";
-import { AVATAR_RADIUS, doorRect, findPath, MAP_HEIGHT, MAP_WIDTH, stepToward, TALK_RADIUS, zoneAt, type Rect } from "../../shared/study-map";
-import { background, drawAvatar, roundRect } from "../room/study-art";
+import { DOOR_SLOTS, DOOR_WALL_ROW, TILE, doorRect, findPath, MAP_HEIGHT, MAP_WIDTH, SEATS, seatAt, stepToward, TALK_RADIUS, zoneAt, ZONES, type Dir } from "../../shared/study-map";
+import { randomLook } from "../../shared/avatar-look";
+import { ANCHOR_X, ANCHOR_Y, avatarSprite, SPRITE_H, SPRITE_W, walkPose } from "../room/pixel-avatar";
+import { ART, backgrounds, dirOf, doorSprite, furnitureProps, T } from "../room/pixel-world";
+import { AvatarEditor, AvatarFace } from "../room/AvatarParts";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
 import { toJst, WEEKDAY_LABELS } from "../../shared/time";
 
@@ -125,54 +128,6 @@ export function StudySpacePage() {
   );
 }
 
-export function AvatarEditor({ initial, onSaved }: { initial: AvatarDto; onSaved?: (a: AvatarDto) => void }) {
-  const [a, setA] = useState(initial);
-  const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
-  const dirty = a.color !== initial.color || a.emoji !== initial.emoji || a.nickname !== initial.nickname;
-  const save = async () => {
-    try {
-      const r = await api.rooms.saveAvatar({ color: a.color, emoji: a.emoji, nickname: a.nickname });
-      setA(r);
-      onSaved?.(r);
-      setMsg({ text: "アバターを保存しました", err: false });
-    } catch (e) {
-      setMsg({ text: (e as Error).message, err: true });
-    }
-  };
-  const name = a.nickname || a.defaultName;
-  return (
-    <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-      <div className="mb-3 flex items-center gap-3">
-        <AvatarPreview color={a.color} emoji={a.emoji || null} initial={name.slice(0, 1)} />
-        <div>
-          <div className="text-sm font-bold">アバター</div>
-          <div className="text-xs text-slate-500">自習室で「{name}」と出ます</div>
-        </div>
-      </div>
-      <div className="mb-2 flex flex-wrap gap-1.5">
-        {AVATAR_COLORS.map((c) => (
-          <button key={c} type="button" aria-label={`色 ${c}`} aria-pressed={a.color === c} onClick={() => setA({ ...a, color: c })} className={`h-7 w-7 rounded-full ${a.color === c ? "ring-2 ring-slate-800 ring-offset-2" : ""}`} style={{ background: c }} />
-        ))}
-      </div>
-      <div className="mb-2 flex flex-wrap gap-1">
-        {AVATAR_EMOJIS.map((e) => (
-          <button key={e || "none"} type="button" aria-pressed={a.emoji === e} onClick={() => setA({ ...a, emoji: e })} className={`h-8 min-w-8 rounded-lg px-1 text-lg ${a.emoji === e ? "bg-sky-100 ring-1 ring-sky-400" : "hover:bg-slate-100"}`}>
-            {e || <span className="text-xs text-slate-500">名前</span>}
-          </button>
-        ))}
-      </div>
-      <label className="block text-sm">
-        <span className="text-xs text-slate-600">表示名（空なら「{a.defaultName}」）</span>
-        <input value={a.nickname} maxLength={20} onChange={(e) => setA({ ...a, nickname: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
-      </label>
-      {msg && <p className={`mt-2 text-xs ${msg.err ? "text-red-600" : "text-emerald-700"}`}>{msg.text}</p>}
-      <button type="button" disabled={!dirty} onClick={save} className="mt-2 rounded-lg bg-slate-800 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">
-        アバターを保存
-      </button>
-    </div>
-  );
-}
-
 interface Avatar {
   peer: PeerInfo;
   /** 画面に出している位置（なめらかに動かす） */
@@ -180,6 +135,18 @@ interface Avatar {
   dy: number;
   /** 歩いている（足を動かす） */
   walking: boolean;
+  /** 向き */
+  dir: Dir;
+  /** 歩いた距離（歩きのコマを決める） */
+  dist: number;
+}
+
+/** 見た目が届いていない人（念のため） */
+const FALLBACK_LOOK = randomLook("guest");
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
 }
 
 
@@ -222,7 +189,7 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
     const offStatus = socket.onStatus(setStatus);
     const upsert = (p: PeerInfo) => {
       const cur = avatars.current.get(p.id);
-      avatars.current.set(p.id, { peer: p, dx: cur?.dx ?? p.x ?? 0, dy: cur?.dy ?? p.y ?? 0, walking: false });
+      avatars.current.set(p.id, { peer: p, dx: cur?.dx ?? p.x ?? 0, dy: cur?.dy ?? p.y ?? 0, walking: cur?.walking ?? false, dir: cur?.dir ?? "down", dist: cur?.dist ?? 0 });
       if (p.id === selfRef.current && !me.current.placed && p.x !== undefined && p.y !== undefined) {
         me.current = { x: p.x, y: p.y, tx: p.x, ty: p.y, placed: true, path: [] };
       }
@@ -394,7 +361,12 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
           self.path = [];
         }
         const selfAvatar = avatars.current.get(selfRef.current);
-        if (selfAvatar) selfAvatar.walking = Math.hypot(n.x - self.x, n.y - self.y) > 0.5;
+        if (selfAvatar) {
+          const moved = Math.hypot(n.x - self.x, n.y - self.y);
+          selfAvatar.walking = moved > 0.2;
+          selfAvatar.dist += moved;
+          selfAvatar.dir = dirOf(n.x - self.x, n.y - self.y, selfAvatar.dir);
+        }
         self.x = n.x;
         self.y = n.y;
         // サーバーに位置を送る（1秒に8回まで）
@@ -429,6 +401,8 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
         a.dx += mx;
         a.dy += my;
         a.walking = Math.hypot(tx - a.dx, ty - a.dy) > 2;
+        a.dist += Math.hypot(mx, my);
+        if (a.walking) a.dir = dirOf(mx, my, a.dir);
       }
       draw();
       raf = requestAnimationFrame(frame);
@@ -447,7 +421,20 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
   const speakingRef = useRef(speakingIds);
   speakingRef.current = speakingIds;
 
-  const view_ = useRef({ scale: 1, ox: 0, oy: 0 });
+  // 拡大（null は画面の幅に合わせる）と、小さな地図
+  const zoomRef = useRef<number | null>(null);
+  const [showMap, setShowMap] = useState(() => window.innerWidth >= 768);
+  const showMapRef = useRef(showMap);
+  showMapRef.current = showMap;
+  const view_ = useRef({ k: 1, ox: 0, oy: 0, mini: null as null | { x: number; y: number; w: number; h: number } });
+  const autoZoom = (w: number) => (w >= 900 ? 1.5 : w >= 600 ? 1.25 : 1);
+  const zoomStep = (delta: number) => {
+    const box = boxRef.current;
+    if (!box) return;
+    const cur = zoomRef.current ?? autoZoom(box.clientWidth);
+    zoomRef.current = Math.min(3, Math.max(0.5, cur + delta));
+  };
+
   const draw = () => {
     const c = canvasRef.current;
     const box = boxRef.current;
@@ -461,151 +448,273 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
     }
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    // 画面に合わせた大きさ。狭い画面は自分を中心に追いかける
-    // PC は地図全体が入る大きさ。スマホは小さくなりすぎないようにして、自分を追いかける
-    const scale = Math.max(Math.min(w / MAP_WIDTH, h / MAP_HEIGHT), Math.min(0.8, w / 480));
+    const k = zoomRef.current ?? autoZoom(w);
     const self = me.current;
-    let ox = w / 2 - self.x * scale;
-    let oy = h / 2 - self.y * scale;
-    ox = MAP_WIDTH * scale <= w ? (w - MAP_WIDTH * scale) / 2 : Math.min(0, Math.max(w - MAP_WIDTH * scale, ox));
-    oy = MAP_HEIGHT * scale <= h ? (h - MAP_HEIGHT * scale) / 2 : Math.min(0, Math.max(h - MAP_HEIGHT * scale, oy));
-    view_.current = { scale, ox, oy };
+    // カメラは自分を追いかける（地図の外は見せない）
+    const camX = MAP_WIDTH * k <= w ? MAP_WIDTH / 2 : Math.min(MAP_WIDTH - w / 2 / k, Math.max(w / 2 / k, self.x));
+    const camY = MAP_HEIGHT * k <= h ? MAP_HEIGHT / 2 : Math.min(MAP_HEIGHT - h / 2 / k, Math.max(h / 2 / k, self.y - 24));
+    const ox = Math.round(w / 2 - camX * k);
+    const oy = Math.round(h / 2 - camY * k);
+    view_.current = { k, ox, oy, mini: null };
+    const sx = (x: number) => ox + x * k;
+    const sy = (y: number) => oy + y * k;
+    const dot = ART * k; // 1ドットの大きさ（画面）
+    const now = Date.now();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#334155";
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#2a2236";
     ctx.fillRect(0, 0, w, h);
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
-    // 床・壁・家具（動かないものは一度だけ描いたものを貼る）
-    const bg = background();
-    ctx.drawImage(bg.canvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
-    // 扉
-    doorRects.forEach(({ d, r }) => {
+    const bgs = backgrounds();
+    ctx.drawImage(bgs[Math.floor(now / 700) % 2]!, ox, oy, MAP_WIDTH * k, MAP_HEIGHT * k);
+
+    // ルームの扉
+    doorRects.forEach(({ d, r }, i) => {
+      const tx = DOOR_SLOTS[i % DOOR_SLOTS.length]!;
       const open = d.state === "open";
-      // 光るマット
-      ctx.fillStyle = open ? "rgba(74,222,128,0.35)" : "rgba(148,163,184,0.25)";
-      roundRect(ctx, { x: r.x - 8, y: r.y + r.h - 18, w: r.w + 16, h: 26 }, 12);
-      ctx.fill();
-      // 扉（上が丸い）
-      ctx.fillStyle = open ? "#f59e0b" : "#cbd5e1";
-      ctx.beginPath();
-      ctx.moveTo(r.x + 18, r.y + r.h - 8);
-      ctx.lineTo(r.x + 18, r.y + 34);
-      ctx.arc(r.x + r.w / 2, r.y + 34, r.w / 2 - 18, Math.PI, 0);
-      ctx.lineTo(r.x + r.w - 18, r.y + r.h - 8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = open ? "#b45309" : "#94a3b8";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.fillStyle = open ? "#fde68a" : "#e2e8f0";
-      ctx.beginPath();
-      ctx.arc(r.x + r.w - 32, r.y + 58, 4, 0, Math.PI * 2);
-      ctx.fill();
-      // 札
-      ctx.font = "bold 13px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(255,255,255,0.92)";
-      roundRect(ctx, { x: r.x - 6, y: r.y + r.h + 10, w: r.w + 12, h: 36 }, 8);
-      ctx.fill();
-      ctx.fillStyle = open ? "#15803d" : "#64748b";
-      ctx.fillText(open ? "🎥 入れます" : "まだ開いていません", r.x + r.w / 2, r.y + r.h + 24);
-      ctx.fillStyle = "#334155";
-      ctx.font = "12px sans-serif";
-      ctx.fillText(d.label, r.x + r.w / 2, r.y + r.h + 40, r.w + 8);
-      ctx.textAlign = "start";
+      if (open) {
+        ctx.fillStyle = `rgba(92,194,138,${0.3 + 0.15 * Math.sin(now / 300)})`;
+        roundRect(ctx, sx(r.x), sy(r.y), r.w * k, r.h * k, 6 * k);
+        ctx.fill();
+      }
+      ctx.drawImage(doorSprite(open), sx(tx * TILE), sy((DOOR_WALL_ROW - 1) * TILE), 32 * dot, 32 * dot);
     });
-    if (doorRects.length === 0) {
-      ctx.fillStyle = "#64748b";
-      ctx.font = "15px sans-serif";
-      ctx.fillText("今日のあなたのルームが、ここに扉で出ます", 1000, 680);
+
+    // 部屋の名前
+    ctx.font = `bold ${Math.round(11 + k)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const z of ZONES) {
+      const x = sx(z.label.tx * TILE + TILE / 2);
+      const y = sy(z.label.ty * TILE + TILE / 2);
+      const tw = ctx.measureText(z.name).width + 16;
+      ctx.fillStyle = "rgba(255,250,240,0.9)";
+      roundRect(ctx, x - tw / 2, y - 11, tw, 22, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#a08ab8";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#4a3d5e";
+      ctx.fillText(z.name, x, y + 1);
     }
-    // 話せる範囲
+    if (doorRects.length === 0) {
+      const x = sx(36 * TILE);
+      const y = sy(19 * TILE);
+      ctx.font = `${Math.round(10 + k)}px sans-serif`;
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      const t = "今日のあなたのルームが、ここに扉で出ます";
+      const tw = ctx.measureText(t).width + 14;
+      roundRect(ctx, x - tw / 2, y - 10, tw, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = "#5b6475";
+      ctx.fillText(t, x, y + 1);
+    }
+
+    // 話せる範囲と、会話のグループ
     if (self.placed) {
-      ctx.strokeStyle = "rgba(14,165,233,0.35)";
-      ctx.setLineDash([8, 8]);
+      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.setLineDash([6, 6]);
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(self.x, self.y, TALK_RADIUS, 0, Math.PI * 2);
+      ctx.ellipse(sx(self.x), sy(self.y), TALK_RADIUS * k, TALK_RADIUS * k * 0.8, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    // 会話のグループを線でつなぐ
-    ctx.strokeStyle = "rgba(16,185,129,0.6)";
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(92,194,138,0.75)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([2, 6]);
     for (const g of groupsRef.current) {
       const pts = g.map((id) => avatars.current.get(id)).filter((a): a is Avatar => !!a);
       for (let i = 0; i < pts.length; i++)
         for (let j = i + 1; j < pts.length; j++) {
           ctx.beginPath();
-          ctx.moveTo(pts[i].dx, pts[i].dy);
-          ctx.lineTo(pts[j].dx, pts[j].dy);
+          ctx.moveTo(sx(pts[i]!.dx), sy(pts[i]!.dy));
+          ctx.lineTo(sx(pts[j]!.dx), sy(pts[j]!.dy));
           ctx.stroke();
         }
     }
-    // アバター
-    const now = Date.now();
-    const list = [...avatars.current.values()].sort((a, b) => a.dy - b.dy);
-    for (const a of list) {
+    ctx.setLineDash([]);
+
+    // 家具と人を、奥から順に重ねる
+    const items: { y: number; draw: () => void }[] = [];
+    for (const p of furnitureProps()) {
+      const x = ox + p.x * dot;
+      const y = oy + p.y * dot;
+      const pw = p.canvas.width * dot;
+      const ph = p.canvas.height * dot;
+      if (x > w || y > h || x + pw < 0 || y + ph < 0) continue;
+      items.push({ y: p.sortY, draw: () => ctx.drawImage(p.canvas, x, y, pw, ph) });
+    }
+    const labels: { x: number; top: number; a: Avatar; isSelf: boolean; talking: boolean }[] = [];
+    for (const a of avatars.current.values()) {
       const p = a.peer;
       const isSelf = p.id === selfRef.current;
-      const x = a.dx;
-      const y = a.dy;
+      let x = a.dx;
+      let y = a.dy;
+      let dir = a.dir;
+      let pose = a.walking ? walkPose(a.dist) : ("stand" as const);
+      let sit = false;
+      const seat = a.walking ? null : seatAt(x, y);
+      if (seat) {
+        x = seat.x;
+        y = seat.y + 6;
+        dir = seat.dir;
+        pose = "sit";
+        sit = true;
+      }
       const talking = speakingRef.current.has(isSelf ? "self" : p.id);
-      if (talking) {
-        ctx.fillStyle = "rgba(16,185,129,0.3)";
-        ctx.beginPath();
-        ctx.ellipse(x, y + 4, AVATAR_RADIUS + 12, AVATAR_RADIUS + 16, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      drawAvatar(ctx, x, y, {
-        color: p.avatar?.color ?? "#64748b",
-        emoji: p.avatar?.emoji || null,
-        initial: p.name.slice(0, 1),
-        self: isSelf,
-        walking: a.walking,
-        t: now,
+      const X = sx(x);
+      const Y = sy(y);
+      if (X < -80 || X > w + 80 || Y < -120 || Y > h + 80) continue;
+      labels.push({ x: X, top: Y - (sit ? 30 : 32) * dot, a, isSelf, talking });
+      items.push({
+        y: seat ? seat.y : y,
+        draw: () => {
+          if (!sit) {
+            ctx.fillStyle = "rgba(45,36,56,0.28)";
+            ctx.beginPath();
+            ctx.ellipse(X, Y, 8 * dot, 2.6 * dot, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (talking) {
+            ctx.strokeStyle = "rgba(92,220,140,0.9)";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(X, Y, 11 * dot, 4 * dot, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.drawImage(avatarSprite(p.avatar ?? FALLBACK_LOOK, dir, pose), Math.round(X - ANCHOR_X * dot), Math.round(Y - ANCHOR_Y * dot), SPRITE_W * dot, SPRITE_H * dot);
+        },
       });
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      // 名前
-      ctx.font = "bold 15px sans-serif";
-      const label = `${p.name}${p.role !== "STUDENT" ? `（${ROLE_LABEL[p.role]}）` : ""}`;
-      const tw = ctx.measureText(label).width;
-      ctx.fillStyle = "rgba(15,23,42,0.75)";
-      roundRect(ctx, { x: x - tw / 2 - 6, y: y + AVATAR_RADIUS + 14, w: tw + 12, h: 22 }, 8);
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.fillText(label, x, y + AVATAR_RADIUS + 25);
-      // 状態（マイク・話さない・ひとこと）
+    }
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.draw();
+
+    // 名前・ひとこと・リアクション（いちばん上に）
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const l of labels) {
+      const p = l.a.peer;
+      const name = `${p.name}${p.role !== "STUDENT" ? `（${ROLE_LABEL[p.role]}）` : ""}`;
       const icons = `${p.quiet ? "🤫" : ""}${!p.media.mic ? "🔇" : ""}`;
+      ctx.font = "bold 12px sans-serif";
+      const nw = ctx.measureText(name).width;
+      ctx.font = "11px sans-serif";
+      const iw = icons ? ctx.measureText(icons).width + 4 : 0;
+      const tw = nw + iw + (l.talking ? 14 : 0) + 12;
+      const ny = l.top - 4;
+      ctx.fillStyle = l.isSelf ? "rgba(14,140,210,0.92)" : "rgba(30,24,44,0.78)";
+      roundRect(ctx, l.x - tw / 2, ny - 9, tw, 18, 9);
+      ctx.fill();
+      let cx = l.x - tw / 2 + 6;
+      if (l.talking) {
+        ctx.fillStyle = "#6ee7a0";
+        for (let b = 0; b < 3; b++) {
+          const bh = 3 + Math.abs(Math.sin(now / 120 + b * 1.3)) * 6;
+          ctx.fillRect(cx + b * 3.5, ny - bh / 2, 2, bh);
+        }
+        cx += 14;
+      }
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillText(name, cx, ny + 0.5);
       if (icons) {
-        ctx.font = "16px sans-serif";
-        ctx.fillText(icons, x + AVATAR_RADIUS + 2, y - AVATAR_RADIUS - 22);
+        ctx.font = "11px sans-serif";
+        ctx.fillText(icons, cx + nw + 4, ny + 0.5);
       }
+      ctx.textAlign = "center";
       const bubble = bubbles.current.get(p.id);
-      const text = bubble && bubble.until > now ? bubble.emoji : p.status;
+      const live = bubble && bubble.until > now;
+      const text = live ? bubble.emoji : p.status;
       if (text) {
-        ctx.font = bubble && bubble.until > now ? "28px sans-serif" : "14px sans-serif";
-        const bw = Math.min(220, ctx.measureText(text).width) + 14;
+        const pop = live ? Math.min(1, (3000 - (bubble.until - now)) / 150) : 1;
+        ctx.font = live ? `${Math.round(24 * pop)}px sans-serif` : "12px sans-serif";
+        const bw = Math.min(200, ctx.measureText(text).width) + 16;
+        const bh = live ? 34 : 24;
+        const by = ny - 14 - bh;
         ctx.fillStyle = "#ffffff";
-        roundRect(ctx, { x: x - bw / 2, y: y - AVATAR_RADIUS - 66, w: bw, h: 30 }, 10);
+        roundRect(ctx, l.x - bw / 2, by, bw, bh, 10);
         ctx.fill();
-        ctx.strokeStyle = "#cbd5e1";
+        ctx.beginPath();
+        ctx.moveTo(l.x - 5, by + bh - 1);
+        ctx.lineTo(l.x + 5, by + bh - 1);
+        ctx.lineTo(l.x, by + bh + 5);
+        ctx.fill();
+        ctx.strokeStyle = "#cfc6dc";
         ctx.lineWidth = 1;
+        roundRect(ctx, l.x - bw / 2, by, bw, bh, 10);
         ctx.stroke();
-        ctx.fillStyle = "#0f172a";
-        ctx.fillText(text, x, y - AVATAR_RADIUS - 51, 210);
+        ctx.fillStyle = "#2d2438";
+        ctx.fillText(text, l.x, by + bh / 2 + 1, 190);
       }
-      ctx.textAlign = "start";
-      ctx.textBaseline = "alphabetic";
+    }
+    ctx.textAlign = "start";
+    ctx.textBaseline = "alphabetic";
+
+    // 小さな地図
+    if (showMapRef.current) {
+      const mw = Math.round(Math.min(220, w * 0.34));
+      const mh = Math.round((mw * MAP_HEIGHT) / MAP_WIDTH);
+      const mx = w - mw - 10;
+      const my = h - mh - 10;
+      const s = mw / MAP_WIDTH;
+      ctx.fillStyle = "rgba(20,16,30,0.7)";
+      roundRect(ctx, mx - 4, my - 4, mw + 8, mh + 8, 8);
+      ctx.fill();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(bgs[0]!, mx, my, mw, mh);
+      ctx.imageSmoothingEnabled = false;
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(mx + Math.max(0, -ox / k) * s, my + Math.max(0, -oy / k) * s, Math.min(MAP_WIDTH, w / k) * s, Math.min(MAP_HEIGHT, h / k) * s);
+      doorRects.forEach(({ d, r }) => {
+        ctx.fillStyle = d.state === "open" ? "#5cc28a" : "#9aa3ae";
+        ctx.fillRect(mx + (r.x + r.w / 2) * s - 3, my + r.y * s - 5, 6, 5);
+      });
+      const mine = groupsRef.current.find((g) => g.includes(selfRef.current)) ?? [];
+      for (const a of avatars.current.values()) {
+        const isSelf = a.peer.id === selfRef.current;
+        ctx.fillStyle = isSelf ? "#ffd84d" : mine.includes(a.peer.id) ? "#5cdc8c" : "#ffffff";
+        ctx.strokeStyle = "#2d2438";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(mx + a.dx * s, my + a.dy * s, isSelf ? 4 : 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      view_.current.mini = { x: mx, y: my, w: mw, h: mh };
     }
   };
 
-  // クリック・タップした場所へ歩く
+  // クリック・タップした場所へ歩く（いすをクリックすると座る。小さな地図もクリックできる）
   const onPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const { scale, ox, oy } = view_.current;
-    const tx = (e.clientX - r.left - ox) / scale;
-    const ty = (e.clientY - r.top - oy) / scale;
+    const cx = e.clientX - r.left;
+    const cy = e.clientY - r.top;
+    const { k, ox, oy, mini } = view_.current;
+    let tx: number;
+    let ty: number;
+    if (mini && cx >= mini.x && cx <= mini.x + mini.w && cy >= mini.y && cy <= mini.y + mini.h) {
+      tx = ((cx - mini.x) / mini.w) * MAP_WIDTH;
+      ty = ((cy - mini.y) / mini.h) * MAP_HEIGHT;
+    } else {
+      tx = (cx - ox) / k;
+      ty = (cy - oy) / k;
+      // いすの絵（足もとより少し上）をクリックしても座れる
+      let best: { x: number; y: number } | null = null;
+      let bd = 20;
+      for (const s of SEATS) {
+        const d = Math.hypot(s.x - tx, s.y - 8 - ty);
+        if (d < bd) {
+          bd = d;
+          best = s;
+        }
+      }
+      if (best) {
+        tx = best.x;
+        ty = best.y;
+      }
+    }
     const path = findPath(me.current.x, me.current.y, tx, ty);
     me.current.path = path;
     const first = path[0];
@@ -614,7 +723,6 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
       me.current.ty = first.y;
     }
   };
-
   const toggleMic = () => {
     const tracks = localRef.current?.getAudioTracks() ?? [];
     if (tracks.length === 0) {
@@ -666,8 +774,25 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
       )}
       <div className="relative flex min-h-0 flex-1">
         <div ref={boxRef} className="relative min-w-0 flex-1">
-          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" onPointerDown={onPointer} aria-label="自習室の地図。クリック・タップした場所や矢印キーで移動します" />
-          <p className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/40 px-2 py-1 text-[11px] text-white/80">クリック・タップした場所へ移動（PC は矢印キー・WASD も）</p>
+          <canvas
+            ref={canvasRef}
+            className="absolute inset-0 h-full w-full touch-none"
+            onPointerDown={onPointer}
+            onWheel={(e) => zoomStep(e.deltaY < 0 ? 0.25 : -0.25)}
+            aria-label="自習室の地図。クリック・タップした場所や矢印キーで移動します。いすをクリックすると座ります"
+          />
+          <div className="absolute right-2 top-2 flex flex-col gap-1">
+            <button type="button" aria-label="大きくする" onClick={() => zoomStep(0.25)} className="h-9 w-9 rounded-lg bg-slate-800/80 text-lg font-bold text-white ring-1 ring-white/10 hover:bg-slate-700">
+              ＋
+            </button>
+            <button type="button" aria-label="小さくする" onClick={() => zoomStep(-0.25)} className="h-9 w-9 rounded-lg bg-slate-800/80 text-lg font-bold text-white ring-1 ring-white/10 hover:bg-slate-700">
+              −
+            </button>
+            <button type="button" aria-pressed={showMap} aria-label="小さな地図" onClick={() => setShowMap(!showMap)} className={`h-9 w-9 rounded-lg text-base ring-1 ring-white/10 ${showMap ? "bg-sky-600 text-white" : "bg-slate-800/80 text-white hover:bg-slate-700"}`}>
+              🗺️
+            </button>
+          </div>
+          <p className="pointer-events-none absolute bottom-2 left-2 hidden rounded bg-black/40 px-2 py-1 text-[11px] text-white/80 sm:block">クリックした場所へ歩く・いすをクリックで座る（PC は矢印キー・WASD も）</p>
         </div>
         {panel && (
           <aside className="absolute inset-y-0 right-0 z-10 w-72 max-w-[85%] overflow-y-auto bg-white p-3 text-slate-900 shadow-2xl">
@@ -680,9 +805,7 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
             <ul className="space-y-1.5 text-sm">
               {peers.map((p) => (
                 <li key={p.id} className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: p.avatar?.color }}>
-                    {p.avatar?.emoji || p.name.slice(0, 1)}
-                  </span>
+                  <AvatarFace look={p.avatar ?? FALLBACK_LOOK} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">
                       {p.name}
@@ -777,32 +900,4 @@ function MicChoice() {
       }}
     />
   );
-}
-
-/** アバターの見た目の見本（自習室と同じ絵） */
-function AvatarPreview({ color, emoji, initial }: { color: string; emoji: string | null; initial: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current;
-    const ctx = c?.getContext("2d");
-    if (!c || !ctx) return;
-    let raf = 0;
-    const dpr = window.devicePixelRatio || 1;
-    c.width = 72 * dpr;
-    c.height = 80 * dpr;
-    const frame = (t: number) => {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, 72, 80);
-      ctx.fillStyle = "#e0f2fe";
-      ctx.beginPath();
-      ctx.arc(36, 40, 36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.setTransform(dpr * 0.95, 0, 0, dpr * 0.95, dpr * 36, dpr * 46);
-      drawAvatar(ctx, 0, 0, { color, emoji, initial, self: false, walking: false, t });
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [color, emoji, initial]);
-  return <canvas ref={ref} className="h-20 w-[72px] shrink-0" aria-label="アバターの見本" />;
 }

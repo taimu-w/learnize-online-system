@@ -76,7 +76,7 @@ export class StudyRoom implements Space {
     }
     const look = await avatarOf(this.hub.db, c.user);
     const pos = prev ? { x: prev.x, y: prev.y } : this.spawnPoint();
-    this.places.set(c.id, { ...pos, quiet: prev?.quiet ?? false, status: prev?.status ?? "", avatar: { color: look.color, emoji: look.emoji }, name: look.nickname || look.defaultName });
+    this.places.set(c.id, { ...pos, quiet: prev?.quiet ?? false, status: prev?.status ?? "", avatar: { color: look.color, skin: look.skin, hair: look.hair, hairColor: look.hairColor, outfit: look.outfit, bottom: look.bottom, accessory: look.accessory }, name: look.nickname || look.defaultName });
     c.space = this;
     this.clients.set(c.id, c);
     this.recomputeGroups(true);

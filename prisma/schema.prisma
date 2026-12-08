@@ -689,10 +689,15 @@ model SpaceSettings {
 model Avatar {
   userId    String   @id
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// 体の色（"#rrggbb"）
-  color     String   @default("#0ea5e9")
-  /// 顔に出す絵文字（空なら名前の1文字目）
-  emoji     String   @default("")
+  /// 服の色（"#rrggbb"）
+  color     String   @default("#4fa3e0")
+  /// ドット絵のキャラクターの見た目（選べる値は src/shared/avatar-look.ts。空なら人ごとに決まったおまかせ）
+  skin      Int?
+  hair      String?
+  hairColor String?
+  outfit    String?
+  bottom    String?
+  accessory String?
   /// 自習室に出す名前（空なら「姓 名」）
   nickname  String   @default("")
   updatedAt DateTime @updatedAt
