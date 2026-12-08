@@ -1,3 +1,6 @@
+/**
+ * 講師のシフトの提出の画面（入れる枠と、枠ごとの生徒の指定）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";

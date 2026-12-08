@@ -1,3 +1,6 @@
+/**
+ * API: 振り返り（/api/reflections・/api/student/reflections・/api/teacher/reflections）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";

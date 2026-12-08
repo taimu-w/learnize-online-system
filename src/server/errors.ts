@@ -1,3 +1,9 @@
+/**
+ * API のエラー応答の共通の形。
+ * - AppError を投げると、共通のエラーハンドラが { error: code, message } と status で返す
+ * - 各機能のエラー（LessonError など）は AppError を継承する
+ * - 入力の確認は parseInput（zod）で行い、だめなら 400
+ */
 import type { FastifyError, FastifyInstance } from "fastify";
 import type { z } from "zod";
 

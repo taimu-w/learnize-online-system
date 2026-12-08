@@ -1,3 +1,6 @@
+/**
+ * メールの送信。Gmail API（Render の無料プランで使える）か SMTP。未設定なら送らない Mailer
+ */
 import nodemailer from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer/index.js";
 

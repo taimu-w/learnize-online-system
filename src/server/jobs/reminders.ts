@@ -1,3 +1,6 @@
+/**
+ * 定時の処理: 提出の催促・未提出の連絡・当日の朝と授業前のリマインドを「送る予定」に入れる
+ */
 import type { Db } from "../db.js";
 import { getSettings } from "../admin/settings.js";
 import { findWeek } from "../admin/weeks.js";

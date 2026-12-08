@@ -1,3 +1,7 @@
+/**
+ * 質問機能（リリース3）: 生徒の質問 → 塾長が講師に割り当て → 講師の回答 → 塾長の承認・差し戻し → 生徒へ。
+ * 仕様は docs/spec/10-reflections-and-questions.md
+ */
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { Prisma } from "../../generated/prisma/client.js";

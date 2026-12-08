@@ -1,3 +1,6 @@
+/**
+ * 塾長: 生徒・講師の一覧・追加・変更・削除・ロックの解除
+ */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";

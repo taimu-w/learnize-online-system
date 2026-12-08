@@ -1,3 +1,6 @@
+/**
+ * ログインのセッション（Cookie の sid と、DB の Session）
+ */
 import { createHash, randomBytes } from "node:crypto";
 import type { Db } from "../db.js";
 import type { Clock } from "../clock.js";

@@ -1,3 +1,6 @@
+/**
+ * LINE Messaging API の送信（push）と、設定の診断。未設定なら何もしない LineClient
+ */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 /**

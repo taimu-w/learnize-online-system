@@ -1,3 +1,6 @@
+/**
+ * 塾長: 授業の追加・変更・取消（ルールに合うかを先に確かめる）
+ */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api";

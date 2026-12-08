@@ -1,3 +1,6 @@
+/**
+ * 生徒・講師の画面の枠（上のメニュー・下のタブ）と、そのメニューの中身（userNav）
+ */
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";

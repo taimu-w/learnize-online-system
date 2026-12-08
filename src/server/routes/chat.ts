@@ -1,3 +1,6 @@
+/**
+ * API: チャット（/api/chat）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";

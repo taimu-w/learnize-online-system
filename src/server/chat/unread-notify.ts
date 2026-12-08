@@ -1,3 +1,6 @@
+/**
+ * チャットで既読が付かないまま時間がたった人へのお知らせ（メール → LINE）
+ */
 import type { Db } from "../db.js";
 import { getSettings } from "../admin/settings.js";
 import { enqueue, type OutboxItem } from "../notify/outbox.js";

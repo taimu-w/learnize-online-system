@@ -1,3 +1,6 @@
+/**
+ * API: 勤怠。講師は自分の月の勤怠（/api/teacher/attendance）、塾長は一覧・修正・CSV（/api/admin/attendance）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";

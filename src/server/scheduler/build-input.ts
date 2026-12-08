@@ -1,3 +1,6 @@
+/**
+ * DB から自動調整（src/scheduler）の入力を作る。提出していない・休みの人は除き、その理由も返す
+ */
 import type { Db } from "../db.js";
 import { weekContext } from "../submission/context.js";
 import type { ExistingLesson, SchedulerInput, SchedulerStudent, SchedulerTeacher } from "../../scheduler/index.js";

@@ -1,3 +1,6 @@
+/**
+ * チャット（リリース5）: 部屋（1対1・グループ）、発言、既読、未読の数。仕様は docs/spec/11-chat.md
+ */
 import type { Db } from "../db.js";
 import { checkOwnUnlinked, toDto } from "../attachments/service.js";
 import { personName } from "../../shared/names.js";

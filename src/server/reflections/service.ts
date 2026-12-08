@@ -1,3 +1,7 @@
+/**
+ * 振り返り（リリース3）: 生徒と講師の振り返りの一覧・保存、次の授業の前に見せる前回の振り返り。
+ * 役割ごとに見られる項目を出し分ける。仕様は docs/spec/10-reflections-and-questions.md
+ */
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { Prisma } from "../../generated/prisma/client.js";

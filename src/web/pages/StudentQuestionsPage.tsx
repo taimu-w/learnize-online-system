@@ -1,3 +1,6 @@
+/**
+ * 生徒の質問の画面（質問を送る・回答を見る）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { formatDateTime } from "../format";

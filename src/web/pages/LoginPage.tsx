@@ -1,3 +1,6 @@
+/**
+ * ログインの画面（生徒・講師はログインコードと生年月日、塾長はパスワード）
+ */
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api, ApiRequestError, formatLockedUntil } from "../api";

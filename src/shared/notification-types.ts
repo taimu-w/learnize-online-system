@@ -1,3 +1,6 @@
+/**
+ * 画面とサーバーで共通の型: 通知の記録
+ */
 export interface NotificationRow {
   id: string;
   kind: string;

@@ -1,3 +1,7 @@
+/**
+ * 勤怠（リリース2）: 授業ごとの勤務時間（延長を含む）の計算、講師・塾長の勤怠の画面、延長の入力。
+ * 仕様は docs/spec/08-attendance.md
+ */
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";
 import { ABSENCE_DEADLINE_MINUTES } from "../lessons/service.js";

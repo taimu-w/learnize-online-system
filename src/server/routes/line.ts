@@ -1,3 +1,6 @@
+/**
+ * API: LINE の Webhook（/api/line/webhook）、自分の連携（/api/line/me など）、塾長の LINE の状態（/api/admin/line）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
 import { issueLinkCode, lineWebhookHandler, unlinkLine, webhookStatus, type LineEvent } from "../line/link.js";

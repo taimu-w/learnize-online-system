@@ -1,3 +1,7 @@
+/**
+ * サーバーの API を呼ぶ関数の一覧（api.admin.users() など）。
+ * エラーのときは ApiRequestError（サーバーの message をそのまま画面に出せる）
+ */
 import type { ApiError, MeResponse } from "../shared/api";
 import type {
   AdminUserRow,

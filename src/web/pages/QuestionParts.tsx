@@ -1,3 +1,6 @@
+/**
+ * 質問機能の画面で共通の部品（状態の印、回答のやり取り）
+ */
 import { formatDateTime } from "../format";
 import { MathText } from "../MathText";
 import { AttachmentList } from "../Attachments";

@@ -1,3 +1,6 @@
+/**
+ * 画面で使う日時の書き方（日本時間）
+ */
 import { addDays, jstHHMM, toJst, weekdayOf, WEEKDAY_LABELS } from "../shared/time";
 
 /** 例: 12/12（土）15:00 */

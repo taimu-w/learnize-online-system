@@ -1,3 +1,6 @@
+/**
+ * Prisma Client（PostgreSQL、ドライバーアダプター @prisma/adapter-pg）を作る
+ */
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client.js";
 

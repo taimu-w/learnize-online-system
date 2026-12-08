@@ -1,3 +1,6 @@
+/**
+ * 週の枠の表（行 = 時刻、列 = 曜日）。シフト・予定の提出の画面で使う
+ */
 import type { ReactNode } from "react";
 import type { SlotDto } from "../shared/submission-types";
 import { formatDay } from "./format";

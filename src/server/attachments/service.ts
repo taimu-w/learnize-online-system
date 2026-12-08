@@ -1,3 +1,7 @@
+/**
+ * 添付（画像・PDF）: 上限の確認、種類の判定、アップロードの記録、質問・チャットへのひも付け、保存期間を過ぎたものの削除。
+ * 上限の考え方は docs/r2-setup.md
+ */
 import { randomUUID } from "node:crypto";
 import type { Db } from "../db.js";
 import type { FileStore } from "./store.js";

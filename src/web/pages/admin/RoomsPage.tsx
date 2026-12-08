@@ -1,3 +1,6 @@
+/**
+ * 塾長: その日のルームの状況（だれが入っているか、入退室の記録）
+ */
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";

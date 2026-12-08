@@ -1,3 +1,6 @@
+/**
+ * 塾長: 教科（追加・名前・並び順・自動調整の対象か）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";

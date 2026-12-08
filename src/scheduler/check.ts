@@ -1,3 +1,7 @@
+/**
+ * 自動調整の結果が「守るべきルール」（同じ時間に同じ人が2つ入らない、担当の講師だけ、など）を満たしているかを確かめる。
+ * 仕様は docs/spec/05-auto-scheduler.md
+ */
 import type { ScheduledLesson, SchedulerInput } from "./types.js";
 
 /**

@@ -1,3 +1,6 @@
+/**
+ * チャットの画面（生徒・講師・塾長で共通）。左に部屋の一覧、右に開いている部屋。数秒ごとに読み直す
+ */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";

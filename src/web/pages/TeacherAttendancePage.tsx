@@ -1,3 +1,6 @@
+/**
+ * 講師の勤怠の画面（月ごと）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { formatDateTime } from "../format";

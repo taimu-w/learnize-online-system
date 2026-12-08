@@ -1,3 +1,6 @@
+/**
+ * API: ログイン・初回登録・ログアウト・自分の情報（/api/auth）
+ */
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppContext } from "../app.js";

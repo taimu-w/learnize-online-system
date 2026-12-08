@@ -1,3 +1,6 @@
+/**
+ * 出来事（NotifyEvent）から、だれに何を送るかを決めて「送る予定」（outbox）に入れる
+ */
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";
 import { DAY_MS, MINUTE_MS, toJst } from "../../shared/time.js";

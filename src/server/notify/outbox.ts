@@ -1,3 +1,7 @@
+/**
+ * 通知の送信待ち（NotificationLog）。予定に入れる（enqueue）と、送る（deliverPending）。
+ * LINE で送れなければメールに切り替える。送った結果は管理画面の「通知の記録」で見られる
+ */
 import type { Db } from "../db.js";
 import type { Mailer } from "./mailer.js";
 import { LineApiError, notConfiguredLine, retryKeyOf, type LineClient } from "../line/client.js";

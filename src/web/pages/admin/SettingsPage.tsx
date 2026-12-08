@@ -1,3 +1,6 @@
+/**
+ * 塾長: 設定（曜日・時間帯・締め切り・催促の時刻・通知・添付の上限など）
+ */
 import { useEffect, useState } from "react";
 import type { AttachmentUsage } from "../../../shared/attachment-types";
 import { api } from "../../api";

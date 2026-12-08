@@ -1,3 +1,6 @@
+/**
+ * 週（Week）の取得と作成。週は月曜の日付（日本時間）で表す
+ */
 import type { Db } from "../db.js";
 import { dateKeyToDate } from "../../shared/time.js";
 

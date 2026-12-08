@@ -1,3 +1,6 @@
+/**
+ * API（塾長）: 週の予定表、自動調整、授業の追加・変更・取消、週の確定（/api/admin/schedule・/api/admin/lessons）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";

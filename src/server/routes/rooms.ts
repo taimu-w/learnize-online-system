@@ -1,3 +1,6 @@
+/**
+ * API: ルーム・自習室（/api/rooms・/api/study・/api/rtc/ice）と、WebSocket（/api/ws）
+ */
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import type { WebSocket } from "@fastify/websocket";
 import { requireRole, type AppContext } from "../app.js";

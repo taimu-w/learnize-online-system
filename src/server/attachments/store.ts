@@ -1,3 +1,6 @@
+/**
+ * 添付の置き場所。本番は Cloudflare R2（S3 互換）、テストはメモリ、未設定なら「使えない」置き場所
+ */
 import { AwsClient } from "aws4fetch";
 
 /**

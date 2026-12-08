@@ -1,3 +1,6 @@
+/**
+ * チャットの未読の数（メニューの印）
+ */
 import { useEffect, useState } from "react";
 import { api } from "../api";
 

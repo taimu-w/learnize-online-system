@@ -1,3 +1,7 @@
+/**
+ * ログイン・初回登録・ロックの解除。生徒・講師はログインコード＋生年月日、塾長はログインコード＋パスワード。
+ * 失敗が続いたら一定時間ロックする。仕様は docs/spec/02-auth.md
+ */
 import type { Db } from "../db.js";
 import type { Clock } from "../clock.js";
 import type { User } from "../../generated/prisma/client.js";

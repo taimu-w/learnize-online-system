@@ -1,3 +1,6 @@
+/**
+ * 塾長: 質問の割り当て・回答の承認と差し戻し・講師ごとの回答件数
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import { formatDateTime } from "../../format";

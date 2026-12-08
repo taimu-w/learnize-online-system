@@ -1,3 +1,6 @@
+/**
+ * 生徒・講師のホーム: 自分の授業の予定（ルームの入口・欠席の連絡・前回の振り返り）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";

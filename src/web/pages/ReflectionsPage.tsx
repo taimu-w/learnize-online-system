@@ -1,3 +1,6 @@
+/**
+ * 振り返りの画面（生徒・講師・塾長で共通。役割ごとに見られる項目はサーバーが出し分ける）
+ */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { formatDateTime } from "../format";

@@ -1,3 +1,6 @@
+/**
+ * 塾長の提出状況: 週ごとに、だれが提出した・していないか
+ */
 import type { Db } from "../db.js";
 import { weekContext } from "./context.js";
 import { fullName } from "../../shared/names.js";

@@ -1,3 +1,6 @@
+/**
+ * 初回登録の画面（生年月日が未登録の生徒・講師）
+ */
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiRequestError, formatLockedUntil } from "../api";

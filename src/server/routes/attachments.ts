@@ -1,3 +1,6 @@
+/**
+ * API: 添付のアップロードと表示（期限付きの URL に転送）、塾長の使用量（/api/attachments）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
 import { getSettings } from "../admin/settings.js";

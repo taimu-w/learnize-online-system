@@ -1,3 +1,6 @@
+/**
+ * 塾長の画面の枠（左のメニュー。スマホでは開閉する）と、メニューの中身（ADMIN_NAV）
+ */
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth";

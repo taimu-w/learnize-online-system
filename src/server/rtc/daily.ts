@@ -1,3 +1,6 @@
+/**
+ * Daily（特別授業の通話）の API。ルームと参加用トークンを作る。未設定なら「準備中」、テストは fakeDaily
+ */
 import { AppError } from "../errors.js";
 
 /**

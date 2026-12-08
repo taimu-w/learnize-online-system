@@ -1,3 +1,6 @@
+/**
+ * 提出の画面で共通に使う、週の情報（締め切り、提出できるか、塾長の「今週休み」）
+ */
 import type { Db } from "../db.js";
 import { getSettings } from "../admin/settings.js";
 import { addDays, dateKeyToDate, DATE_KEY_RE, defaultTargetWeek, jstHHMM, slotsOfWeek, toJst, weekPoint } from "../../shared/time.js";

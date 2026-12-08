@@ -1,3 +1,6 @@
+/**
+ * 起動時に塾長のアカウントを用意する（DBに塾長がいなければ、環境変数のログインコードと初期パスワードで作る）
+ */
 import type { Db } from "../db.js";
 import type { Env } from "../env.js";
 import { hashPassword } from "./password.js";

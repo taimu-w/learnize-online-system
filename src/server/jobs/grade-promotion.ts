@@ -1,3 +1,6 @@
+/**
+ * 定時の処理: 4月（日本時間）に生徒の学年を1つ上げる（詳しくは gradePromotionJob）
+ */
 import { promoteGrade } from "../../shared/grade.js";
 import { toJst } from "../../shared/time.js";
 import type { Job } from "./runner.js";

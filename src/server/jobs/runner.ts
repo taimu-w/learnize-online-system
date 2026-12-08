@@ -1,3 +1,6 @@
+/**
+ * 定時の処理の仕組み（1分ごと）。二重に実行しないよう、実行した記録を JobRun に残す
+ */
 import type { Db } from "../db.js";
 import type { Clock } from "../clock.js";
 import { gradePromotionJob } from "./grade-promotion.js";

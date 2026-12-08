@@ -1,3 +1,6 @@
+/**
+ * 塾長: LINE 連携（公式アカウントの設定の診断、自分の連携、生徒・講師の連携の状況）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import { formatDateTime } from "../../format";

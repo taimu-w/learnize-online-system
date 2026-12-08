@@ -1,3 +1,6 @@
+/**
+ * LINE 連携の案内（連携コードを出し、連携できたかを数秒ごとに確かめる）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { formatDateTime } from "../format";

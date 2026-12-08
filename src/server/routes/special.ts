@@ -1,3 +1,6 @@
+/**
+ * API: 特別授業（塾長の登録・変更・取消、生徒・講師の一覧・欠席・ルームの入退室）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
 import { parseInput } from "../errors.js";

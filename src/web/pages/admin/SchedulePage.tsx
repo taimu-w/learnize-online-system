@@ -1,3 +1,6 @@
+/**
+ * 塾長: 週の予定表（日程調整）。自動調整・授業の追加と変更・確定。補助の関数は schedule-helpers.ts
+ */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api";

@@ -1,3 +1,6 @@
+/**
+ * 生徒の予定の提出の画面（行ける枠と希望の回数、「今週は休み」）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";

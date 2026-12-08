@@ -1,3 +1,6 @@
+/**
+ * 塾長: 提出状況（週ごと）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import { formatDateTime, formatWeek } from "../../format";

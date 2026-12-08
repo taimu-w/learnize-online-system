@@ -1,3 +1,6 @@
+/**
+ * API: 生徒・講師の自分の授業と、生徒の欠席連絡（/api/student/lessons・/api/teacher/lessons）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
 import { myLessons, reportAbsence } from "../lessons/service.js";

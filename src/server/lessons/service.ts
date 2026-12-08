@@ -1,3 +1,6 @@
+/**
+ * 生徒・講師の「自分の授業」と、生徒の欠席連絡（開始の1時間前まで）。仕様は docs/spec/06-confirm-and-changes.md
+ */
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";
 import { addDays, HOUR_MS, jstDayStart, MINUTE_MS, toJst } from "../../shared/time.js";

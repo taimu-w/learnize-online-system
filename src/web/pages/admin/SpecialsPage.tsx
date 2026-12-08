@@ -1,3 +1,6 @@
+/**
+ * 塾長: 特別授業の登録・変更・取消
+ */
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";

@@ -1,3 +1,7 @@
+/**
+ * サーバーの起動（node dist/server/index.js）。環境変数から DB・メール・LINE・添付・通話などを作り、
+ * app.ts で組み立てて listen する。定時の処理（jobs/runner.ts）もここで始める
+ */
 import "dotenv/config";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

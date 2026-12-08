@@ -1,3 +1,6 @@
+/**
+ * 塾長: 通知の記録（送った・送れなかったメールと LINE）と、テストの送信
+ */
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { formatDateTime } from "../../format";

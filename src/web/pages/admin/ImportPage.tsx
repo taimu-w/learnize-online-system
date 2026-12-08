@@ -1,3 +1,6 @@
+/**
+ * 塾長: CSV 取り込み（確かめてから取り込む）
+ */
 import { useState } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton } from "../../ui";

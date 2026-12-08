@@ -1,3 +1,6 @@
+/**
+ * API: 質問機能（/api/student/questions・/api/teacher/questions・/api/admin/questions）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
 import { badRequest, parseInput } from "../errors.js";

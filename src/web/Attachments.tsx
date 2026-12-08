@@ -1,3 +1,7 @@
+/**
+ * 添付（画像・PDF）の部品: 選ぶ欄（AttachmentPicker）と、一覧の表示（AttachmentList）。
+ * 添付が未設定（R2 が無い）なら欄を出さない
+ */
 import { useEffect, useRef, useState } from "react";
 import { ATTACHMENT_ACCEPT, type AttachmentConfig, type AttachmentDto } from "../shared/attachment-types";
 

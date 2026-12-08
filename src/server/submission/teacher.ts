@@ -1,3 +1,6 @@
+/**
+ * 講師のシフトの提出（入れる時間）。仕様は docs/spec/04-submission.md
+ */
 import type { Db } from "../db.js";
 import { findWeek, getOrCreateWeek } from "../admin/weeks.js";
 import { addDays, defaultTargetWeek } from "../../shared/time.js";

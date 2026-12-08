@@ -1,3 +1,6 @@
+/**
+ * ホームに出す、自分の特別授業
+ */
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";

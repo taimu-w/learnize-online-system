@@ -1,3 +1,6 @@
+/**
+ * マイページ: 登録されている情報の表示と変更、メールアドレスの変更（確認コード）
+ */
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../api";
 import { Button, Card, Field, Notice, SmallButton } from "../ui";

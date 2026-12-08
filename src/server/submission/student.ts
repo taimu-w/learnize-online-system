@@ -1,3 +1,6 @@
+/**
+ * 生徒の予定の提出（行ける時間と、希望の回数。「今週は休み」も提出として扱う）。仕様は docs/spec/04-submission.md
+ */
 import type { Db } from "../db.js";
 import { findWeek, getOrCreateWeek } from "../admin/weeks.js";
 import { addDays } from "../../shared/time.js";

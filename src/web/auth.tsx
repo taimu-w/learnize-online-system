@@ -1,3 +1,6 @@
+/**
+ * ログインの状態（自分の情報）を画面全体で共有する（AuthProvider / useAuth）
+ */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { MeResponse } from "../shared/api";
 import { api } from "./api";

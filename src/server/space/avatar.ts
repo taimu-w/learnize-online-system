@@ -1,3 +1,6 @@
+/**
+ * 自習室のアバターの見た目の保存と読み込み
+ */
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { User } from "../../generated/prisma/client.js";

@@ -1,3 +1,6 @@
+/**
+ * 生徒・講師の「設定」の画面
+ */
 import { useAuth } from "../auth";
 import { LogoutIcon } from "../icons";
 import { LineLinkCard } from "./LineLinkCard";

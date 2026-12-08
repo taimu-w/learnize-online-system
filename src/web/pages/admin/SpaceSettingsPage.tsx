@@ -1,3 +1,6 @@
+/**
+ * 塾長: ルーム・自習室の設定
+ */
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";

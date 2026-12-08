@@ -1,3 +1,7 @@
+/**
+ * 塾長の予定表: 週の表示、自動調整の実行、授業の追加・変更・取消、週の確定。
+ * 確定後の変更は通知する。仕様は docs/spec/06-confirm-and-changes.md
+ */
 import type { Db } from "../db.js";
 import { weekContext } from "../submission/context.js";
 import { fullName } from "../../shared/names.js";

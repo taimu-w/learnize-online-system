@@ -1,3 +1,7 @@
+/**
+ * 自動調整の本体。生徒の希望・講師のシフト・担当から、その週の授業の割り当てを作る。
+ * 整数計画（lp.ts）で解き、結果の要約（summarize）も作る。仕様は docs/spec/05-auto-scheduler.md
+ */
 import highsModule, { type LegacyHighs } from "highs";
 import { LpModel, type Term } from "./lp.js";
 import type {

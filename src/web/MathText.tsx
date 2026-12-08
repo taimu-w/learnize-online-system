@@ -1,3 +1,6 @@
+/**
+ * 数式（$…$ の LaTeX）を含む文章の表示（KaTeX）と、プレビュー付きの入力欄
+ */
 import { Fragment, useMemo } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";

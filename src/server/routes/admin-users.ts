@@ -1,3 +1,6 @@
+/**
+ * API（塾長）: 利用者の一覧・追加・変更・削除、CSV 取り込み、ロックの解除（/api/admin/users・/api/admin/import）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";

@@ -1,3 +1,6 @@
+/**
+ * 塾長: 勤怠の一覧・修正・CSV の書き出し
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import { formatDateTime } from "../../format";

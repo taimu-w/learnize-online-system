@@ -1,3 +1,6 @@
+/**
+ * API: マイページ（/api/me）。自分の情報の変更、メールアドレスの変更（確認コード）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";

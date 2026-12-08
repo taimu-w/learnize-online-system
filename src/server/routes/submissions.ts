@@ -1,3 +1,6 @@
+/**
+ * API: 講師のシフト提出（/api/teacher/submission）、生徒の予定提出（/api/student/submission）、塾長の提出状況
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";

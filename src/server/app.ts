@@ -1,3 +1,7 @@
+/**
+ * Fastify のアプリを組み立てる（プラグイン・認証・エラー処理・API の登録・画面の配信）。
+ * テストでも同じものを使い、DB・通知・時刻などは opts で差し替える
+ */
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";

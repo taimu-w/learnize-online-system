@@ -1,3 +1,6 @@
+/**
+ * API（塾長）: 教科・担当・設定・週の休み・自習室の設定（/api/admin/...）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";

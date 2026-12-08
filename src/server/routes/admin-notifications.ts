@@ -1,3 +1,6 @@
+/**
+ * API（塾長）: 通知の記録の一覧と、テストの送信（/api/admin/notifications）
+ */
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
 import { fullName } from "../../shared/names.js";

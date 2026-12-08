@@ -1,3 +1,6 @@
+/**
+ * 塾長の管理画面: 旧システムのCSV（生徒・講師）の取り込み。確かめてから取り込む（プレビュー → 確定）
+ */
 import { parse } from "csv-parse/sync";
 import type { Db } from "../db.js";
 import type { CsvImportResult, CsvKind, CsvPreviewRow, UserInput } from "../../shared/admin-types.js";

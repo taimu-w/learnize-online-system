@@ -1,3 +1,6 @@
+/**
+ * 画面の入口。ルーティング（生徒 /student、講師 /teacher、塾長 /admin、ルーム /room など）と、ログイン・役割の確認
+ */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";

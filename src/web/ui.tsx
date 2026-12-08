@@ -1,3 +1,6 @@
+/**
+ * 画面で共通の小さな部品（カード・入力欄・ボタン・お知らせ）
+ */
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 

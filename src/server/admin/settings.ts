@@ -1,3 +1,7 @@
+/**
+ * アプリの設定（AppSettings の1行）の読み書きと、その入力の確認。
+ * 曜日・時間帯・締め切り・催促の時刻などは、すべてここから管理画面で変えられる（CLAUDE.md の方針3）
+ */
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { SettingsDto } from "../../shared/admin-types.js";

@@ -1,3 +1,6 @@
+/**
+ * 自習室・ルームの設定（ルームに入れる時刻・閉じるまでの時間、自習室の開く時間、同時に話せる人数）の読み書き
+ */
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { SpaceSettingsDto } from "../../shared/room-types.js";

@@ -1,3 +1,6 @@
+/**
+ * 利用者（生徒・講師）の入力の整え方・確認・登録（管理画面の手入力と CSV 取り込みで共通）
+ */
 import type { Db } from "../db.js";
 import type { UserInput } from "../../shared/admin-types.js";
 import { EMAIL_RE } from "../../shared/email.js";

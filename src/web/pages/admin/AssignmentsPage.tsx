@@ -1,3 +1,6 @@
+/**
+ * 塾長: 担当講師（生徒 × 教科 → 講師）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import { Card, Notice } from "../../ui";

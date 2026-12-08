@@ -1,3 +1,6 @@
+/**
+ * LINE との連携: 連携コードの発行、Webhook（友だち追加・コードの受け取り・ブロック）の処理
+ */
 import { randomInt } from "node:crypto";
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";

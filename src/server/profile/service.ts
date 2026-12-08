@@ -1,3 +1,6 @@
+/**
+ * マイページ: 自分の情報の表示と変更（生年月日。生徒は学校・学年・目標なども）。メールアドレスの変更は email-change.ts
+ */
 import type { Db } from "../db.js";
 import { AppError } from "../errors.js";
 import { birthDateToYmd, parseBirthDate, ymdToDate } from "../../shared/birthdate.js";
