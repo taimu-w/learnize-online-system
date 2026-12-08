@@ -3,7 +3,7 @@ import type { Db } from "../db.js";
 import type { User } from "../../generated/prisma/client.js";
 import type { AvatarDto } from "../../shared/room-types.js";
 import { ACCESSORY_IDS, BOTTOM_IDS, HAIR_STYLE_IDS, normalizeLook, OUTFIT_IDS, SKIN_TONES } from "../../shared/avatar-look.js";
-import { personName } from "../rooms/service.js";
+import { personName } from "../../shared/names.js";
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "色の形が正しくありません");
 

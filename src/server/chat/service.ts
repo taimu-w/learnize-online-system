@@ -1,7 +1,7 @@
 import type { Db } from "../db.js";
 import { checkOwnUnlinked, toDto } from "../attachments/service.js";
-import { fullName } from "../../shared/names.js";
-import { ROLE_LABEL, type Role } from "../../shared/roles.js";
+import { personName } from "../../shared/names.js";
+import type { Role } from "../../shared/roles.js";
 import {
   CHAT_GROUP_NAME_MAX_LENGTH,
   CHAT_MESSAGE_MAX_LENGTH,
@@ -28,8 +28,7 @@ interface Me {
 
 type PersonRow = { id: string; role: Role; familyName: string; givenName: string };
 
-const displayName = (u: PersonRow) => fullName(u) || ROLE_LABEL[u.role];
-const person = (u: PersonRow): ChatPerson => ({ id: u.id, name: displayName(u), role: u.role });
+const person = (u: PersonRow): ChatPerson => ({ id: u.id, name: personName(u), role: u.role });
 const ROLE_ORDER: Record<Role, number> = { ADMIN: 0, TEACHER: 1, STUDENT: 2 };
 const byRoleThenCode = <T extends { role: Role; loginCode: string }>(a: T, b: T) =>
   ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.loginCode.localeCompare(b.loginCode);
@@ -77,8 +76,8 @@ function summarize(room: RoomRow, me: Me, unread: number): ChatRoomSummary {
     const others = members.filter((m) => m.id !== me.id);
     // 塾長が他の人どうしの部屋を見るときは2人の名前を並べる
     title = isMember
-      ? others.map(displayName).join("、") || "（削除された利用者）"
-      : members.map(displayName).join(" と ");
+      ? others.map(personName).join("、") || "（削除された利用者）"
+      : members.map(personName).join(" と ");
   }
   const last = room.messages[0];
   return {
@@ -90,7 +89,7 @@ function summarize(room: RoomRow, me: Me, unread: number): ChatRoomSummary {
     lastMessage: last
       ? {
           body: last.deletedAt ? "" : last.body || (last._count.attachments > 0 ? "（画像・PDF）" : ""),
-          senderName: displayName(last.sender),
+          senderName: personName(last.sender),
           createdAt: last.createdAt.toISOString(),
           deleted: !!last.deletedAt,
         }
@@ -164,7 +163,7 @@ export async function roomView(db: Db, me: Me, roomId: string, now: Date, before
   const messages: ChatMessageView[] = page.map((m) => ({
     id: m.id,
     senderId: m.senderId,
-    senderName: displayName(m.sender),
+    senderName: personName(m.sender),
     body: m.deletedAt && !showDeleted ? "" : m.body,
     attachments: m.deletedAt && !showDeleted ? [] : m.attachments.map(toDto),
     createdAt: m.createdAt.toISOString(),

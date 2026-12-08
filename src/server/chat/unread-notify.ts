@@ -1,11 +1,9 @@
 import type { Db } from "../db.js";
 import { getSettings } from "../admin/settings.js";
 import { enqueue, type OutboxItem } from "../notify/outbox.js";
-import { fullName } from "../../shared/names.js";
+import { personName } from "../../shared/names.js";
 import { fmtDateTime } from "../notify/messages.js";
-import { ROLE_LABEL, type Role } from "../../shared/roles.js";
 import { HOUR_MS } from "../../shared/time.js";
-
 
 interface UnreadRow {
   roomId: string;
@@ -50,14 +48,13 @@ export async function enqueueChatUnread(db: Db, now: Date, appUrl?: string): Pro
     if (!user || !room) continue;
     const isAdmin = user.role === "ADMIN";
     const to = isAdmin ? s.adminEmail : (user.email ?? "");
-    const name = (u: { role: Role; familyName: string; givenName: string }) => fullName(u) || ROLE_LABEL[u.role];
     const title =
       room.kind === "GROUP"
         ? `グループ「${room.name}」`
-        : `${room.members.filter((m) => m.userId !== user.id).map((m) => name(m.user)).join("、") || "（削除された利用者）"}さんとのチャット`;
+        : `${room.members.filter((m) => m.userId !== user.id).map((m) => personName(m.user)).join("、") || "（削除された利用者）"}さんとのチャット`;
     const text = (channelHours: number) =>
       [
-        ...(isAdmin ? [] : [`${name(user)}さん`, ""]),
+        ...(isAdmin ? [] : [`${personName(user)}さん`, ""]),
         `${title}に、読んでいないメッセージが${Number(r.count)}件あります（${fmtDateTime(r.oldest)}から${channelHours}時間以上、既読が付いていません）。`,
         "アプリのチャットを開いて確認してください。",
         "",

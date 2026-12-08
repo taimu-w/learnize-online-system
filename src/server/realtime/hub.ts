@@ -11,7 +11,8 @@ import type { ChannelKey, ClientMsg, LessonFlow, MediaState, PeerInfo, ServerMsg
 import type { Role } from "../../shared/roles.js";
 import { LessonRoom } from "./lesson-room.js";
 import { StudyRoom } from "./study-room.js";
-import { checkLessonRoomAccess, personName, RoomError } from "../rooms/service.js";
+import { checkLessonRoomAccess, RoomError } from "../rooms/service.js";
+import { personName } from "../../shared/names.js";
 
 export interface Client {
   id: string;

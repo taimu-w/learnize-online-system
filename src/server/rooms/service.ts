@@ -4,11 +4,11 @@
  */
 import type { Db } from "../db.js";
 import type { User } from "../../generated/prisma/client.js";
-import { fullName } from "../../shared/names.js";
+import { personName } from "../../shared/names.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { roomWindow, type RoomWindow } from "./window.js";
 import { addDays, jstDayStart, jstHHMM, MINUTE_MS, toJst } from "../../shared/time.js";
-import { ROLE_LABEL, type Role } from "../../shared/roles.js";
+import type { Role } from "../../shared/roles.js";
 import type { AdminRoomRow, LessonRoomView, RoomStateDto } from "../../shared/room-types.js";
 import type { LessonFlow, LessonRoomInfo } from "../../shared/realtime-types.js";
 import { AppError } from "../errors.js";
@@ -24,7 +24,9 @@ export class RoomError extends AppError {
   }
 }
 
-export const personName = (u: { familyName: string; givenName: string; role: Role }) => fullName(u) || ROLE_LABEL[u.role];
+/** その授業のルームに入れる人か（講師・生徒・塾長） */
+const isParticipant = (l: { teacherId: string; studentId: string }, user: Pick<User, "id" | "role">) =>
+  user.role === "ADMIN" || user.id === l.teacherId || user.id === l.studentId;
 
 async function loadLesson(db: Db, lessonId: string) {
   return db.lesson.findUnique({
@@ -47,7 +49,7 @@ export function lessonInfo(l: LoadedLesson): LessonRoomInfo {
 
 /** 入れない理由（入れるなら null）。誰が入れるか・いつ入れるかをここで決める */
 function blockedReason(l: LoadedLesson, user: Pick<User, "id" | "role">, w: RoomWindow): string | null {
-  if (user.role !== "ADMIN" && user.id !== l.teacherId && user.id !== l.studentId) return "このルームには入れません";
+  if (!isParticipant(l, user)) return "このルームには入れません";
   if (l.status === "ABSENT") return "この授業は欠席の連絡があったため、ルームは使えません";
   if (l.status === "CANCELLED") return "この授業は取り消されたため、ルームは使えません";
   if (l.status !== "CONFIRMED") return "この授業はまだ確定していません";
@@ -63,7 +65,7 @@ export async function checkLessonRoomAccess(db: Db, user: Pick<User, "id" | "rol
   const settings = await getSpaceSettings(db);
   const w = roomWindow(l, l.roomVisits, settings, now);
   const reason = blockedReason(l, user, w);
-  if (reason) throw new RoomError(user.role === "ADMIN" || user.id === l.teacherId || user.id === l.studentId ? 409 : 403, reason);
+  if (reason) throw new RoomError(isParticipant(l, user) ? 409 : 403, reason);
   return { lesson: l, info: lessonInfo(l), window: w };
 }
 
@@ -71,7 +73,7 @@ export async function checkLessonRoomAccess(db: Db, user: Pick<User, "id" | "rol
 export async function lessonRoomView(db: Db, user: Pick<User, "id" | "role">, lessonId: string, now: Date, insideOf: InsideOf, flowOf: FlowOf = noFlow): Promise<LessonRoomView> {
   const l = await loadLesson(db, lessonId);
   if (!l) throw new RoomError(404, "授業が見つかりません");
-  if (user.role !== "ADMIN" && user.id !== l.teacherId && user.id !== l.studentId) throw new RoomError(403, "このルームには入れません");
+  if (!isParticipant(l, user)) throw new RoomError(403, "このルームには入れません");
   const settings = await getSpaceSettings(db);
   const w = roomWindow(l, l.roomVisits, settings, now);
   return {

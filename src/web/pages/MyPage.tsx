@@ -4,6 +4,7 @@ import { Button, Card, Field, Notice, SmallButton } from "../ui";
 import { formatBirthDate } from "../../shared/birthdate";
 import { GRADE_ORDER } from "../../shared/grade";
 import { STUDENT_FIELD_MAX, type MyProfile, type StudentFields } from "../../shared/profile-types";
+import { fullName } from "../../shared/names";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -192,7 +193,7 @@ export function MyPage() {
           <Row label="ログインコード">
             <span className="font-mono">{p.loginCode}</span>
           </Row>
-          <Row label="名前">{`${p.familyName} ${p.givenName}`.trim()}</Row>
+          <Row label="名前">{fullName(p)}</Row>
           <Row label="ふりがな">{`${p.familyNameKana} ${p.givenNameKana}`.trim()}</Row>
           {!editingProfile && (
             <>

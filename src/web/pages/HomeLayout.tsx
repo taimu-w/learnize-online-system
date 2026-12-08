@@ -4,6 +4,7 @@ import { useAuth } from "../auth";
 import { UnreadBadge, useChatUnread } from "../chat/useChatUnread";
 import { AvatarSpaceIcon, ChatIcon, ClockIcon, CloseIcon, EditIcon, GridIcon, HomeIcon, NoteIcon, QuestionIcon, SettingsIcon } from "../icons";
 import { ROLE_LABEL } from "../../shared/roles";
+import { fullName } from "../../shared/names";
 
 type NavItem = {
   to: string;
@@ -59,7 +60,7 @@ export function HomeLayout() {
           <h1 className="truncate text-base font-bold">{current?.title ?? ""}</h1>
           <div className="flex shrink-0 items-center gap-1 text-xs text-slate-600">
             <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-800">{ROLE_LABEL[me.role]}</span>
-            <span className="max-w-24 truncate">{`${me.familyName} ${me.givenName}`.trim()}</span>
+            <span className="max-w-24 truncate">{fullName(me)}</span>
             <Link to={settings.to} aria-label="設定" className="ml-1 rounded-full p-1.5 text-lg text-slate-500 hover:bg-slate-100">
               <SettingsIcon />
             </Link>

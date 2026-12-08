@@ -9,10 +9,10 @@
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { User } from "../../generated/prisma/client.js";
-import { codeAndName, fullName } from "../../shared/names.js";
+import { codeAndName, fullName, personName } from "../../shared/names.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { roomWindow, type RoomWindow } from "../rooms/window.js";
-import { personName, RoomError } from "../rooms/service.js";
+import { RoomError } from "../rooms/service.js";
 import { ABSENCE_DEADLINE_MINUTES } from "../lessons/service.js";
 import type { DailyProvider } from "../rtc/daily.js";
 import { addDays, jstDateTime, jstDayStart, jstHHMM, jstMonthKey, jstMonthStart, HOUR_MS, MINUTE_MS, parseHHMM, shiftMonth, toJst } from "../../shared/time.js";

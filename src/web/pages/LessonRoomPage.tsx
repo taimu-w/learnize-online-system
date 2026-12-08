@@ -17,6 +17,7 @@ import { applyWbOp, emptyBoard, type WbBoard, type WbItem, type WbOp } from "../
 import type { LessonFlow, LessonRoomInfo, MediaState, PeerInfo, RoomChatMessage, ServerMsg } from "../../shared/realtime-types";
 import type { LessonRoomView } from "../../shared/room-types";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
+import { personName } from "../../shared/names";
 import { jstHHMM } from "../../shared/time";
 
 function backPath(role: Role) {
@@ -191,7 +192,7 @@ type Mode = "board" | "video" | "screen";
 
 function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: Role; initial: { mic: boolean; cam: boolean }; onEnd: (reason: string) => void }) {
   const { me } = useAuth();
-  const myName = me ? `${me.familyName} ${me.givenName}`.trim() || ROLE_LABEL[role] : "";
+  const myName = me ? personName({ ...me, role }) : "";
   const socketRef = useRef<RealtimeSocket | null>(null);
   const meshRef = useRef<PeerMesh | null>(null);
   const localRef = useRef<MediaStream | null>(null);
