@@ -1,3 +1,5 @@
+import { AppError } from "../errors.js";
+
 /**
  * Daily（特別授業のビデオ通話。仕様書「通信の構成と費用」: 月10,000分まで無料）。
  * DAILY_API_KEY があればルームと入室用のトークンを作る。無ければ特別授業のルームは「準備中」と出す。
@@ -31,7 +33,18 @@ export interface DailyProvider {
   token(opts: DailyTokenOptions): Promise<string>;
 }
 
-export class DailyError extends Error {}
+/**
+ * Daily の API が使えなかったとき（502）。message は原因（ログに残す）で、画面にはいつも同じ案内を返す
+ */
+export class DailyError extends AppError {
+  constructor(message: string) {
+    super(message, 502, "DAILY");
+  }
+
+  override body() {
+    return { error: this.code, message: "ビデオ通話（Daily）の準備に失敗しました。少し待ってからもう一度入ってください" };
+  }
+}
 
 export const dailyNotConfigured: DailyProvider = {
   configured: false,

@@ -4,12 +4,7 @@ import { api } from "../api";
 import { formatDateTime } from "../format";
 import { Card, Notice, SmallButton } from "../ui";
 import type { MySpecialDto } from "../../shared/special-types";
-import { toJst } from "../../shared/time";
-
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
+import { jstHHMM } from "../../shared/time";
 
 /** ホーム: 自分の特別授業（無ければ何も出さない）。生徒は始まる前まで欠席を連絡できる */
 export function MySpecialsSection({ role }: { role: "STUDENT" | "TEACHER" }) {
@@ -51,7 +46,7 @@ export function MySpecialsSection({ role }: { role: "STUDENT" | "TEACHER" }) {
               <div className={l.cancelled || l.absent ? "text-slate-400" : ""}>
                 <div className="text-xs text-slate-500">{formatDateTime(l.startAt).replace(/\s?\d{2}:\d{2}$/, "")}</div>
                 <div className="text-lg font-bold">
-                  {hhmm(l.startAt)}〜{hhmm(l.endAt)}
+                  {jstHHMM(l.startAt)}〜{jstHHMM(l.endAt)}
                 </div>
                 <div className="text-sm">
                   ⭐ {l.title}
@@ -80,7 +75,7 @@ export function MySpecialsSection({ role }: { role: "STUDENT" | "TEACHER" }) {
                     🎥 特別授業のルームに入る
                   </Link>
                 ) : (
-                  <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">ルームには {hhmm(l.room.opensAt)} から入れます</p>
+                  <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">ルームには {jstHHMM(l.room.opensAt)} から入れます</p>
                 )}
               </div>
             )}

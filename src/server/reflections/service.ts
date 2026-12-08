@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { Prisma } from "../../generated/prisma/client.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import { AttendanceError, extensionEndAt, extensionMinutesOf } from "../attendance/service.js";
 import { prevStudentLeftAt, roomTimes, type LessonForPrev } from "../attendance/room-times.js";
 import { lessonsBefore, prevStudentLeftFor } from "../attendance/prev-lesson.js";
@@ -11,13 +11,19 @@ import type {
   StudentReflectionInput,
   TeacherReflectionInput,
 } from "../../shared/reflection-types.js";
+import { AppError } from "../errors.js";
 
 /** 1つの記入欄の長さの上限（文字） */
 export const REFLECTION_MAX_LENGTH = 4000;
 /** 一覧で一度に返す件数 */
 const PAGE_SIZE = 30;
 
-export class ReflectionError extends Error {}
+/** 振り返りを保存できないとき（409） */
+export class ReflectionError extends AppError {
+  constructor(message: string) {
+    super(message, 409, "REFLECTION");
+  }
+}
 
 const text = z.string().max(REFLECTION_MAX_LENGTH, `${REFLECTION_MAX_LENGTH}文字以内で書いてください`);
 export const StudentReflectionSchema = z.object({ good: text, bad: text });

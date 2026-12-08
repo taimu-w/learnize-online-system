@@ -1,8 +1,9 @@
 import type { Db } from "../db.js";
 import type { UserInput } from "../../shared/admin-types.js";
+import { EMAIL_RE } from "../../shared/email.js";
 import { parseBirthDate, ymdToDate } from "../../shared/birthdate.js";
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { DATE_KEY_RE } from "../../shared/time.js";
+import { normalizeStudentField } from "../../shared/profile-types.js";
 
 /**
  * 生徒・講師の入力を確かめる。errors があれば登録できない。warnings は登録できるが注意。
@@ -21,7 +22,7 @@ export function validateUserInput(role: "STUDENT" | "TEACHER", input: UserInput)
   if (!input.givenNameKana) errors.push("ふりがな（なまえ）が空です");
   if (!input.email) errors.push("メールアドレスが空です（通知の宛先に必要です）");
   else if (!EMAIL_RE.test(input.email)) errors.push("メールアドレスの形が正しくありません");
-  if (input.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.birthDate)) {
+  if (input.birthDate && !DATE_KEY_RE.test(input.birthDate)) {
     errors.push(`生年月日「${input.birthDate}」を読めません（例: 2008/04/15）`);
   }
   return { errors, warnings };
@@ -31,8 +32,7 @@ export function validateUserInput(role: "STUDENT" | "TEACHER", input: UserInput)
 function extra(input: UserInput) {
   const out: Pick<UserInput, "firstChoiceSchool" | "secondChoiceSchool" | "club" | "goal"> = {};
   for (const k of ["firstChoiceSchool", "secondChoiceSchool", "club", "goal"] as const) {
-    // 目標は文章なので、全角・半角をそろえない
-    if (input[k] !== undefined) out[k] = k === "goal" ? input[k]!.trim() : input[k]!.normalize("NFKC").trim();
+    if (input[k] !== undefined) out[k] = normalizeStudentField(k, input[k]!);
   }
   return out;
 }

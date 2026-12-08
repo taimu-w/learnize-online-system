@@ -3,19 +3,13 @@ import { api } from "../../api";
 import { formatDateTime } from "../../format";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import { ATTENDANCE_RULE_LABEL, formatMinutes, type AttendanceRow, type AttendanceView } from "../../../shared/attendance-types";
-import { addDays, toJst } from "../../../shared/time";
-import { monthOf, shiftMonth } from "../TeacherAttendancePage";
+import { jstHHMM, jstMonthKey, monthDateRange, shiftMonth } from "../../../shared/time";
 
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
-const monthPeriod = (month: string) => ({ from: `${month}-01`, to: addDays(`${shiftMonth(month, 1)}-01`, -1) });
 
 /** 塾長: 講師の勤怠。期間で集計し、直し（理由必須）と CSV 出力ができる */
 export function AttendancePage() {
-  const thisMonth = monthOf(new Date());
-  const [period, setPeriod] = useState(() => monthPeriod(shiftMonth(thisMonth, -1)));
+  const thisMonth = jstMonthKey(new Date());
+  const [period, setPeriod] = useState(() => monthDateRange(shiftMonth(thisMonth, -1)));
   const [teacherFilter, setTeacherFilter] = useState("");
   const [v, setV] = useState<AttendanceView | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
@@ -36,10 +30,10 @@ export function AttendancePage() {
           <TextInput type="date" value={period.from} onChange={(e) => e.target.value && setPeriod({ ...period, from: e.target.value })} />
           <span>〜</span>
           <TextInput type="date" value={period.to} onChange={(e) => e.target.value && setPeriod({ ...period, to: e.target.value })} />
-          <SmallButton variant="secondary" onClick={() => setPeriod(monthPeriod(shiftMonth(thisMonth, -1)))}>
+          <SmallButton variant="secondary" onClick={() => setPeriod(monthDateRange(shiftMonth(thisMonth, -1)))}>
             前月
           </SmallButton>
-          <SmallButton variant="secondary" onClick={() => setPeriod(monthPeriod(thisMonth))}>
+          <SmallButton variant="secondary" onClick={() => setPeriod(monthDateRange(thisMonth))}>
             今月
           </SmallButton>
         </div>
@@ -142,11 +136,11 @@ function AdminRow({ r, onDone }: { r: AttendanceRow; onDone: (text: string, err:
     <>
       <tr className="border-b border-slate-100 align-top">
         <td className="whitespace-nowrap py-2 pr-2">
-          {formatDateTime(r.startAt)}〜{hhmm(r.endAt)}
-          {r.delayMinutes > 0 && r.actualStartAt && <div className="text-xs text-slate-600">{r.delayMinutes}分遅れて開始 {hhmm(r.actualStartAt)}（延長に数えない）</div>}
+          {formatDateTime(r.startAt)}〜{jstHHMM(r.endAt)}
+          {r.delayMinutes > 0 && r.actualStartAt && <div className="text-xs text-slate-600">{r.delayMinutes}分遅れて開始 {jstHHMM(r.actualStartAt)}（延長に数えない）</div>}
           {r.actualEndAt && r.extensionSource && (
             <div className="text-xs text-amber-700">
-              実際の終了 {hhmm(r.actualEndAt)}（{r.extensionSource === "ROOM" ? "ルームの記録" : "講師の入力"}）
+              実際の終了 {jstHHMM(r.actualEndAt)}（{r.extensionSource === "ROOM" ? "ルームの記録" : "講師の入力"}）
             </div>
           )}
         </td>

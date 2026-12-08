@@ -11,12 +11,8 @@ import { formatDateTime } from "../format";
 import { Card, Notice } from "../ui";
 import type { SpecialJoinResult, SpecialRoomView } from "../../shared/special-types";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
-import { toJst } from "../../shared/time";
+import { jstHHMM } from "../../shared/time";
 
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
 const HEARTBEAT_MS = 30_000;
 const backPath = (role: Role) => (role === "ADMIN" ? "/admin/specials" : role === "TEACHER" ? "/teacher" : "/student");
 
@@ -87,7 +83,7 @@ export function SpecialRoomPage() {
             <span className="font-bold">⭐ {view?.title ?? "特別授業"}</span>
             {view && (
               <span className="ml-2 text-slate-300">
-                {hhmm(view.startAt)}〜{hhmm(view.endAt)}
+                {jstHHMM(view.startAt)}〜{jstHHMM(view.endAt)}
               </span>
             )}
           </div>
@@ -122,7 +118,7 @@ export function SpecialRoomPage() {
           <div className="text-xs font-semibold text-violet-700">特別授業</div>
           <h1 className="text-xl font-bold">{view.title}</h1>
           <p className="mt-1 text-sm text-slate-600">
-            {formatDateTime(view.startAt)}〜{hhmm(view.endAt)}
+            {formatDateTime(view.startAt)}〜{jstHHMM(view.endAt)}
             {view.subjectName && ` ／ ${view.subjectName}`}
           </p>
           <p className="mt-1 text-sm text-slate-600">

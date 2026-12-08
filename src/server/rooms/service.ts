@@ -4,31 +4,25 @@
  */
 import type { Db } from "../db.js";
 import type { User } from "../../generated/prisma/client.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { roomWindow, type RoomWindow } from "./window.js";
-import { addDays, jstDateTime, toJst } from "../../shared/time.js";
+import { addDays, jstDateTime, jstHHMM, toJst } from "../../shared/time.js";
 import { ROLE_LABEL, type Role } from "../../shared/roles.js";
 import type { AdminRoomRow, LessonRoomView, RoomStateDto } from "../../shared/room-types.js";
 import type { LessonFlow, LessonRoomInfo } from "../../shared/realtime-types.js";
+import { AppError } from "../errors.js";
 
 export type InsideOf = (lessonId: string) => { name: string; role: Role }[];
 export type FlowOf = (lessonId: string, teacherId: string, startAt: string) => LessonFlow;
 const noFlow: FlowOf = () => ({ teacherElsewhere: null, nextWaiting: null });
 
-export class RoomError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
+/** ルームに入れない・見つからないとき（status は 403 / 404 / 409） */
+export class RoomError extends AppError {
+  constructor(status: number, message: string) {
+    super(message, status, "ROOM");
   }
 }
-
-const hhmm = (d: Date) => {
-  const p = toJst(d);
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
 
 export const personName = (u: { familyName: string; givenName: string; role: Role }) => fullName(u) || ROLE_LABEL[u.role];
 
@@ -57,7 +51,7 @@ function blockedReason(l: LoadedLesson, user: Pick<User, "id" | "role">, w: Room
   if (l.status === "ABSENT") return "この授業は欠席の連絡があったため、ルームは使えません";
   if (l.status === "CANCELLED") return "この授業は取り消されたため、ルームは使えません";
   if (l.status !== "CONFIRMED") return "この授業はまだ確定していません";
-  if (w.state === "before") return `ルームには ${hhmm(w.opensAt)} から入れます（開始の少し前から）`;
+  if (w.state === "before") return `ルームには ${jstHHMM(w.opensAt)} から入れます（開始の少し前から）`;
   if (w.state === "closed") return "このルームは閉じました";
   return null;
 }
@@ -172,7 +166,7 @@ export async function myOpenRooms(db: Db, user: Pick<User, "id" | "role">, now: 
     .filter(({ w }) => w.state === "open" || (w.state === "before" && w.opensAt.getTime() - now.getTime() <= soonMinutes * 60_000))
     .map(({ l, w }) => ({
       lessonId: l.id,
-      label: `${hhmm(l.startAt)} ${l.subject.name}${user.role === "TEACHER" ? ` ${personName(l.student)}` : ""}`,
+      label: `${jstHHMM(l.startAt)} ${l.subject.name}${user.role === "TEACHER" ? ` ${personName(l.student)}` : ""}`,
       startAt: l.startAt.toISOString(),
       state: w.state,
       opensAt: w.opensAt.toISOString(),

@@ -6,6 +6,7 @@ import { birthDateToYmd } from "../../shared/birthdate.js";
 import { normalizeInput, upsertUser, validateUserInput } from "../admin/users.js";
 import { importCsv } from "../admin/csv-import.js";
 import type { AdminUserRow } from "../../shared/admin-types.js";
+import { badRequest, notFound, parseInput } from "../errors.js";
 
 const UserBody = z.object({
   role: z.enum(["STUDENT", "TEACHER"]),
@@ -24,6 +25,11 @@ const UserBody = z.object({
   club: z.string().max(100).optional(),
   goal: z.string().max(1000).optional(),
 });
+const ImportBody = z.object({ csv: z.string().max(1_000_000), commit: z.boolean() });
+
+const invalid = (message: string) => badRequest(message, "INVALID_INPUT");
+const input = <S extends z.ZodType>(schema: S, value: unknown) => parseInput(schema, value, { message: "入力を確認してください", code: "INVALID_INPUT" });
+type IdParams = { Params: { id: string } };
 
 /** 塾長: 生徒・講師の一覧・登録・編集・削除・ロック解除・CSV取り込み */
 export const adminUserRoutes =
@@ -31,8 +37,8 @@ export const adminUserRoutes =
   async (app) => {
     app.addHook("preHandler", requireRole("ADMIN"));
 
-    app.get("/users", async (req): Promise<AdminUserRow[]> => {
-      const role = (req.query as { role?: string }).role;
+    app.get<{ Querystring: { role?: string } }>("/users", async (req): Promise<AdminUserRow[]> => {
+      const role = req.query.role;
       const users = await ctx.db.user.findMany({
         where: { role: role === "STUDENT" || role === "TEACHER" ? role : { in: ["STUDENT", "TEACHER"] } },
         include: { student: true },
@@ -63,58 +69,50 @@ export const adminUserRoutes =
 
     // 手動登録
     app.post("/users", async (req, reply) => {
-      const body = UserBody.safeParse(req.body);
-      if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "入力を確認してください" });
-      const input = normalizeInput(body.data);
-      const { errors } = validateUserInput(body.data.role, input);
-      if (await ctx.db.user.findUnique({ where: { loginCode: input.loginCode } })) {
-        errors.push(`ID ${input.loginCode} はすでに使われています`);
+      const body = input(UserBody, req.body);
+      const user = normalizeInput(body);
+      const { errors } = validateUserInput(body.role, user);
+      if (await ctx.db.user.findUnique({ where: { loginCode: user.loginCode } })) {
+        errors.push(`ID ${user.loginCode} はすでに使われています`);
       }
-      if (errors.length) return reply.code(400).send({ error: "INVALID_INPUT", message: errors.join("\n") });
-      const user = await upsertUser(ctx.db, body.data.role, input);
-      return reply.code(201).send({ id: user.id });
+      if (errors.length) throw invalid(errors.join("\n"));
+      const created = await upsertUser(ctx.db, body.role, user);
+      return reply.code(201).send({ id: created.id });
     });
 
     // 編集（IDは変えない）
-    app.patch("/users/:id", async (req, reply) => {
-      const { id } = req.params as { id: string };
-      const current = await ctx.db.user.findUnique({ where: { id } });
-      if (!current || current.role === "ADMIN") return reply.code(404).send({ error: "NOT_FOUND", message: "見つかりません" });
-      const body = UserBody.omit({ role: true, loginCode: true }).safeParse(req.body);
-      if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "入力を確認してください" });
+    app.patch<IdParams>("/users/:id", async (req) => {
+      const current = await ctx.db.user.findUnique({ where: { id: req.params.id } });
+      if (!current || current.role === "ADMIN") throw notFound();
+      const body = input(UserBody.omit({ role: true, loginCode: true }), req.body);
       const role = current.role;
-      const input = normalizeInput({ ...body.data, loginCode: current.loginCode });
-      const { errors } = validateUserInput(role, input);
-      if (errors.length) return reply.code(400).send({ error: "INVALID_INPUT", message: errors.join("\n") });
-      await upsertUser(ctx.db, role, input);
-      return reply.send({ ok: true });
+      const user = normalizeInput({ ...body, loginCode: current.loginCode });
+      const { errors } = validateUserInput(role, user);
+      if (errors.length) throw invalid(errors.join("\n"));
+      await upsertUser(ctx.db, role, user);
+      return { ok: true };
     });
 
     // 生徒（退塾・休塾）・講師の削除。完全削除で、担当・提出・授業などの記録も消える
-    app.delete("/users/:id", async (req, reply) => {
-      const { id } = req.params as { id: string };
+    app.delete<IdParams>("/users/:id", async (req) => {
+      const { id } = req.params;
       const user = await ctx.db.user.findUnique({ where: { id } });
-      if (!user || user.role === "ADMIN") {
-        return reply.code(404).send({ error: "NOT_FOUND", message: "生徒・講師が見つかりません" });
-      }
+      if (!user || user.role === "ADMIN") throw notFound("生徒・講師が見つかりません");
       await ctx.db.user.delete({ where: { id } });
-      return reply.send({ ok: true });
+      return { ok: true };
     });
 
     // 10回続けて間違えてロックされた生徒・講師を、30分待たずに解除する
-    app.post("/users/:id/unlock", async (req, reply) => {
-      const { id } = req.params as { id: string };
-      const ok = await unlockUser(ctx.db, id);
-      if (!ok) return reply.code(404).send({ error: "NOT_FOUND", message: "生徒・講師が見つかりません" });
-      return reply.send({ ok: true });
+    app.post<IdParams>("/users/:id/unlock", async (req) => {
+      if (!(await unlockUser(ctx.db, req.params.id))) throw notFound("生徒・講師が見つかりません");
+      return { ok: true };
     });
 
     // CSV取り込み。commit=false で確認だけ、true で取り込む（エラーが0件のときだけ）
-    app.post("/import/:kind", async (req, reply) => {
-      const { kind } = req.params as { kind: string };
-      if (kind !== "students" && kind !== "teachers") return reply.code(404).send({ error: "NOT_FOUND", message: "" });
-      const body = z.object({ csv: z.string().max(1_000_000), commit: z.boolean() }).safeParse(req.body);
-      if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", message: "CSVを選んでください" });
-      return reply.send(await importCsv(ctx.db, kind, body.data.csv, body.data.commit));
+    app.post<{ Params: { kind: string } }>("/import/:kind", async (req) => {
+      const { kind } = req.params;
+      if (kind !== "students" && kind !== "teachers") throw notFound();
+      const body = parseInput(ImportBody, req.body, { message: "CSVを選んでください", code: "INVALID_INPUT" });
+      return importCsv(ctx.db, kind, body.csv, body.commit);
     });
   };

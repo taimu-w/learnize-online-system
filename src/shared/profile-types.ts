@@ -24,6 +24,27 @@ export const STUDENT_FIELD_MAX: Record<keyof StudentFields, number> = {
   goal: 1000,
 };
 
+/** 項目の表示名（入力の誤りの案内に使う） */
+export const STUDENT_FIELD_LABEL: Record<keyof StudentFields, string> = {
+  school: "学校",
+  grade: "学年",
+  track: "文理選択",
+  firstChoiceSchool: "第1志望校",
+  secondChoiceSchool: "第2志望校",
+  club: "部活",
+  goal: "目標",
+};
+
+export const STUDENT_FIELD_KEYS = Object.keys(STUDENT_FIELD_MAX) as (keyof StudentFields)[];
+
+/**
+ * 生徒の項目の入力をそろえる（前後の空白を取り、全角英数を半角に）。
+ * 目標は文章なので、全角・半角はそろえない
+ */
+export function normalizeStudentField(key: keyof StudentFields, value: string): string {
+  return key === "goal" ? value.trim() : value.normalize("NFKC").trim();
+}
+
 /** マイページでの変更の入力。生徒・講師とも生年月日、生徒は生徒だけの項目も */
 export interface MyProfileUpdate {
   birthDate: string;

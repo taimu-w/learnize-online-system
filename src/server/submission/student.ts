@@ -1,5 +1,5 @@
 import type { Db } from "../db.js";
-import { getOrCreateWeek } from "../admin/weeks.js";
+import { findWeek, getOrCreateWeek } from "../admin/weeks.js";
 import { addDays } from "../../shared/time.js";
 import type { StudentSubmissionInput, StudentSubmissionView } from "../../shared/submission-types.js";
 import { isOffByAdmin, shiftToThisWeek, weekContext, type WeekContext } from "./context.js";
@@ -54,7 +54,7 @@ export async function getStudentSubmission(db: Db, studentId: string, weekStart:
     : null;
   const subjects = await studentSubjects(db, studentId);
 
-  const prevWeek = await db.week.findUnique({ where: { startDate: new Date(`${addDays(weekStart, -7)}T00:00:00Z`) } });
+  const prevWeek = await findWeek(db, addDays(weekStart, -7));
   const prev = prevWeek
     ? await db.studentSubmission.findUnique({
         where: { weekId_studentId: { weekId: prevWeek.id, studentId } },

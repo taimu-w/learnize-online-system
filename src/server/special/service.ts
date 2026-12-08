@@ -9,12 +9,12 @@
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { User } from "../../generated/prisma/client.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { roomWindow, type RoomWindow } from "../rooms/window.js";
 import { personName, RoomError } from "../rooms/service.js";
 import type { DailyProvider } from "../rtc/daily.js";
-import { addDays, jstDateTime, parseHHMM, toJst } from "../../shared/time.js";
+import { addDays, jstDateTime, jstHHMM, jstMonthKey, jstMonthStart, parseHHMM, shiftMonth, toJst } from "../../shared/time.js";
 import {
   DAILY_FREE_MINUTES,
   SPECIAL_MAX_STUDENTS,
@@ -25,8 +25,15 @@ import {
   type SpecialRoomView,
 } from "../../shared/special-types.js";
 import type { Role } from "../../shared/roles.js";
+import { AppError } from "../errors.js";
+import { dateKeySchema } from "../schemas.js";
 
-export class SpecialError extends Error {}
+/** 特別授業の操作ができないとき（409） */
+export class SpecialError extends AppError {
+  constructor(message: string) {
+    super(message, 409, "SPECIAL");
+  }
+}
 
 const MIN = 60_000;
 /** ルームの画面からの「まだいます」の合図がこれより途絶えたら、退室したとみなす */
@@ -37,7 +44,7 @@ const DAILY_MAX_PARTICIPANTS = SPECIAL_MAX_STUDENTS + 5;
 export const SpecialInputSchema = z.object({
   title: z.string().trim().min(1, "名前を入力してください").max(60, "名前は60文字までにしてください"),
   subjectId: z.string().nullable(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日付を選んでください"),
+  date: dateKeySchema("日付を選んでください"),
   start: z.string().regex(/^\d{2}:\d{2}$/, "開始の時刻を選んでください"),
   end: z.string().regex(/^\d{2}:\d{2}$/, "終了の時刻を選んでください"),
   teacherId: z.string().min(1, "講師を選んでください"),
@@ -149,8 +156,7 @@ function blockedReason(l: LoadedSpecial, user: Pick<User, "id" | "role">, w: Roo
   if (l.cancelledAt) return "この特別授業は取り消されました";
   if (seat?.absenceReportedAt) return "欠席の連絡をした特別授業です";
   if (w.state === "before") {
-    const p = toJst(w.opensAt);
-    return `ルームには ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")} から入れます（開始の少し前から）`;
+    return `ルームには ${jstHHMM(w.opensAt)} から入れます（開始の少し前から）`;
   }
   if (w.state === "closed") return "このルームは閉じました";
   return null;
@@ -260,10 +266,9 @@ export async function adminSpecials(db: Db, daily: DailyProvider, from: string, 
     };
   });
   // 今月（日本時間）の通話の目安: その月に開いていたルームの画面の時間の合計
-  const month = toJst(now).dateKey.slice(0, 7);
-  const monthStart = jstDateTime(`${month}-01`, "00:00");
-  const [y, m] = month.split("-").map(Number) as [number, number];
-  const nextMonth = jstDateTime(m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`, "00:00");
+  const month = jstMonthKey(now);
+  const monthStart = jstMonthStart(month);
+  const nextMonth = jstMonthStart(shiftMonth(month, 1));
   const monthVisits = await db.specialRoomVisit.findMany({ where: { enteredAt: { lt: nextMonth }, OR: [{ leftAt: null }, { leftAt: { gte: monthStart } }] } });
   const [teachers, students, subjects] = await Promise.all([
     db.user.findMany({ where: { role: "TEACHER" }, orderBy: { loginCode: "asc" } }),

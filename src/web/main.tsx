@@ -10,7 +10,6 @@ import { StudentSubmitPage } from "./pages/StudentSubmitPage";
 import { TeacherShiftPage } from "./pages/TeacherShiftPage";
 import { MyLessonsPage } from "./pages/MyLessonsPage";
 import { ChatPage } from "./pages/ChatPage";
-import { MyPage } from "./pages/MyPage";
 import { ReflectionsPage } from "./pages/ReflectionsPage";
 import { StudentQuestionsPage } from "./pages/StudentQuestionsPage";
 import { TeacherQuestionsPage } from "./pages/TeacherQuestionsPage";

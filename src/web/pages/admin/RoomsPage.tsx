@@ -3,21 +3,16 @@ import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { formatDay } from "../../format";
 import { Card, Notice } from "../../ui";
-import { addDays, toJst } from "../../../shared/time";
+import { addDays, jstHHMM, toJst } from "../../../shared/time";
 import { ROLE_LABEL } from "../../../shared/roles";
 import type { AdminRoomRow, AdminRoomsView } from "../../../shared/room-types";
-
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
 
 function StateBadge({ r }: { r: AdminRoomRow }) {
   if (r.lessonStatus === "ABSENT") return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">欠席</span>;
   if (r.lessonStatus === "CANCELLED") return <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">取消</span>;
   if (r.inClass) return <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-bold text-white">授業中</span>;
   if (r.state === "open") return <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">開いている</span>;
-  if (r.state === "before") return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{hhmm(r.opensAt)} から</span>;
+  if (r.state === "before") return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{jstHHMM(r.opensAt)} から</span>;
   return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">閉じた</span>;
 }
 
@@ -68,9 +63,9 @@ export function RoomsPage() {
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-base font-bold">自習室</span>
               {v.studyRoom.open ? (
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">開いている（{v.studyRoom.closesAt ? hhmm(v.studyRoom.closesAt) : ""}まで）</span>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">開いている（{v.studyRoom.closesAt ? jstHHMM(v.studyRoom.closesAt) : ""}まで）</span>
               ) : (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">閉まっている{v.studyRoom.nextOpensAt ? `（次は ${hhmm(v.studyRoom.nextOpensAt)} から）` : ""}</span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">閉まっている{v.studyRoom.nextOpensAt ? `（次は ${jstHHMM(v.studyRoom.nextOpensAt)} から）` : ""}</span>
               )}
               <span className="text-sm text-slate-600">
                 {v.studyRoom.people.length === 0 ? "誰もいません" : `${v.studyRoom.people.length}人: ${v.studyRoom.people.map((p) => p.name).join("、")}`}
@@ -111,14 +106,14 @@ export function RoomsPage() {
                     <Fragment key={r.lessonId}>
                       <tr className="border-t border-slate-100 align-top">
                         <td className="whitespace-nowrap px-3 py-2 font-semibold">
-                          {hhmm(r.startAt)}〜{hhmm(r.endAt)}
+                          {jstHHMM(r.startAt)}〜{jstHHMM(r.endAt)}
                         </td>
                         <td className="px-3 py-2">{r.subjectName}</td>
                         <td className="px-3 py-2">{r.teacherName}</td>
                         <td className="px-3 py-2">{r.studentName}</td>
                         <td className="px-3 py-2">
                           <StateBadge r={r} />
-                          {r.studentLeftAfterEnd && <div className="mt-1 text-xs text-amber-700">生徒の退室 {hhmm(r.studentLeftAfterEnd)}（延長）</div>}
+                          {r.studentLeftAfterEnd && <div className="mt-1 text-xs text-amber-700">生徒の退室 {jstHHMM(r.studentLeftAfterEnd)}（延長）</div>}
                         </td>
                         <td className="px-3 py-2 text-xs">{r.inside.length === 0 ? <span className="text-slate-400">—</span> : r.inside.map((p) => `${ROLE_LABEL[p.role]} ${p.name}`).join("、")}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-right">
@@ -140,7 +135,7 @@ export function RoomsPage() {
                             <ul className="space-y-0.5">
                               {r.visits.map((x, i) => (
                                 <li key={i}>
-                                  {ROLE_LABEL[x.role]} {x.name}: {hhmm(x.enteredAt)} 入室 → {x.leftAt ? `${hhmm(x.leftAt)} 退室` : "入室中"}
+                                  {ROLE_LABEL[x.role]} {x.name}: {jstHHMM(x.enteredAt)} 入室 → {x.leftAt ? `${jstHHMM(x.leftAt)} 退室` : "入室中"}
                                 </li>
                               ))}
                             </ul>

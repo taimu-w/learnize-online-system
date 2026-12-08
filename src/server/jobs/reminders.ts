@@ -1,6 +1,7 @@
 import type { Db } from "../db.js";
 import { getSettings } from "../admin/settings.js";
-import { fullName } from "../submission/context.js";
+import { findWeek } from "../admin/weeks.js";
+import { fullName } from "../../shared/names.js";
 import { enqueue, type OutboxItem } from "../notify/outbox.js";
 import * as M from "../notify/messages.js";
 import { weekLabel } from "../notify/email-notifier.js";
@@ -40,7 +41,7 @@ export async function enqueueReminders(db: Db, now: Date, appUrl?: string): Prom
     const doNotice = within(ns, new Date(ns.getTime() + NOTICE_WINDOW_MS));
     if (!doTeacher && !doStudent && !doNotice) continue;
 
-    const week = await db.week.findUnique({ where: { startDate: new Date(`${weekStart}T00:00:00Z`) } });
+    const week = await findWeek(db, weekStart);
     const offIds = new Set(week ? (await db.weekOff.findMany({ where: { weekId: week.id } })).map((o) => o.userId) : []);
     const label = weekLabel(new Date(`${weekStart}T00:00:00+09:00`));
     const submittedTeachers = new Set(

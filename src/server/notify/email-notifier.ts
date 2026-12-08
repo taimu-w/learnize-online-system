@@ -1,5 +1,5 @@
 import type { Db } from "../db.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import { toJst } from "../../shared/time.js";
 import { enqueue, type OutboxItem } from "./outbox.js";
 import * as M from "./messages.js";

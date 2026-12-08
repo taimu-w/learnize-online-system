@@ -3,22 +3,12 @@ import { api } from "../api";
 import { formatDateTime } from "../format";
 import { Card, Notice, SmallButton } from "../ui";
 import { ATTENDANCE_RULE_LABEL, formatMinutes, type AttendanceRow, type AttendanceView } from "../../shared/attendance-types";
-import { toJst } from "../../shared/time";
+import { jstHHMM, jstMonthKey, shiftMonth } from "../../shared/time";
 
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
-export const monthOf = (d: Date) => toJst(d).dateKey.slice(0, 7);
-export const shiftMonth = (month: string, n: number) => {
-  const [y, m] = month.split("-").map(Number) as [number, number];
-  const d = new Date(Date.UTC(y, m - 1 + n, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-};
 
 /** 講師: 自分の勤怠（月ごと）を見るだけ。延長時間は振り返りで入れる */
 export function TeacherAttendancePage() {
-  const [month, setMonth] = useState(() => monthOf(new Date()));
+  const [month, setMonth] = useState(() => jstMonthKey(new Date()));
   const [v, setV] = useState<AttendanceView | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const load = useCallback(() => {
@@ -77,7 +67,7 @@ function Row({ r }: { r: AttendanceRow }) {
         <div className={dim}>
           <div className="text-sm text-slate-500">{formatDateTime(r.startAt).replace(/\d{2}:\d{2}$/, "")}</div>
           <div className="font-bold">
-            {hhmm(r.startAt)}〜{hhmm(r.endAt)}
+            {jstHHMM(r.startAt)}〜{jstHHMM(r.endAt)}
             {r.extensionMinutes > 0 && <span className="ml-1 text-sm font-semibold text-amber-700">＋延長{r.extensionMinutes}分</span>}
           </div>
           <div className="text-sm">

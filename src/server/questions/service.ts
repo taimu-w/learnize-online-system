@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { Prisma } from "../../generated/prisma/client.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import { getSettings } from "../admin/settings.js";
-import { jstDateTime } from "../../shared/time.js";
+import { DAY_MS, jstMonthStart, shiftMonth } from "../../shared/time.js";
 import { checkOwnUnlinked, MAX_FILES_PER_POST, toDto } from "../attachments/service.js";
 import {
   studentStatusOf,
@@ -12,11 +12,17 @@ import {
   type StaffQuestion,
   type StudentQuestion,
 } from "../../shared/question-types.js";
+import { AppError } from "../errors.js";
 
 /** 質問・回答の長さの上限（文字） */
 export const QUESTION_MAX_LENGTH = 10000;
 
-export class QuestionError extends Error {}
+/** 質問の操作ができないとき（409） */
+export class QuestionError extends AppError {
+  constructor(message: string) {
+    super(message, 409, "QUESTION");
+  }
+}
 
 const body = z
   .string()
@@ -27,7 +33,6 @@ export const BodySchema = z.object({ body, attachmentIds: z.array(z.string()).ma
 export const ReturnSchema = z.object({ comment: body });
 export const AssignSchema = z.object({ teacherId: z.string().min(1) });
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const byCreated = { orderBy: { createdAt: "asc" } } as const;
 const include = {
   student: { include: { student: true } },
@@ -195,11 +200,8 @@ export async function returnAnswer(db: Db, questionId: string, comment: string, 
 
 /** 塾長: 講師ごとの回答件数（その月に承認された回答の数。日本時間の月） */
 export async function answerCounts(db: Db, month: string): Promise<AnswerCountsView> {
-  const [y, m] = month.split("-").map(Number) as [number, number];
-  const from = jstDateTime(`${y}-${String(m).padStart(2, "0")}-01`, "00:00");
-  const ny = m === 12 ? y + 1 : y;
-  const nm = m === 12 ? 1 : m + 1;
-  const to = jstDateTime(`${ny}-${String(nm).padStart(2, "0")}-01`, "00:00");
+  const from = jstMonthStart(month);
+  const to = jstMonthStart(shiftMonth(month, 1));
   const [teachers, grouped] = await Promise.all([
     db.user.findMany({ where: { role: "TEACHER" }, orderBy: { loginCode: "asc" } }),
     db.questionAnswer.groupBy({

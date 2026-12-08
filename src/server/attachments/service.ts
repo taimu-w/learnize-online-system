@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "../db.js";
 import type { FileStore } from "./store.js";
 import { getSettings } from "../admin/settings.js";
-import { jstDateTime, toJst } from "../../shared/time.js";
+import { DAY_MS, jstMonthKey, jstMonthStart } from "../../shared/time.js";
 import type { AttachmentConfig, AttachmentDto, AttachmentUsage } from "../../shared/attachment-types.js";
+import { AppError } from "../errors.js";
 
 /**
  * 添付（質問・回答・チャットで共用）の上限。Cloudflare R2 の無料枠（保存 10GB・書き込みなど 100万回／月・読み込み 1,000万回／月）に収める。
@@ -13,19 +14,16 @@ import type { AttachmentConfig, AttachmentDto, AttachmentUsage } from "../../sha
 export const MAX_FILES_PER_POST = 5;
 export const MONTHLY_FILE_LIMIT = 10_000;
 /** 送らずに残ったファイル（質問・回答に付けていない）を消すまでの時間 */
-export const ORPHAN_TTL_MS = 24 * 60 * 60 * 1000;
+export const ORPHAN_TTL_MS = DAY_MS;
 /** ダウンロードのURLの有効時間（秒） */
 export const SIGNED_URL_SECONDS = 300;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const MB = 1024 * 1024;
 
-export class AttachmentError extends Error {
-  constructor(
-    message: string,
-    public status = 400,
-  ) {
-    super(message);
+/** 添付を置けない・付けられないとき（種類・大きさ・上限など。status の既定は 400） */
+export class AttachmentError extends AppError {
+  constructor(message: string, status = 400) {
+    super(message, status, "ATTACHMENT");
   }
 }
 
@@ -47,10 +45,7 @@ export function cleanFileName(name: string): string {
   return cleaned || "file";
 }
 
-function monthStart(now: Date): Date {
-  const p = toJst(now);
-  return jstDateTime(`${p.year}-${String(p.month).padStart(2, "0")}-01`, "00:00");
-}
+const monthStart = (now: Date) => jstMonthStart(jstMonthKey(now));
 
 export async function attachmentConfig(db: Db, store: FileStore): Promise<AttachmentConfig> {
   const s = await getSettings(db);
@@ -91,8 +86,7 @@ export async function saveUpload(
   const contentType = detectType(input.body);
   if (!contentType) throw new AttachmentError("付けられるのは画像（JPEG・PNG・GIF・WebP）と PDF だけです");
 
-  const p = toJst(now);
-  const storageKey = `attachments/${p.year}-${String(p.month).padStart(2, "0")}/${randomUUID()}`;
+  const storageKey = `attachments/${jstMonthKey(now)}/${randomUUID()}`;
   const row = await db.$transaction(async (tx) => {
     // 添付の保存は1つずつ（合計の確認と記録の作成の間に、ほかの保存が割り込まないように）
     await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(727001)");

@@ -5,7 +5,7 @@ import { Card, Notice, SmallButton } from "../../ui";
 import { MathText } from "../../MathText";
 import { AnswerHistory, StatusBadge } from "../QuestionParts";
 import { AttachmentList } from "../../Attachments";
-import { toJst } from "../../../shared/time";
+import { jstMonthKey } from "../../../shared/time";
 import {
   QUESTION_STATUS_LABEL,
   type AdminQuestionsView,
@@ -171,10 +171,7 @@ function AdminQuestionCard({
   );
 }
 
-const thisMonth = () => {
-  const p = toJst(new Date());
-  return `${p.year}-${String(p.month).padStart(2, "0")}`;
-};
+const thisMonth = () => jstMonthKey(new Date());
 
 /** 講師ごとの回答件数（承認した月で数える） */
 function AnswerCounts() {

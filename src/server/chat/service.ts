@@ -1,6 +1,6 @@
 import type { Db } from "../db.js";
 import { checkOwnUnlinked, toDto } from "../attachments/service.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import { ROLE_LABEL, type Role } from "../../shared/roles.js";
 import {
   CHAT_GROUP_NAME_MAX_LENGTH,
@@ -12,14 +12,12 @@ import {
   type ChatRoomSummary,
   type ChatRoomView,
 } from "../../shared/chat-types.js";
+import { AppError } from "../errors.js";
 
-/** 画面に出せる理由つきのエラー（status は HTTP のステータス） */
-export class ChatError extends Error {
-  constructor(
-    public status: 400 | 403 | 404,
-    message: string,
-  ) {
-    super(message);
+/** チャットの操作ができないとき（status は 400 / 403 / 404） */
+export class ChatError extends AppError {
+  constructor(status: 400 | 403 | 404, message: string) {
+    super(message, status, "CHAT");
   }
 }
 

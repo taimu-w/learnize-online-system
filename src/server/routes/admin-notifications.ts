@@ -1,8 +1,9 @@
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import type { NotificationsView } from "../../shared/notification-types.js";
 import { getSettings } from "../admin/settings.js";
+import { AppError } from "../errors.js";
 
 /** 塾長: 通知の記録と定時の処理の結果 */
 export const adminNotificationRoutes =
@@ -35,15 +36,11 @@ export const adminNotificationRoutes =
     });
 
     /** 設定の確認用: 塾長のメールアドレスにテストメールをすぐ送る（通知の記録には残さない） */
-    app.post("/notifications/test", async (_req, reply) => {
-      if (!ctx.mailer.configured) {
-        return reply.code(400).send({ error: "MAIL_NOT_CONFIGURED", message: "メールの送信が設定されていません" });
-      }
+    app.post("/notifications/test", async () => {
+      if (!ctx.mailer.configured) throw new AppError("メールの送信が設定されていません", 400, "MAIL_NOT_CONFIGURED");
       const { adminEmail } = await getSettings(ctx.db);
       if (!adminEmail) {
-        return reply
-          .code(400)
-          .send({ error: "NO_ADMIN_EMAIL", message: "「曜日・時間・締め切り」の画面で、塾長のメールアドレスを先に設定してください" });
+        throw new AppError("「曜日・時間・締め切り」の画面で、塾長のメールアドレスを先に設定してください", 400, "NO_ADMIN_EMAIL");
       }
       try {
         await ctx.mailer.send({
@@ -52,7 +49,7 @@ export const adminNotificationRoutes =
           text: "生徒管理アプリのメール送信の設定ができています。\nこのメールに返信する必要はありません。",
         });
       } catch (e) {
-        return reply.code(502).send({ error: "SEND_FAILED", message: `送れませんでした: ${(e as Error).message}` });
+        throw new AppError(`送れませんでした: ${(e as Error).message}`, 502, "SEND_FAILED");
       }
       return { ok: true, to: adminEmail };
     });

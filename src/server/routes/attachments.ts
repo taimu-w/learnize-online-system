@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
 import { getSettings } from "../admin/settings.js";
+import { AppError, notFound } from "../errors.js";
 import {
   AttachmentError,
   attachmentConfig,
@@ -24,34 +25,31 @@ export const attachmentRoutes =
     );
 
     // ファイルを1つ置く（multipart の file 欄）。質問・回答・チャットの発言を送るときに、返した id を付ける
-    app.post("/attachments", { preHandler: requireRole() }, async (req, reply): Promise<AttachmentDto | void> => {
-      if (!ctx.store.configured) return reply.code(503).send({ error: "ATTACHMENT", message: "添付の保存先が設定されていません" });
-      if (!req.isMultipart()) return reply.code(400).send({ error: "BAD_REQUEST", message: "ファイルを選んでください" });
+    app.post("/attachments", { preHandler: requireRole() }, async (req): Promise<AttachmentDto> => {
+      if (!ctx.store.configured) throw new AttachmentError("添付の保存先が設定されていません", 503);
+      const noFile = () => new AppError("ファイルを選んでください", 400, "BAD_REQUEST");
+      if (!req.isMultipart()) throw noFile();
       const { attachmentMaxFileMB } = await getSettings(ctx.db);
-      const tooLarge = () => reply.code(413).send({ error: "ATTACHMENT", message: `1つのファイルは${attachmentMaxFileMB}MBまでです` });
       let file;
       let body: Buffer;
       try {
         file = await req.file({ limits: { fileSize: attachmentMaxFileMB * MB, files: 1 } });
-        if (!file) return reply.code(400).send({ error: "BAD_REQUEST", message: "ファイルを選んでください" });
+        if (!file) throw noFile();
         body = await file.toBuffer();
       } catch (e) {
-        if ((e as { code?: string }).code === "FST_REQ_FILE_TOO_LARGE") return tooLarge();
+        if ((e as { code?: string }).code === "FST_REQ_FILE_TOO_LARGE") {
+          throw new AttachmentError(`1つのファイルは${attachmentMaxFileMB}MBまでです`, 413);
+        }
         throw e;
       }
-      try {
-        return await saveUpload(ctx.db, ctx.store, { uploaderId: req.currentUser!.id, fileName: file.filename, body: new Uint8Array(body) }, ctx.clock());
-      } catch (e) {
-        if (e instanceof AttachmentError) return reply.code(e.status).send({ error: "ATTACHMENT", message: e.message });
-        throw e;
-      }
+      return saveUpload(ctx.db, ctx.store, { uploaderId: req.currentUser!.id, fileName: file.filename, body: new Uint8Array(body) }, ctx.clock());
     });
 
     // 見る: 見てよいか確かめてから、短い時間だけ使える R2 のURLに案内する
-    app.get("/attachments/:id", { preHandler: requireRole() }, async (req, reply) => {
-      const a = await findViewable(ctx.db, req.currentUser!, (req.params as { id: string }).id);
-      if (!a) return reply.code(404).send({ error: "NOT_FOUND", message: "見つかりません" });
-      if (a.deletedAt) return reply.code(410).send({ error: "GONE", message: "保存期間が過ぎたため削除しました" });
+    app.get<{ Params: { id: string } }>("/attachments/:id", { preHandler: requireRole() }, async (req, reply) => {
+      const a = await findViewable(ctx.db, req.currentUser!, req.params.id);
+      if (!a) throw notFound();
+      if (a.deletedAt) throw new AppError("保存期間が過ぎたため削除しました", 410, "GONE");
       const url = await ctx.store.signedUrl(a.storageKey, { fileName: a.fileName, contentType: a.contentType, expiresSec: SIGNED_URL_SECONDS });
       reply.header("Cache-Control", "private, no-store");
       return reply.redirect(url, 302);

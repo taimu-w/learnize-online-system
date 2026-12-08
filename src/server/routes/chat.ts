@@ -1,9 +1,8 @@
-import type { FastifyPluginAsync, FastifyReply } from "fastify";
+import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";
-import { AttachmentError } from "../attachments/service.js";
+import { parseInput } from "../errors.js";
 import {
-  ChatError,
   contacts,
   createGroup,
   deleteGroup,
@@ -21,16 +20,14 @@ import type { ChatContactsView, ChatRoomsView, ChatRoomView } from "../../shared
 const BodyInput = z.object({ body: z.string().max(20_000) });
 const PostInput = BodyInput.extend({ attachmentIds: z.array(z.string()).max(20).default([]) });
 const GroupInput = z.object({ name: z.string().max(200), memberIds: z.array(z.string()).max(500) });
+const DirectInput = z.object({ userId: z.string() });
 
-function sendError(reply: FastifyReply, e: unknown) {
-  if (e instanceof ChatError) return reply.code(e.status).send({ error: "CHAT", message: e.message });
-  if (e instanceof AttachmentError) return reply.code(e.status).send({ error: "ATTACHMENT", message: e.message });
-  throw e;
-}
+/** 本文の形が違うときは、どの項目かは出さずに同じ案内を返す */
+const input = <S extends z.ZodType>(schema: S, value: unknown) => parseInput(schema, value, { message: "入力が正しくありません" });
 
-const badRequest = (reply: FastifyReply) => reply.code(400).send({ error: "BAD_REQUEST", message: "入力が正しくありません" });
+type IdParams = { Params: { id: string } };
 
-/** チャット（生徒・講師・塾長の全員） */
+/** チャット（生徒・講師・塾長の全員）。グループの作成・変更・削除は塾長だけ */
 export const chatRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -45,85 +42,45 @@ export const chatRoutes =
 
     app.get("/contacts", async (req): Promise<ChatContactsView> => ({ people: await contacts(ctx.db, req.currentUser!) }));
 
-    app.post("/direct", async (req, reply) => {
-      const body = z.object({ userId: z.string() }).safeParse(req.body);
-      if (!body.success) return badRequest(reply);
-      try {
-        return { roomId: await openDirect(ctx.db, req.currentUser!, body.data.userId, ctx.clock()) };
-      } catch (e) {
-        return sendError(reply, e);
-      }
+    app.post("/direct", async (req) => {
+      const { userId } = input(DirectInput, req.body);
+      return { roomId: await openDirect(ctx.db, req.currentUser!, userId, ctx.clock()) };
     });
 
-    app.get("/rooms/:id", async (req, reply): Promise<ChatRoomView | void> => {
-      const { id } = req.params as { id: string };
-      const { before } = req.query as { before?: string };
-      try {
-        return await roomView(ctx.db, req.currentUser!, id, ctx.clock(), before);
-      } catch (e) {
-        return sendError(reply, e);
-      }
+    app.get<IdParams & { Querystring: { before?: string } }>("/rooms/:id", async (req): Promise<ChatRoomView> =>
+      roomView(ctx.db, req.currentUser!, req.params.id, ctx.clock(), req.query.before),
+    );
+
+    app.post<IdParams>("/rooms/:id/messages", async (req) => {
+      const body = input(PostInput, req.body);
+      const m = await postMessage(ctx.db, req.currentUser!, req.params.id, body.body, ctx.clock(), body.attachmentIds);
+      return { id: m.id };
     });
 
-    app.post("/rooms/:id/messages", async (req, reply) => {
-      const body = PostInput.safeParse(req.body);
-      if (!body.success) return badRequest(reply);
-      try {
-        const m = await postMessage(ctx.db, req.currentUser!, (req.params as { id: string }).id, body.data.body, ctx.clock(), body.data.attachmentIds);
-        return { id: m.id };
-      } catch (e) {
-        return sendError(reply, e);
-      }
+    app.patch<IdParams>("/messages/:id", async (req) => {
+      const body = input(BodyInput, req.body);
+      await editMessage(ctx.db, req.currentUser!, req.params.id, body.body, ctx.clock());
+      return { ok: true };
     });
 
-    app.patch("/messages/:id", async (req, reply) => {
-      const body = BodyInput.safeParse(req.body);
-      if (!body.success) return badRequest(reply);
-      try {
-        await editMessage(ctx.db, req.currentUser!, (req.params as { id: string }).id, body.data.body, ctx.clock());
-        return { ok: true };
-      } catch (e) {
-        return sendError(reply, e);
-      }
-    });
-
-    app.delete("/messages/:id", async (req, reply) => {
-      try {
-        await deleteMessage(ctx.db, req.currentUser!, (req.params as { id: string }).id, ctx.clock());
-        return { ok: true };
-      } catch (e) {
-        return sendError(reply, e);
-      }
+    app.delete<IdParams>("/messages/:id", async (req) => {
+      await deleteMessage(ctx.db, req.currentUser!, req.params.id, ctx.clock());
+      return { ok: true };
     });
 
     // ── グループ（塾長だけ） ──
-    app.post("/groups", { preHandler: requireRole("ADMIN") }, async (req, reply) => {
-      const body = GroupInput.safeParse(req.body);
-      if (!body.success) return badRequest(reply);
-      try {
-        return { roomId: await createGroup(ctx.db, req.currentUser!, body.data, ctx.clock()) };
-      } catch (e) {
-        return sendError(reply, e);
-      }
+    app.post("/groups", { preHandler: requireRole("ADMIN") }, async (req) => {
+      const body = input(GroupInput, req.body);
+      return { roomId: await createGroup(ctx.db, req.currentUser!, body, ctx.clock()) };
     });
 
-    app.put("/groups/:id", { preHandler: requireRole("ADMIN") }, async (req, reply) => {
-      const body = GroupInput.safeParse(req.body);
-      if (!body.success) return badRequest(reply);
-      try {
-        await updateGroup(ctx.db, (req.params as { id: string }).id, body.data, ctx.clock());
-        return { ok: true };
-      } catch (e) {
-        return sendError(reply, e);
-      }
+    app.put<IdParams>("/groups/:id", { preHandler: requireRole("ADMIN") }, async (req) => {
+      await updateGroup(ctx.db, req.params.id, input(GroupInput, req.body), ctx.clock());
+      return { ok: true };
     });
 
-    app.delete("/groups/:id", { preHandler: requireRole("ADMIN") }, async (req, reply) => {
-      try {
-        await deleteGroup(ctx.db, (req.params as { id: string }).id);
-        return { ok: true };
-      } catch (e) {
-        return sendError(reply, e);
-      }
+    app.delete<IdParams>("/groups/:id", { preHandler: requireRole("ADMIN") }, async (req) => {
+      await deleteGroup(ctx.db, req.params.id);
+      return { ok: true };
     });
   };

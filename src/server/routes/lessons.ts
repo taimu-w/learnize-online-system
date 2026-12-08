@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
-import { LessonError, myLessons, reportAbsence } from "../lessons/service.js";
+import { myLessons, reportAbsence } from "../lessons/service.js";
 import { snapshot } from "../notify/notifier.js";
 import type { MyLessonsView } from "../../shared/lesson-types.js";
 
@@ -14,15 +14,10 @@ export const lessonRoutes =
     app.get("/teacher/lessons", { preHandler: requireRole("TEACHER") }, async (req): Promise<MyLessonsView> => ({
       lessons: await myLessons(ctx.db, req.currentUser!, ctx.clock()),
     }));
-    app.post("/student/lessons/:id/absence", { preHandler: requireRole("STUDENT") }, async (req, reply) => {
+    app.post<{ Params: { id: string } }>("/student/lessons/:id/absence", { preHandler: requireRole("STUDENT") }, async (req) => {
       const now = ctx.clock();
-      try {
-        const { lesson, late } = await reportAbsence(ctx.db, req.currentUser!.id, (req.params as { id: string }).id, now);
-        await ctx.notifier.notify({ type: "ABSENCE_REPORTED", lesson: snapshot(lesson), reportedAt: now, late });
-        return { ok: true, late };
-      } catch (e) {
-        if (e instanceof LessonError) return reply.code(409).send({ error: "LESSON", message: e.message });
-        throw e;
-      }
+      const { lesson, late } = await reportAbsence(ctx.db, req.currentUser!.id, req.params.id, now);
+      await ctx.notifier.notify({ type: "ABSENCE_REPORTED", lesson: snapshot(lesson), reportedAt: now, late });
+      return { ok: true, late };
     });
   };

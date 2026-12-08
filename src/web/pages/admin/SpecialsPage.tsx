@@ -4,19 +4,15 @@ import { api } from "../../api";
 import { formatDateTime } from "../../format";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import type { AdminSpecialDto, AdminSpecialView, SpecialInput } from "../../../shared/special-types";
-import { toJst } from "../../../shared/time";
+import { jstHHMM, toJst } from "../../../shared/time";
 
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
 const emptyForm = (today: string): SpecialInput => ({ title: "", subjectId: null, date: today, start: "19:00", end: "20:00", teacherId: "", studentIds: [], note: "" });
 const toForm = (l: AdminSpecialDto): SpecialInput => ({
   title: l.title,
   subjectId: l.subjectId,
   date: toJst(new Date(l.startAt)).dateKey,
-  start: hhmm(l.startAt),
-  end: hhmm(l.endAt),
+  start: jstHHMM(l.startAt),
+  end: jstHHMM(l.endAt),
   teacherId: l.teacherId,
   studentIds: l.students.map((s) => s.id),
   note: l.note,
@@ -107,7 +103,7 @@ export function SpecialsPage() {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className={l.cancelled ? "text-slate-400" : ""}>
                 <div className="text-sm text-slate-500">
-                  {formatDateTime(l.startAt)}〜{hhmm(l.endAt)}
+                  {formatDateTime(l.startAt)}〜{jstHHMM(l.endAt)}
                 </div>
                 <div className="text-lg font-bold">
                   ⭐ {l.title}

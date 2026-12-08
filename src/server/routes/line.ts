@@ -2,8 +2,9 @@ import type { FastifyPluginAsync } from "fastify";
 import { requireRole, type AppContext } from "../app.js";
 import { issueLinkCode, lineWebhookHandler, unlinkLine, webhookStatus, type LineEvent } from "../line/link.js";
 import { getSettings } from "../admin/settings.js";
-import { fullName } from "../submission/context.js";
-import { toJst } from "../../shared/time.js";
+import { AppError } from "../errors.js";
+import { fullName } from "../../shared/names.js";
+import { jstMonthKey, jstMonthStart } from "../../shared/time.js";
 import type { AdminLineView, LineCheckView, MyLineView } from "../../shared/line-types.js";
 
 /** LINE からの Webhook（署名を確かめる。ログインは不要） */
@@ -55,8 +56,8 @@ export const myLineRoutes =
         code: active ? { code: active.code, expiresAt: active.expiresAt.toISOString() } : null,
       };
     });
-    app.post("/code", async (req, reply) => {
-      if (!ctx.line.configured) return reply.code(409).send({ error: "LINE_NOT_CONFIGURED", message: "LINE の連携はまだ準備中です" });
+    app.post("/code", async (req) => {
+      if (!ctx.line.configured) throw new AppError("LINE の連携はまだ準備中です", 409, "LINE_NOT_CONFIGURED");
       const c = await issueLinkCode(ctx.db, req.currentUser!.id, ctx.clock());
       return { code: c.code, expiresAt: c.expiresAt.toISOString() };
     });
@@ -73,8 +74,7 @@ export const adminLineRoutes =
     app.addHook("preHandler", requireRole("ADMIN"));
     app.get("/line", async (): Promise<AdminLineView> => {
       const now = ctx.clock();
-      const p = toJst(now);
-      const monthStart = new Date(Date.UTC(p.year, p.month - 1, 1) - 9 * 3600_000);
+      const monthStart = jstMonthStart(jstMonthKey(now));
       const [users, sentThisMonth] = await Promise.all([
         ctx.db.user.findMany({ where: { role: { in: ["STUDENT", "TEACHER"] } }, orderBy: [{ role: "asc" }, { loginCode: "asc" }] }),
         ctx.db.notificationLog.count({ where: { channel: "LINE", status: "SENT", sentAt: { gte: monthStart } } }),
@@ -102,8 +102,8 @@ export const adminLineRoutes =
       };
     });
     /** 塾長が生徒・講師の連携を外す（LINE を替えた・間違えて連携したとき） */
-    app.delete("/line/:userId", async (req) => {
-      await unlinkLine(ctx.db, (req.params as { userId: string }).userId);
+    app.delete<{ Params: { userId: string } }>("/line/:userId", async (req) => {
+      await unlinkLine(ctx.db, req.params.userId);
       return { ok: true };
     });
   };

@@ -14,15 +14,11 @@ import type { PeerInfo, ServerMsg } from "../../shared/realtime-types";
 import { DOOR_SLOTS, DOOR_WALL_ROW, TILE, doorRect, findPath, MAP_HEIGHT, MAP_WIDTH, SEATS, seatAt, stepToward, TALK_RADIUS, zoneAt, ZONES, type Dir } from "../../shared/study-map";
 import { randomLook } from "../../shared/avatar-look";
 import { ANCHOR_X, ANCHOR_Y, avatarSprite, SPRITE_H, SPRITE_W, walkPose } from "../room/pixel-avatar";
-import { ART, backgrounds, dirOf, doorSprite, furnitureProps, T } from "../room/pixel-world";
+import { ART, backgrounds, dirOf, doorSprite, furnitureProps } from "../room/pixel-world";
 import { AvatarEditor, AvatarFace } from "../room/AvatarParts";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
-import { toJst, WEEKDAY_LABELS } from "../../shared/time";
+import { jstHHMM, toJst, WEEKDAY_LABELS } from "../../shared/time";
 
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
 const homeOf = (role: Role) => (role === "ADMIN" ? "/admin/rooms" : role === "TEACHER" ? "/teacher" : "/student");
 
 export function StudySpacePage() {
@@ -76,10 +72,10 @@ export function StudySpacePage() {
           <>
             <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
               {v.open ? (
-                <p className="text-lg font-bold text-emerald-700">開いています{v.closesAt ? `（${hhmm(v.closesAt)} まで）` : ""}</p>
+                <p className="text-lg font-bold text-emerald-700">開いています{v.closesAt ? `（${jstHHMM(v.closesAt)} まで）` : ""}</p>
               ) : (
                 <p className="text-lg font-bold text-slate-500">
-                  今は閉まっています{v.nextOpensAt ? `（次は ${toJst(new Date(v.nextOpensAt)).month}/${toJst(new Date(v.nextOpensAt)).day}（${WEEKDAY_LABELS[toJst(new Date(v.nextOpensAt)).weekday]}）${hhmm(v.nextOpensAt)} から）` : ""}
+                  今は閉まっています{v.nextOpensAt ? `（次は ${toJst(new Date(v.nextOpensAt)).month}/${toJst(new Date(v.nextOpensAt)).day}（${WEEKDAY_LABELS[toJst(new Date(v.nextOpensAt)).weekday]}）${jstHHMM(v.nextOpensAt)} から）` : ""}
                 </p>
               )}
               <p className="mt-1 text-sm text-slate-600">今いる人: {v.people}人</p>
@@ -756,7 +752,7 @@ function StudySpace({ view, role, initialMic, onEnd }: { view: StudySpaceView; r
       ))}
       <header className="flex items-center gap-2 border-b border-slate-800 px-3 py-2 text-sm">
         <span className="font-bold">自習室</span>
-        {closesAt && <span className="rounded-full bg-slate-700 px-2 py-0.5 text-xs">{hhmm(closesAt)} まで</span>}
+        {closesAt && <span className="rounded-full bg-slate-700 px-2 py-0.5 text-xs">{jstHHMM(closesAt)} まで</span>}
         <span className="text-xs text-slate-400">{peers.length}人</span>
         {myZone && <span className="hidden rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300 sm:inline">{myZone.name}</span>}
         <span className="ml-auto truncate text-xs text-emerald-300">

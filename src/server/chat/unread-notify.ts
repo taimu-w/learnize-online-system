@@ -1,7 +1,7 @@
 import type { Db } from "../db.js";
 import { getSettings } from "../admin/settings.js";
 import { enqueue, type OutboxItem } from "../notify/outbox.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import { fmtDateTime } from "../notify/messages.js";
 import { ROLE_LABEL, type Role } from "../../shared/roles.js";
 

@@ -1,6 +1,7 @@
 /** 自習室を開く時間（曜日ごと）。DB に依存しない純粋な関数 */
 import { z } from "zod";
-import { addDays, jstDateTime, parseHHMM, toJst } from "../../shared/time.js";
+import { addDays, jstDateTime, parseHHMM, toJst, weekdayOf } from "../../shared/time.js";
+import { hhmmSchema } from "../schemas.js";
 
 export interface StudyHour {
   /** 0=日 … 6=土 */
@@ -9,7 +10,7 @@ export interface StudyHour {
   close: string;
 }
 
-const hhmm = z.string().refine((s) => parseHHMM(s) !== null, "時刻は HH:mm の形で入力してください");
+const hhmm = hhmmSchema;
 
 export const StudyHoursSchema = z
   .array(z.object({ weekday: z.number().int().min(0).max(6), open: hhmm, close: hhmm }))
@@ -37,11 +38,17 @@ export interface StudyRoomStatus {
   nextOpensAt: Date | null;
 }
 
+/** 画面に返す形（日時は ISO 文字列） */
+export function studyRoomStatusDto(st: StudyRoomStatus) {
+  return { open: st.open, closesAt: st.closesAt?.toISOString() ?? null, nextOpensAt: st.nextOpensAt?.toISOString() ?? null };
+}
+
+/** いま開いているか、閉まる時刻・次に開く時刻（7日先まで探す） */
 export function studyRoomStatus(hours: StudyHour[], now: Date): StudyRoomStatus {
   const today = toJst(now).dateKey;
   for (let d = 0; d <= 7; d++) {
     const dateKey = addDays(today, d);
-    const weekday = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
+    const weekday = weekdayOf(dateKey);
     const h = hours.find((x) => x.weekday === weekday);
     if (!h) continue;
     const openAt = jstDateTime(dateKey, h.open);

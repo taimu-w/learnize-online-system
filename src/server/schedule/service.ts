@@ -1,5 +1,6 @@
 import type { Db } from "../db.js";
-import { fullName, weekContext } from "../submission/context.js";
+import { weekContext } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import { getOrCreateWeek } from "../admin/weeks.js";
 import { buildSchedulerInput } from "../scheduler/build-input.js";
 import { autoSchedule } from "../../scheduler/index.js";
@@ -10,13 +11,19 @@ import type {
   ScheduleBoard,
   StudentWeekState,
 } from "../../shared/schedule-types.js";
+import { AppError } from "../errors.js";
 
-export class ScheduleError extends Error {
+/** 日程の操作ができないとき（409）。授業の確認の結果 check があれば一緒に返す */
+export class ScheduleError extends AppError {
   constructor(
     message: string,
-    public readonly check?: LessonCheck,
+    readonly check?: LessonCheck,
   ) {
-    super(message);
+    super(message, 409, "SCHEDULE");
+  }
+
+  override body() {
+    return { ...super.body(), check: this.check };
   }
 }
 

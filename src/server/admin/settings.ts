@@ -2,8 +2,9 @@ import { z } from "zod";
 import type { Db } from "../db.js";
 import type { SettingsDto } from "../../shared/admin-types.js";
 import { parseHHMM, slotTimesOfDay, weekPoint } from "../../shared/time.js";
+import { hhmmSchema } from "../schemas.js";
 
-const hhmm = z.string().refine((s) => parseHHMM(s) !== null, "時刻は HH:mm の形で入力してください");
+const hhmm = hhmmSchema;
 const offset = z.number().int().min(-7).max(0);
 
 export const SettingsSchema = z

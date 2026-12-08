@@ -1,11 +1,12 @@
 import type { Db } from "../db.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import { ABSENCE_DEADLINE_MINUTES } from "../lessons/service.js";
-import { addDays, jstDateTime, toJst } from "../../shared/time.js";
+import { addDays, jstDateTime, jstHHMM, MONTH_KEY_RE, monthDateRange, toJst } from "../../shared/time.js";
 import type { AttendanceRow, AttendanceRule, AttendanceTotal, AttendanceView, ExtensionSource } from "../../shared/attendance-types.js";
 import { prevStudentLeftAt, roomTimes, type RoomTimes } from "./room-times.js";
 import { lessonsBefore } from "./prev-lesson.js";
 import { closeStaleSpecialVisits } from "../special/service.js";
+import { AppError } from "../errors.js";
 
 /**
  * 勤怠の計算（仕様書「勤怠」、docs/spec/08-attendance.md）
@@ -18,7 +19,13 @@ import { closeStaleSpecialVisits } from "../special/service.js";
  * - 塾長が直した分があれば、それを使う
  * 対象は「確定・欠席・取消」で、開始時刻を過ぎた授業（仮の授業とこれからの授業は入らない）
  */
-export class AttendanceError extends Error {}
+
+/** 勤怠の操作ができないとき（409） */
+export class AttendanceError extends AppError {
+  constructor(message: string) {
+    super(message, 409, "ATTENDANCE");
+  }
+}
 
 const MIN = 60_000;
 
@@ -182,10 +189,8 @@ export async function attendanceView(db: Db, from: string, to: string, now: Date
 
 /** その月（"YYYY-MM"）の初日と末日 */
 export function monthRange(month: string): { from: string; to: string } {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new AttendanceError("月の形が正しくありません（例: 2026-12）");
-  const [y, m] = month.split("-").map(Number) as [number, number];
-  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
-  return { from: `${month}-01`, to: addDays(next, -1) };
+  if (!MONTH_KEY_RE.test(month)) throw new AttendanceError("月の形が正しくありません（例: 2026-12）");
+  return monthDateRange(month);
 }
 
 /**
@@ -243,10 +248,6 @@ const csvCell = (v: string | number) => {
 };
 /** Excel で開いても文字化けしないよう、先頭に BOM を付けた UTF-8 */
 const toCsv = (rows: (string | number)[][]) => "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
-const hm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
 const EXTENSION_SOURCE_LABEL = { ROOM: "ルーム", TEACHER: "講師の入力" } as const;
 const KIND_LABEL = { REFLECTION: "リフレクション", SPECIAL: "特別授業", MANUAL: "手動追加" } as const;
 const STATUS_LABEL = { CONFIRMED: "確定", ABSENT: "欠席", CANCELLED: "取消" } as const;
@@ -264,11 +265,11 @@ export function detailCsv(v: AttendanceView): string {
     ["日付", "開始", "予定終了", "実際の開始", "開始の遅れ（分）", "実際の終了", "延長の記録", "講師コード", "講師", "生徒コード", "生徒", "教科", "種類", "状態", "勤怠の扱い", "予定の分", "延長の分", "自動の分", "塾長の修正（分）", "勤怠の分", "修正の理由"],
     ...v.rows.map((r) => [
       toJst(new Date(r.startAt)).dateKey,
-      hm(r.startAt),
-      hm(r.endAt),
-      r.actualStartAt ? hm(r.actualStartAt) : "",
+      jstHHMM(r.startAt),
+      jstHHMM(r.endAt),
+      r.actualStartAt ? jstHHMM(r.actualStartAt) : "",
       r.delayMinutes || "",
-      r.actualEndAt ? hm(r.actualEndAt) : "",
+      r.actualEndAt ? jstHHMM(r.actualEndAt) : "",
       r.extensionSource ? EXTENSION_SOURCE_LABEL[r.extensionSource] : "",
       r.teacherCode,
       r.teacherName,

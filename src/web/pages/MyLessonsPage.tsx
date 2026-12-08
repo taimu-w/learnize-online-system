@@ -7,12 +7,7 @@ import { Card, Notice, SmallButton, useFlash } from "../ui";
 import { MathText } from "../MathText";
 import { MySpecialsSection } from "./MySpecialsSection";
 import type { MyLesson } from "../../shared/lesson-types";
-import { toJst } from "../../shared/time";
-
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
+import { jstHHMM } from "../../shared/time";
 
 function StatusBadge({ l }: { l: MyLesson }) {
   if (l.status === "ABSENT")
@@ -83,7 +78,7 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
                   <div className="flex items-center justify-between gap-2">
                     <div className={l.status === "CONFIRMED" ? "" : "text-slate-400"}>
                       <div className="text-lg font-bold">
-                        {hhmm(l.startAt)}〜{hhmm(l.endAt)}
+                        {jstHHMM(l.startAt)}〜{jstHHMM(l.endAt)}
                       </div>
                       <div className="text-sm">
                         {l.subjectName}
@@ -99,7 +94,7 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
                           🎥 ルームに入る
                         </Link>
                       ) : (
-                        <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">ルームには {hhmm(l.room.opensAt)} から入れます</p>
+                        <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">ルームには {jstHHMM(l.room.opensAt)} から入れます</p>
                       )}
                     </div>
                   )}
@@ -116,7 +111,7 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
                       <span className={`text-xs ${l.pastAbsenceDeadline ? "text-amber-700" : "text-slate-500"}`}>
                         {l.pastAbsenceDeadline
                           ? "開始1時間を切っています。欠席する場合は今すぐ連絡してください"
-                          : `欠席の連絡は ${hhmm(l.absenceDeadline)} までにお願いします`}
+                          : `欠席の連絡は ${jstHHMM(l.absenceDeadline)} までにお願いします`}
                       </span>
                       <SmallButton variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => report(l)}>
                         欠席を連絡する

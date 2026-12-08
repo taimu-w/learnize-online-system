@@ -17,12 +17,7 @@ import { applyWbOp, emptyBoard, type WbBoard, type WbItem, type WbOp } from "../
 import type { LessonFlow, LessonRoomInfo, MediaState, PeerInfo, RoomChatMessage, ServerMsg } from "../../shared/realtime-types";
 import type { LessonRoomView } from "../../shared/room-types";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
-import { toJst } from "../../shared/time";
-
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
+import { jstHHMM } from "../../shared/time";
 
 function backPath(role: Role) {
   return role === "ADMIN" ? "/admin/rooms" : role === "TEACHER" ? "/teacher" : "/student";
@@ -76,7 +71,7 @@ export function LessonRoomPage() {
           <>
             <div className="rounded-2xl bg-slate-800 p-4">
               <div className="text-2xl font-bold">
-                {hhmm(view.startAt)}〜{hhmm(view.endAt)} {view.subjectName}
+                {jstHHMM(view.startAt)}〜{jstHHMM(view.endAt)} {view.subjectName}
               </div>
               <div className="mt-1 text-sm text-slate-300">
                 {formatDateTime(view.startAt).replace(/\s?\d{2}:\d{2}$/, "")}　講師 {view.teacherName}　生徒 {view.studentName}
@@ -92,7 +87,7 @@ export function LessonRoomPage() {
             <Preview mic={wantMic} cam={wantCam} onMic={setWantMic} onCam={setWantCam} />
             {view.flow.teacherElsewhere && me.role !== "TEACHER" && !view.inside.some((p) => p.role === "TEACHER") && (
               <p className="rounded-lg bg-amber-500/20 px-3 py-2 text-sm text-amber-100">
-                講師は前の授業（{hhmm(view.flow.teacherElsewhere.startAt)}〜）が延びています。入室して少しお待ちください。
+                講師は前の授業（{jstHHMM(view.flow.teacherElsewhere.startAt)}〜）が延びています。入室して少しお待ちください。
               </p>
             )}
             {view.blockedReason ? (
@@ -510,8 +505,8 @@ function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: 
       <header className="flex items-center gap-2 border-b border-slate-800 px-3 py-2 text-sm">
         <div className="min-w-0 flex-1">
           <div className="truncate font-bold">
-            {info ? `${hhmm(info.startAt)}〜${hhmm(info.endAt)} ${info.subjectName}` : "リフレクションのルーム"}
-            {delayMin > 0 && endAt !== null && <span className="ml-1 text-xs font-normal text-amber-200">（{delayMin}分遅れて開始 → {hhmm(new Date(endAt).toISOString())}まで）</span>}
+            {info ? `${jstHHMM(info.startAt)}〜${jstHHMM(info.endAt)} ${info.subjectName}` : "リフレクションのルーム"}
+            {delayMin > 0 && endAt !== null && <span className="ml-1 text-xs font-normal text-amber-200">（{delayMin}分遅れて開始 → {jstHHMM(new Date(endAt).toISOString())}まで）</span>}
           </div>
           <div className="truncate text-xs text-slate-400">{info ? `講師 ${info.teacherName}　生徒 ${info.studentName}` : ""}</div>
         </div>
@@ -522,12 +517,12 @@ function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: 
 
       {flow?.teacherElsewhere && !teacherHere && (
         <div className="bg-amber-700/80 px-3 py-1.5 text-sm">
-          講師は前の授業（{hhmm(flow.teacherElsewhere.startAt)}〜）が延びています。もう少しお待ちください。遅れて始まった分、終わりの時刻もずらします
+          講師は前の授業（{jstHHMM(flow.teacherElsewhere.startAt)}〜）が延びています。もう少しお待ちください。遅れて始まった分、終わりの時刻もずらします
         </div>
       )}
       {role === "TEACHER" && flow?.nextWaiting && (
         <div className="bg-sky-800/90 px-3 py-1.5 text-sm">
-          次の授業（{hhmm(flow.nextWaiting.startAt)} {flow.nextWaiting.subjectName} {flow.nextWaiting.studentName}）の生徒がルームで待っています
+          次の授業（{jstHHMM(flow.nextWaiting.startAt)} {flow.nextWaiting.subjectName} {flow.nextWaiting.studentName}）の生徒がルームで待っています
         </div>
       )}
       {notice && (
@@ -696,7 +691,7 @@ function RoomChat({ messages, onSend, onClose }: { messages: RoomChatMessage[]; 
         {messages.map((m) => (
           <div key={m.id}>
             <div className="text-[11px] text-slate-500">
-              {ROLE_LABEL[m.role]} {m.name}　{hhmm(m.at)}
+              {ROLE_LABEL[m.role]} {m.name}　{jstHHMM(m.at)}
             </div>
             <div className="rounded-lg bg-slate-100 px-2 py-1">
               <MathText text={m.body} />

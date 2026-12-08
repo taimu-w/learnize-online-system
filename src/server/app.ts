@@ -32,6 +32,7 @@ import { questionRoutes } from "./routes/questions.js";
 import { noopNotifier, type Notifier } from "./notify/notifier.js";
 import { notConfiguredMailer, type Mailer } from "./notify/mailer.js";
 import type { Role } from "../shared/roles.js";
+import { registerErrorHandler } from "./errors.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -116,6 +117,8 @@ export async function buildApp(opts: AppOptions) {
   // ルーム・自習室の合図（SDP は大きめなので 512KB まで）
   await app.register(websocket, { options: { maxPayload: 512 * 1024 } });
   app.decorateRequest("currentUser", null);
+  // 機能ごとのエラー（AppError）を決まった形で返す。ルートより先に登録する
+  registerErrorHandler(app);
 
   // すべてのリクエストでセッションCookieから利用者を引く
   app.addHook("preHandler", async (req) => {

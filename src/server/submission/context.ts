@@ -1,10 +1,9 @@
 import type { Db } from "../db.js";
 import { getSettings } from "../admin/settings.js";
-import { addDays, defaultTargetWeek, slotsOfWeek, toJst, weekPoint } from "../../shared/time.js";
+import { addDays, dateKeyToDate, DATE_KEY_RE, defaultTargetWeek, jstHHMM, slotsOfWeek, toJst, weekPoint } from "../../shared/time.js";
+import { findWeek } from "../admin/weeks.js";
 import type { SettingsDto } from "../../shared/admin-types.js";
 import type { SlotDto } from "../../shared/submission-types.js";
-
-export const fullName = (u: { familyName: string; givenName: string }) => `${u.familyName} ${u.givenName}`.trim();
 
 /** 週の情報（枠、締め切り）をまとめて作る */
 export async function weekContext(db: Db, weekStart: string) {
@@ -14,7 +13,7 @@ export async function weekContext(db: Db, weekStart: string) {
     dateKey: s.dateKey,
     time: s.time,
   }));
-  const week = await db.week.findUnique({ where: { startDate: new Date(`${weekStart}T00:00:00Z`) } });
+  const week = await findWeek(db, weekStart);
   return {
     settings,
     slots,
@@ -30,19 +29,17 @@ export type WeekContext = Awaited<ReturnType<typeof weekContext>>;
 
 /** 前の週の枠（startAt）を、同じ曜日・時刻のこの週の枠に変換する */
 export function shiftToThisWeek(prevStartAt: Date, weekStart: string, settings: SettingsDto): string | null {
-  const p = toJst(prevStartAt);
-  const thisWeek = slotsOfWeek(weekStart, settings);
-  const target = addDays(p.dateKey, 7);
-  const hhmm = `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-  const hit = thisWeek.find((s) => s.dateKey === target && s.time === hhmm);
+  const target = addDays(toJst(prevStartAt).dateKey, 7);
+  const time = jstHHMM(prevStartAt);
+  const hit = slotsOfWeek(weekStart, settings).find((s) => s.dateKey === target && s.time === time);
   return hit ? hit.startAt.toISOString() : null;
 }
 
 /** 週の指定を確かめる。省略時は対象の週。月曜でなければ null */
 export function resolveWeek(q: string | undefined, now: Date): string | null {
   if (!q) return defaultTargetWeek(now);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(q)) return null;
-  const d = new Date(`${q}T00:00:00Z`);
+  if (!DATE_KEY_RE.test(q)) return null;
+  const d = dateKeyToDate(q);
   if (Number.isNaN(d.getTime()) || d.getUTCDay() !== 1) return null;
   return q;
 }

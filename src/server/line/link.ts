@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { Db } from "../db.js";
-import { fullName } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
 import type { LineClient } from "./client.js";
 
 /** Webhook の受け取りの記録（設定の確認に使う。サーバーを再起動すると消える） */
