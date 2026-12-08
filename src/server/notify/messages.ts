@@ -1,5 +1,9 @@
-/** メールの文面。生徒には講師名を出さない */
-import { HOUR_MS, toJst, WEEKDAY_LABELS } from "../../shared/time.js";
+/**
+ * 通知の文面（件名と本文）。メールと LINE で同じ文面を使う（LINE では outbox.ts の lineText で少し直す）。
+ * 生徒あての文面には講師名を出さない。
+ */
+import { fullName } from "../../shared/names.js";
+import { HOUR_MS, jstHHMM, toJst, WEEKDAY_LABELS } from "../../shared/time.js";
 
 export interface LessonInfo {
   startAt: Date;
@@ -10,15 +14,14 @@ export interface LessonInfo {
 }
 export type Audience = "STUDENT" | "TEACHER" | "ADMIN";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-export const fmtTime = (d: Date) => {
-  const p = toJst(d);
-  return `${pad(p.hour)}:${pad(p.minute)}`;
-};
+/** 例: 14:30（日本時間） */
+export const fmtTime = (d: Date) => jstHHMM(d);
+/** 例: 12/14（月） */
 export const fmtDay = (d: Date) => {
   const p = toJst(d);
   return `${p.month}/${p.day}（${WEEKDAY_LABELS[p.weekday]}）`;
 };
+/** 例: 12/14（月）14:30 */
 export const fmtDateTime = (d: Date) => `${fmtDay(d)}${fmtTime(d)}`;
 const fmtLesson = (l: LessonInfo, who: Audience) => {
   const base = `${fmtDay(l.startAt)}${fmtTime(l.startAt)}〜${fmtTime(l.endAt)} ${l.subjectName}`;
@@ -26,8 +29,38 @@ const fmtLesson = (l: LessonInfo, who: Audience) => {
   if (who === "TEACHER") return `${base}（${l.studentName}）`;
   return `${base}（生徒: ${l.studentName} / 講師: ${l.teacherName}）`;
 };
+/** 欠席の連絡の締め切り（開始の1時間前。lessons/service.ts の ABSENCE_DEADLINE_MINUTES と同じ） */
 const absenceDeadline = (l: LessonInfo) => new Date(l.startAt.getTime() - HOUR_MS);
 
+/** 週の呼び方。例: 「12/14（月）からの週」 */
+export const weekLabel = (weekStart: Date) => `${fmtDay(weekStart)}からの週`;
+
+type Person = { id: string; familyName: string; givenName: string };
+
+/** 生徒・講師・教科を読み込んだ授業から、文面に使う情報を作る */
+export function lessonInfoOf(l: { startAt: Date; endAt: Date; subject: { name: string }; student: Person; teacher: Person }): LessonInfo {
+  return { startAt: l.startAt, endAt: l.endAt, subjectName: l.subject.name, studentName: fullName(l.student), teacherName: fullName(l.teacher) };
+}
+
+/**
+ * 授業を人ごと（生徒・講師）にまとめる（週の確定・当日の朝のお知らせは1人1通）。
+ * 渡した授業の順番のまま並ぶ
+ */
+export function groupLessonsByPerson<U extends Person>(
+  lessons: { startAt: Date; endAt: Date; subject: { name: string }; student: U; teacher: U }[],
+): { role: "STUDENT" | "TEACHER"; user: U; lessons: LessonInfo[] }[] {
+  const people = new Map<string, { role: "STUDENT" | "TEACHER"; user: U; lessons: LessonInfo[] }>();
+  for (const l of lessons) {
+    const info = lessonInfoOf(l);
+    for (const [role, user] of [["STUDENT", l.student], ["TEACHER", l.teacher]] as const) {
+      if (!people.has(user.id)) people.set(user.id, { role, user, lessons: [] });
+      people.get(user.id)!.lessons.push(info);
+    }
+  }
+  return [...people.values()];
+}
+
+/** 呼びかけ（名前）＋本文＋アプリのURL＋自動送信の断り書き。name が null なら塾長あて（呼びかけなし） */
 function compose(name: string | null, lines: string[], appUrl?: string) {
   return [
     ...(name ? [`${name}さん`, ""] : []),
@@ -64,7 +97,7 @@ export function lessonChange(kind: ChangeKind, who: Audience, name: string | nul
       : kind === "ADDED"
         ? ["授業が追加されました。", "", `・${fmtLesson(after, who)}`]
         : ["授業が取り消されました。", "", `・${fmtLesson(after, who)}`];
-  return { subject: `【${CHANGE_TITLE[kind]}】${fmtDateTime((kind === "CHANGED" ? after : after).startAt)}`, text: compose(name, lines, appUrl) };
+  return { subject: `【${CHANGE_TITLE[kind]}】${fmtDateTime(after.startAt)}`, text: compose(name, lines, appUrl) };
 }
 
 /** 担当が外れた人（変更で生徒・講師が入れ替わったとき、前の人）へ */
@@ -241,6 +274,23 @@ export function specialAbsence(who: "TEACHER" | "ADMIN", name: string | null, st
         `・${fmtSpecial(l)}`,
         `・連絡: ${fmtDateTime(reportedAt)}${late ? "（開始1時間を切ってからの直前の欠席）" : ""}`,
       ],
+      appUrl,
+    ),
+  };
+}
+
+// ───────── チャット ─────────
+
+/**
+ * 既読が付かないまま時間がたったチャットのお知らせ（chat/unread-notify.ts）。
+ * name が null なら塾長あて。hours は「何時間以上たったか」（メール・LINE で設定が別）
+ */
+export function chatUnread(name: string | null, title: string, count: number, oldest: Date, hours: number, appUrl?: string) {
+  return {
+    subject: "【チャット】読んでいないメッセージがあります",
+    text: compose(
+      name,
+      [`${title}に、読んでいないメッセージが${count}件あります（${fmtDateTime(oldest)}から${hours}時間以上、既読が付いていません）。`, "アプリのチャットを開いて確認してください。"],
       appUrl,
     ),
   };

@@ -45,6 +45,17 @@ export function parseCsv(text: string): string[][] {
   }) as string[][];
 }
 
+/** ファイル全体のエラー（読めない・データが無い）。行番号 0 の1行として返す */
+function fileError(message: string): CsvImportResult {
+  return {
+    rows: [{ line: 0, action: "create", input: normalizeInput({} as UserInput), errors: [message], warnings: [] }],
+    errorCount: 1,
+    applied: false,
+    created: 0,
+    updated: 0,
+  };
+}
+
 /**
  * CSVを確かめ、commit が true でエラーが0件なら取り込む。
  * 既にあるIDは上書き（ログインの状態は変えない。生年月日が空なら今の値を残す）。
@@ -55,21 +66,7 @@ export async function importCsv(db: Db, kind: CsvKind, text: string, commit: boo
   try {
     records = parseCsv(text);
   } catch (e) {
-    return {
-      rows: [
-        {
-          line: 0,
-          action: "create",
-          input: normalizeInput({} as UserInput),
-          errors: [`CSVを読めませんでした: ${(e as Error).message}`],
-          warnings: [],
-        },
-      ],
-      errorCount: 1,
-      applied: false,
-      created: 0,
-      updated: 0,
-    };
+    return fileError(`CSVを読めませんでした: ${(e as Error).message}`);
   }
 
   const dataRows = records.slice(1); // 1行目は見出し
@@ -93,17 +90,7 @@ export async function importCsv(db: Db, kind: CsvKind, text: string, commit: boo
 
   const errorCount = rows.filter((r) => r.errors.length > 0).length;
   const result: CsvImportResult = { rows, errorCount, applied: false, created: 0, updated: 0 };
-  if (rows.length === 0) {
-    result.errorCount = 1;
-    rows.push({
-      line: 0,
-      action: "create",
-      input: normalizeInput({} as UserInput),
-      errors: ["データの行がありません（1行目は見出しとして読み飛ばします）"],
-      warnings: [],
-    });
-    return result;
-  }
+  if (rows.length === 0) return fileError("データの行がありません（1行目は見出しとして読み飛ばします）");
   if (!commit || errorCount > 0) return result;
 
   await db.$transaction(async (tx) => {

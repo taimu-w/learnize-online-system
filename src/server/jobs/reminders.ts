@@ -4,7 +4,6 @@ import { findWeek } from "../admin/weeks.js";
 import { fullName } from "../../shared/names.js";
 import { enqueue, type OutboxItem } from "../notify/outbox.js";
 import * as M from "../notify/messages.js";
-import { weekLabel } from "../notify/email-notifier.js";
 import { addDays, HOUR_MS, jstDateTime, jstDayStart, MINUTE_MS, mondayOf, toJst, weekPoint } from "../../shared/time.js";
 
 /** 未提出の生徒への連絡は、その時刻から何時間のあいだなら送るか（サーバーが止まっていたとき用） */
@@ -43,7 +42,7 @@ export async function enqueueReminders(db: Db, now: Date, appUrl?: string): Prom
 
     const week = await findWeek(db, weekStart);
     const offIds = new Set(week ? (await db.weekOff.findMany({ where: { weekId: week.id } })).map((o) => o.userId) : []);
-    const label = weekLabel(new Date(`${weekStart}T00:00:00+09:00`));
+    const label = M.weekLabel(jstDayStart(weekStart));
     const submittedTeachers = new Set(
       week ? (await db.teacherSubmission.findMany({ where: { weekId: week.id, submittedAt: { not: null } } })).map((x) => x.teacherId) : [],
     );
@@ -65,22 +64,13 @@ export async function enqueueReminders(db: Db, now: Date, appUrl?: string): Prom
 
   // 授業のリマインド
   const include = { student: true, teacher: true, subject: true } as const;
-  type L = Awaited<ReturnType<typeof db.lesson.findMany<{ include: typeof include }>>>[number];
-  const info = (l: L): M.LessonInfo => ({ startAt: l.startAt, endAt: l.endAt, subjectName: l.subject.name, studentName: fullName(l.student), teacherName: fullName(l.teacher) });
-
   if (now >= jstDateTime(today, s.morningReminderTime)) {
     const lessons = await db.lesson.findMany({
       where: { status: "CONFIRMED", startAt: { gt: now, lt: jstDayStart(addDays(today, 1)) } },
       include,
       orderBy: { startAt: "asc" },
     });
-    const people = new Map<string, { role: "STUDENT" | "TEACHER"; user: L["student"]; lessons: M.LessonInfo[] }>();
-    for (const l of lessons)
-      for (const [role, user] of [["STUDENT", l.student], ["TEACHER", l.teacher]] as const) {
-        if (!people.has(user.id)) people.set(user.id, { role, user, lessons: [] });
-        people.get(user.id)!.lessons.push(info(l));
-      }
-    for (const { role, user, lessons: ls } of people.values())
+    for (const { role, user, lessons: ls } of M.groupLessonsByPerson(lessons))
       items.push({ kind: "MORNING_REMINDER", dedupeKey: `morning:${today}:${user.id}`, userId: user.id, to: user.email ?? "", ...M.morningReminder(role, fullName(user), ls, appUrl) });
   }
 
@@ -95,7 +85,7 @@ export async function enqueueReminders(db: Db, now: Date, appUrl?: string): Prom
         dedupeKey: `before:${l.id}:${l.startAt.toISOString()}:${user.id}`,
         userId: user.id,
         to: user.email ?? "",
-        ...M.beforeLessonReminder(role, fullName(user), info(l), s.lessonReminderMinutesBefore, appUrl),
+        ...M.beforeLessonReminder(role, fullName(user), M.lessonInfoOf(l), s.lessonReminderMinutesBefore, appUrl),
       });
 
   return enqueue(db, items, now);

@@ -6,8 +6,6 @@ import * as M from "./messages.js";
 import type { LessonSnapshot, Notifier, NotifyEvent } from "./notifier.js";
 import type { LessonInfo } from "./messages.js";
 
-export const weekLabel = (weekStart: Date) => `${M.fmtDay(weekStart)}からの週`;
-
 /**
  * 出来事からメールを作り、送る予定に入れる（送るのは deliverPending）。
  * - 週の確定 → その週に授業がある生徒・講師
@@ -100,27 +98,13 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
         include: { student: true, teacher: true, subject: true },
         orderBy: { startAt: "asc" },
       });
-      const toInfo = (l: (typeof lessons)[number]): LessonInfo => ({
-        startAt: l.startAt,
-        endAt: l.endAt,
-        subjectName: l.subject.name,
-        studentName: fullName(l.student),
-        teacherName: fullName(l.teacher),
-      });
-      const people = new Map<string, { role: "STUDENT" | "TEACHER"; user: (typeof lessons)[number]["student"]; lessons: LessonInfo[] }>();
-      for (const l of lessons) {
-        for (const [role, user] of [["STUDENT", l.student], ["TEACHER", l.teacher]] as const) {
-          if (!people.has(user.id)) people.set(user.id, { role, user, lessons: [] });
-          people.get(user.id)!.lessons.push(toInfo(l));
-        }
-      }
-      return [...people.values()].map(({ role, user, lessons: ls }) => ({
+      return M.groupLessonsByPerson(lessons).map(({ role, user, lessons: ls }) => ({
         kind: "WEEK_CONFIRMED",
         dedupeKey: `week-confirmed:${e.weekId}:${user.id}`,
         userId: user.id,
         to: user.email ?? "",
         preferLine: true,
-        ...M.weekConfirmed(role, fullName(user), weekLabel(week.startDate), ls, appUrl),
+        ...M.weekConfirmed(role, fullName(user), M.weekLabel(week.startDate), ls, appUrl),
       }));
     }
     if (e.type === "ABSENCE_REPORTED") {

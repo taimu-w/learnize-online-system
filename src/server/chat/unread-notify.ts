@@ -2,7 +2,7 @@ import type { Db } from "../db.js";
 import { getSettings } from "../admin/settings.js";
 import { enqueue, type OutboxItem } from "../notify/outbox.js";
 import { personName } from "../../shared/names.js";
-import { fmtDateTime } from "../notify/messages.js";
+import { chatUnread } from "../notify/messages.js";
 import { HOUR_MS } from "../../shared/time.js";
 
 interface UnreadRow {
@@ -52,20 +52,12 @@ export async function enqueueChatUnread(db: Db, now: Date, appUrl?: string): Pro
       room.kind === "GROUP"
         ? `グループ「${room.name}」`
         : `${room.members.filter((m) => m.userId !== user.id).map((m) => personName(m.user)).join("、") || "（削除された利用者）"}さんとのチャット`;
-    const text = (channelHours: number) =>
-      [
-        ...(isAdmin ? [] : [`${personName(user)}さん`, ""]),
-        `${title}に、読んでいないメッセージが${Number(r.count)}件あります（${fmtDateTime(r.oldest)}から${channelHours}時間以上、既読が付いていません）。`,
-        "アプリのチャットを開いて確認してください。",
-        "",
-        ...(appUrl ? [`アプリ: ${appUrl}`] : []),
-        "※このメールはアプリから自動で送っています。",
-      ].join("\n");
-    const base = { userId: isAdmin ? null : user.id, to, toAdmin: isAdmin, subject: "【チャット】読んでいないメッセージがあります" };
+    const text = (hours: number) => chatUnread(isAdmin ? null : personName(user), title, Number(r.count), r.oldest, hours, appUrl);
+    const base = { userId: isAdmin ? null : user.id, to, toAdmin: isAdmin };
     const streak = `${r.roomId}:${r.userId}:${r.lastReadAt.getTime()}`;
-    items.push({ ...base, kind: "CHAT_UNREAD_EMAIL", dedupeKey: `chat-unread-email:${streak}`, text: text(s.chatUnreadEmailHours) });
+    items.push({ ...base, kind: "CHAT_UNREAD_EMAIL", dedupeKey: `chat-unread-email:${streak}`, ...text(s.chatUnreadEmailHours) });
     if (r.oldest.getTime() <= now.getTime() - s.chatUnreadLineHours * HOUR_MS) {
-      items.push({ ...base, kind: "CHAT_UNREAD_LINE", preferLine: true, dedupeKey: `chat-unread-line:${streak}`, text: text(s.chatUnreadLineHours) });
+      items.push({ ...base, kind: "CHAT_UNREAD_LINE", preferLine: true, dedupeKey: `chat-unread-line:${streak}`, ...text(s.chatUnreadLineHours) });
     }
   }
   return enqueue(db, items, now);
