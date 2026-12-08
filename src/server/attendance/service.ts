@@ -1,7 +1,7 @@
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";
 import { ABSENCE_DEADLINE_MINUTES } from "../lessons/service.js";
-import { addDays, jstDateTime, jstHHMM, MONTH_KEY_RE, monthDateRange, toJst } from "../../shared/time.js";
+import { addDays, jstDayStart, MINUTE_MS, MONTH_KEY_RE, monthDateRange, toJst } from "../../shared/time.js";
 import type { AttendanceRow, AttendanceRule, AttendanceTotal, AttendanceView, ExtensionSource } from "../../shared/attendance-types.js";
 import { prevStudentLeftAt, roomTimes, type RoomTimes } from "./room-times.js";
 import { lessonsBefore } from "./prev-lesson.js";
@@ -27,8 +27,6 @@ export class AttendanceError extends AppError {
   }
 }
 
-const MIN = 60_000;
-
 export interface LessonForAttendance {
   startAt: Date;
   endAt: Date;
@@ -47,13 +45,13 @@ export function extensionOf(l: LessonForAttendance, room: RoomTimes | null): { m
 
 /** 1つの授業の勤怠（純粋な計算） */
 export function computeAttendance(l: LessonForAttendance, room: RoomTimes | null = null) {
-  const scheduledMinutes = Math.round((l.endAt.getTime() - l.startAt.getTime()) / MIN);
+  const scheduledMinutes = Math.round((l.endAt.getTime() - l.startAt.getTime()) / MINUTE_MS);
   let rule: AttendanceRule;
   if (l.status === "CANCELLED") rule = "CANCELLED";
   else if (l.status === "ABSENT") {
     if (l.kind === "SPECIAL") rule = "SPECIAL_ABSENCE";
     else {
-      const deadline = l.startAt.getTime() - ABSENCE_DEADLINE_MINUTES * MIN;
+      const deadline = l.startAt.getTime() - ABSENCE_DEADLINE_MINUTES * MINUTE_MS;
       // 連絡の時刻が無い欠席は、念のため減らさない側（直前）として扱う
       const late = !l.absenceReportedAt || l.absenceReportedAt.getTime() > deadline;
       rule = late ? "LATE_ABSENCE" : "EARLY_ABSENCE";
@@ -67,14 +65,51 @@ export function computeAttendance(l: LessonForAttendance, room: RoomTimes | null
   return { rule, scheduledMinutes, extensionMinutes, extensionSource: ext.source, delayMinutes: ext.delayMinutes, autoMinutes, minutes: adminMinutes ?? autoMinutes, adminMinutes };
 }
 
+/** 勤怠の表の1行。計算（computeAttendance）と、ルームの記録があれば実際の開始・終了を入れる */
+function attendanceRow(
+  l: LessonForAttendance & { id: string; teacherId: string },
+  room: RoomTimes | null,
+  info: Pick<AttendanceRow, "studentCode" | "studentName" | "subjectName" | "status" | "adminReason" | "specialLesson"> & {
+    teacher: { loginCode: string; familyName: string; givenName: string };
+  },
+): AttendanceRow {
+  const c = computeAttendance(l, room);
+  const roomUsed = c.extensionSource === "ROOM";
+  const actualEndAt = roomUsed ? room!.actualEndAt : (l.attendance?.actualEndAt ?? null);
+  const { teacher, ...rest } = info;
+  return {
+    lessonId: l.id,
+    startAt: l.startAt.toISOString(),
+    endAt: l.endAt.toISOString(),
+    actualStartAt: roomUsed ? room!.actualStartAt.toISOString() : null,
+    actualEndAt: c.rule === "DONE" ? (actualEndAt?.toISOString() ?? null) : null,
+    delayMinutes: c.delayMinutes,
+    extensionSource: c.extensionSource,
+    teacherId: l.teacherId,
+    teacherCode: teacher.loginCode,
+    teacherName: fullName(teacher),
+    kind: l.kind,
+    rule: c.rule,
+    scheduledMinutes: c.scheduledMinutes,
+    extensionMinutes: c.extensionMinutes,
+    autoMinutes: c.autoMinutes,
+    minutes: c.minutes,
+    adminMinutes: c.adminMinutes,
+    ...rest,
+  };
+}
+
 /** 期間（日本時間の日付、to を含む）の勤怠。teacherId を渡すとその講師だけ */
 export async function attendanceView(db: Db, from: string, to: string, now: Date, teacherId?: string): Promise<AttendanceView> {
   if (to < from) throw new AttendanceError("期間の終わりは、始まりより後にしてください");
+  // 画面を閉じたまま「まだいます」の合図が途絶えた特別授業の入室を、先に閉じておく
   await closeStaleSpecialVisits(db, now);
+  const periodStart = jstDayStart(from);
+  const periodEnd = jstDayStart(addDays(to, 1));
   const lessons = await db.lesson.findMany({
     where: {
       status: { in: ["CONFIRMED", "ABSENT", "CANCELLED"] },
-      startAt: { gte: jstDateTime(from, "00:00"), lt: jstDateTime(addDays(to, 1), "00:00"), lte: now },
+      startAt: { gte: periodStart, lt: periodEnd, lte: now },
       ...(teacherId ? { teacherId } : {}),
     },
     include: { teacher: true, student: true, subject: true, attendance: true, roomVisits: true },
@@ -83,87 +118,52 @@ export async function attendanceView(db: Db, from: string, to: string, now: Date
 
   // 前の授業が延びたかを見るための、同じ講師の授業（期間の前日の分も）
   const teacherIds = teacherId ? [teacherId] : (await db.user.findMany({ where: { role: "TEACHER" }, select: { id: true } })).map((t) => t.id);
-  const prevs = await lessonsBefore(db, teacherIds, jstDateTime(from, "00:00"), jstDateTime(addDays(to, 1), "00:00"));
+  const prevs = await lessonsBefore(db, teacherIds, periodStart, periodEnd);
 
-  const rows: AttendanceRow[] = lessons.map((l) => {
-    const room = roomTimes(l, l.roomVisits, now, prevStudentLeftAt(l, prevs, now));
-    const c = computeAttendance(l, room);
-    const actualEndAt = c.extensionSource === "ROOM" ? room!.actualEndAt : (l.attendance?.actualEndAt ?? null);
-    return {
-      lessonId: l.id,
-      startAt: l.startAt.toISOString(),
-      endAt: l.endAt.toISOString(),
-      actualStartAt: c.extensionSource === "ROOM" ? room!.actualStartAt.toISOString() : null,
-      actualEndAt: c.rule === "DONE" ? (actualEndAt?.toISOString() ?? null) : null,
-      delayMinutes: c.delayMinutes,
-      extensionSource: c.extensionSource,
-      teacherId: l.teacherId,
-      teacherCode: l.teacher.loginCode,
-      teacherName: fullName(l.teacher),
+  const rows: AttendanceRow[] = lessons.map((l) =>
+    attendanceRow(l, roomTimes(l, l.roomVisits, now, prevStudentLeftAt(l, prevs, now)), {
+      teacher: l.teacher,
       studentCode: l.student.loginCode,
       studentName: fullName(l.student),
       subjectName: l.subject.name,
-      kind: l.kind,
       status: l.status as AttendanceRow["status"],
-      rule: c.rule,
-      scheduledMinutes: c.scheduledMinutes,
-      extensionMinutes: c.extensionMinutes,
-      autoMinutes: c.autoMinutes,
-      minutes: c.minutes,
-      adminMinutes: c.adminMinutes,
       adminReason: l.attendance?.adminReason ?? "",
       specialLesson: false,
-    };
-  });
+    }),
+  );
 
   // 特別授業（SpecialLesson）。生徒が欠席しても減らさない。取り消した授業は入れない（0分）
   const specials = await db.specialLesson.findMany({
     where: {
-      startAt: { gte: jstDateTime(from, "00:00"), lt: jstDateTime(addDays(to, 1), "00:00"), lte: now },
+      startAt: { gte: periodStart, lt: periodEnd, lte: now },
       ...(teacherId ? { teacherId } : {}),
     },
     include: { teacher: true, subject: true, visits: true, students: true },
     orderBy: [{ startAt: "asc" }],
   });
   for (const s of specials) {
-    const room = roomTimes(s, s.visits, now, prevStudentLeftAt(s, prevs, now));
-    const c = computeAttendance(
-      {
-        startAt: s.startAt,
-        endAt: s.endAt,
-        kind: "SPECIAL",
-        status: s.cancelledAt ? "CANCELLED" : "CONFIRMED",
-        absenceReportedAt: null,
-        attendance: { actualEndAt: null, adminMinutes: s.adminMinutes },
-      },
-      room,
-    );
-    const roomUsed = c.extensionSource === "ROOM";
-    rows.push({
-      lessonId: s.id,
-      startAt: s.startAt.toISOString(),
-      endAt: s.endAt.toISOString(),
-      actualStartAt: roomUsed ? room!.actualStartAt.toISOString() : null,
-      actualEndAt: roomUsed && c.rule === "DONE" ? room!.actualEndAt.toISOString() : null,
-      delayMinutes: c.delayMinutes,
-      extensionSource: c.extensionSource,
+    const status = s.cancelledAt ? "CANCELLED" : "CONFIRMED";
+    const lesson = {
+      id: s.id,
       teacherId: s.teacherId,
-      teacherCode: s.teacher.loginCode,
-      teacherName: fullName(s.teacher),
-      studentCode: "",
-      studentName: `${s.title}（${s.students.length}人）`,
-      subjectName: s.subject?.name ?? "",
-      kind: "SPECIAL",
-      status: s.cancelledAt ? "CANCELLED" : "CONFIRMED",
-      rule: c.rule,
-      scheduledMinutes: c.scheduledMinutes,
-      extensionMinutes: c.extensionMinutes,
-      autoMinutes: c.autoMinutes,
-      minutes: c.minutes,
-      adminMinutes: c.adminMinutes,
-      adminReason: s.adminReason,
-      specialLesson: true,
-    });
+      startAt: s.startAt,
+      endAt: s.endAt,
+      kind: "SPECIAL" as const,
+      status,
+      absenceReportedAt: null,
+      attendance: { actualEndAt: null, adminMinutes: s.adminMinutes },
+    } satisfies LessonForAttendance & { id: string; teacherId: string };
+    rows.push(
+      attendanceRow(lesson, roomTimes(s, s.visits, now, prevStudentLeftAt(s, prevs, now)), {
+        teacher: s.teacher,
+        studentCode: "",
+        studentName: `${s.title}（${s.students.length}人）`,
+        subjectName: s.subject?.name ?? "",
+        status,
+        adminReason: s.adminReason,
+        specialLesson: true,
+      }),
+    );
   }
   rows.sort((a, b) => a.startAt.localeCompare(b.startAt));
 
@@ -206,14 +206,14 @@ export function extensionEndAt(
   now: Date,
 ): Date | null {
   if (!Number.isInteger(minutes) || minutes < 0) throw new AttendanceError("延長時間は0以上の整数（分）で入力してください");
-  const actualEndAt = minutes === 0 ? null : new Date(lesson.endAt.getTime() + minutes * MIN);
+  const actualEndAt = minutes === 0 ? null : new Date(lesson.endAt.getTime() + minutes * MINUTE_MS);
   if (attendance?.adminMinutes != null) {
     if ((attendance.actualEndAt?.getTime() ?? null) === (actualEndAt?.getTime() ?? null)) return actualEndAt;
     throw new AttendanceError("塾長が勤怠を直した授業です。延長時間を変えたいときは塾長に連絡してください");
   }
   if (actualEndAt) {
     if (actualEndAt > now) throw new AttendanceError("延長時間が長すぎます（まだ来ていない時刻になります）");
-    if (actualEndAt > jstDateTime(addDays(toJst(lesson.startAt).dateKey, 1), "00:00"))
+    if (actualEndAt > jstDayStart(addDays(toJst(lesson.startAt).dateKey, 1)))
       throw new AttendanceError("日をまたぐ延長は入力できません。塾長に連絡してください");
   }
   return actualEndAt;
@@ -221,7 +221,7 @@ export function extensionEndAt(
 
 /** 延長の分（実際の終了時刻 − 予定の終了。無ければ0） */
 export const extensionMinutesOf = (endAt: Date, actualEndAt: Date | null) =>
-  actualEndAt ? Math.max(0, Math.round((actualEndAt.getTime() - endAt.getTime()) / MIN)) : 0;
+  actualEndAt ? Math.max(0, Math.round((actualEndAt.getTime() - endAt.getTime()) / MINUTE_MS)) : 0;
 
 /** 塾長が勤怠を直す（理由は必須）。minutes = null で自動の計算に戻す */
 export async function setAdminMinutes(db: Db, lessonId: string, minutes: number | null, reason: string, now: Date) {
@@ -238,70 +238,4 @@ export async function setAdminMinutes(db: Db, lessonId: string, minutes: number 
   }
   const data = minutes === null ? { adminMinutes: null, adminReason: "", adminUpdatedAt: now } : { adminMinutes: minutes, adminReason: reason.trim(), adminUpdatedAt: now };
   await db.lessonAttendance.upsert({ where: { lessonId }, update: data, create: { lessonId, ...data } });
-}
-
-// ───────── CSV ─────────
-
-const csvCell = (v: string | number) => {
-  const s = String(v);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-/** Excel で開いても文字化けしないよう、先頭に BOM を付けた UTF-8 */
-const toCsv = (rows: (string | number)[][]) => "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
-const EXTENSION_SOURCE_LABEL = { ROOM: "ルーム", TEACHER: "講師の入力" } as const;
-const KIND_LABEL = { REFLECTION: "リフレクション", SPECIAL: "特別授業", MANUAL: "手動追加" } as const;
-const STATUS_LABEL = { CONFIRMED: "確定", ABSENT: "欠席", CANCELLED: "取消" } as const;
-const RULE_LABEL: Record<AttendanceRule, string> = {
-  DONE: "実施",
-  LATE_ABSENCE: "直前の欠席（減らさない）",
-  SPECIAL_ABSENCE: "特別授業の欠席（減らさない）",
-  EARLY_ABSENCE: "欠席（減らす）",
-  CANCELLED: "取消（減らす）",
-};
-
-/** 明細（授業1行ずつ） */
-export function detailCsv(v: AttendanceView): string {
-  return toCsv([
-    ["日付", "開始", "予定終了", "実際の開始", "開始の遅れ（分）", "実際の終了", "延長の記録", "講師コード", "講師", "生徒コード", "生徒", "教科", "種類", "状態", "勤怠の扱い", "予定の分", "延長の分", "自動の分", "塾長の修正（分）", "勤怠の分", "修正の理由"],
-    ...v.rows.map((r) => [
-      toJst(new Date(r.startAt)).dateKey,
-      jstHHMM(r.startAt),
-      jstHHMM(r.endAt),
-      r.actualStartAt ? jstHHMM(r.actualStartAt) : "",
-      r.delayMinutes || "",
-      r.actualEndAt ? jstHHMM(r.actualEndAt) : "",
-      r.extensionSource ? EXTENSION_SOURCE_LABEL[r.extensionSource] : "",
-      r.teacherCode,
-      r.teacherName,
-      r.studentCode,
-      r.studentName,
-      r.subjectName,
-      KIND_LABEL[r.kind],
-      STATUS_LABEL[r.status],
-      RULE_LABEL[r.rule],
-      r.scheduledMinutes,
-      r.extensionMinutes,
-      r.autoMinutes,
-      r.adminMinutes ?? "",
-      r.minutes,
-      r.adminReason,
-    ]),
-  ]);
-}
-
-/** 講師ごとの合計 */
-export function summaryCsv(v: AttendanceView): string {
-  return toCsv([
-    ["期間", "講師コード", "講師", "授業の数", "勤怠の分", "勤怠の時間", "延長の分", "塾長の修正の数"],
-    ...v.totals.map((t) => [
-      `${v.from}〜${v.to}`,
-      t.teacherCode,
-      t.teacherName,
-      t.lessonCount,
-      t.minutes,
-      `${Math.floor(t.minutes / 60)}:${String(t.minutes % 60).padStart(2, "0")}`,
-      t.extensionMinutes,
-      t.adminEditCount,
-    ]),
-  ]);
 }

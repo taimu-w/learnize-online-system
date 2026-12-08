@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";
 import { getSettings, SettingsSchema, updateSettings } from "../admin/settings.js";
 import { findWeek, getOrCreateWeek } from "../admin/weeks.js";
+import { SUBJECT_ORDER } from "../admin/subjects.js";
 import { fullName } from "../../shared/names.js";
 import type { AssignmentsDto, SubjectRow, WeekOffDto } from "../../shared/admin-types.js";
 import { defaultTargetWeek, mondayOf } from "../../shared/time.js";
@@ -16,7 +17,6 @@ const WeekOffBody = z.object({ weekStart: WeekParam, userIds: z.array(z.string()
 
 const invalid = (message: string) => badRequest(message, "INVALID_INPUT");
 const input = <S extends z.ZodType>(schema: S, value: unknown, message: string) => parseInput(schema, value, { message, code: "INVALID_INPUT" });
-const subjectOrder = [{ sortOrder: "asc" as const }, { name: "asc" as const }];
 
 /** 塾長: 教科・担当・設定・今週休み */
 export const adminConfigRoutes =
@@ -25,7 +25,7 @@ export const adminConfigRoutes =
     app.addHook("preHandler", requireRole("ADMIN"));
 
     // ── 教科 ──
-    app.get("/subjects", async (): Promise<SubjectRow[]> => ctx.db.subject.findMany({ orderBy: subjectOrder }));
+    app.get("/subjects", async (): Promise<SubjectRow[]> => ctx.db.subject.findMany({ orderBy: SUBJECT_ORDER }));
 
     // 追加した教科は一覧の最後に並べる
     app.post("/subjects", async (req, reply) => {
@@ -56,7 +56,7 @@ export const adminConfigRoutes =
       const [students, teachers, subjects, rows] = await Promise.all([
         ctx.db.user.findMany({ where: { role: "STUDENT" }, include: { student: true }, orderBy: { loginCode: "asc" } }),
         ctx.db.user.findMany({ where: { role: "TEACHER" }, orderBy: { loginCode: "asc" } }),
-        ctx.db.subject.findMany({ orderBy: subjectOrder }),
+        ctx.db.subject.findMany({ orderBy: SUBJECT_ORDER }),
         ctx.db.assignment.findMany(),
       ]);
       const assignments: AssignmentsDto["assignments"] = {};

@@ -9,12 +9,13 @@
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { User } from "../../generated/prisma/client.js";
-import { fullName } from "../../shared/names.js";
+import { codeAndName, fullName } from "../../shared/names.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { roomWindow, type RoomWindow } from "../rooms/window.js";
 import { personName, RoomError } from "../rooms/service.js";
+import { ABSENCE_DEADLINE_MINUTES } from "../lessons/service.js";
 import type { DailyProvider } from "../rtc/daily.js";
-import { addDays, jstDateTime, jstHHMM, jstMonthKey, jstMonthStart, parseHHMM, shiftMonth, toJst } from "../../shared/time.js";
+import { addDays, jstDateTime, jstDayStart, jstHHMM, jstMonthKey, jstMonthStart, HOUR_MS, MINUTE_MS, parseHHMM, shiftMonth, toJst } from "../../shared/time.js";
 import {
   DAILY_FREE_MINUTES,
   SPECIAL_MAX_STUDENTS,
@@ -27,6 +28,7 @@ import {
 import type { Role } from "../../shared/roles.js";
 import { AppError } from "../errors.js";
 import { dateKeySchema } from "../schemas.js";
+import { SUBJECT_ORDER } from "../admin/subjects.js";
 
 /** 特別授業の操作ができないとき（409） */
 export class SpecialError extends AppError {
@@ -35,9 +37,10 @@ export class SpecialError extends AppError {
   }
 }
 
-const MIN = 60_000;
 /** ルームの画面からの「まだいます」の合図がこれより途絶えたら、退室したとみなす */
 export const HEARTBEAT_TIMEOUT_MS = 90_000;
+/** Daily のルームとトークンを使える時間（延長しても切れないよう、予定の終了の3時間後まで） */
+const DAILY_ROOM_GRACE_MS = 3 * HOUR_MS;
 /** 特別授業のルーム（Daily）に同時に入れる人数 */
 const DAILY_MAX_PARTICIPANTS = SPECIAL_MAX_STUDENTS + 5;
 
@@ -118,7 +121,7 @@ export async function deleteSpecial(db: Db, id: string) {
   if (r.count === 0) throw new SpecialError("特別授業が見つかりません");
 }
 
-/** 生徒の欠席の連絡（始まる前まで。1時間を切っても欠席扱い） */
+/** 生徒の欠席の連絡（始まる前まで。1時間を切っても欠席扱いで、late で知らせる） */
 export async function reportSpecialAbsence(db: Db, studentId: string, id: string, now: Date) {
   const seat = await db.specialLessonStudent.findUnique({ where: { specialLessonId_studentId: { specialLessonId: id, studentId } }, include: { specialLesson: true } });
   if (!seat) throw new SpecialError("特別授業が見つかりません");
@@ -127,7 +130,7 @@ export async function reportSpecialAbsence(db: Db, studentId: string, id: string
   if (seat.absenceReportedAt) throw new SpecialError("すでに欠席の連絡をしています");
   if (now >= l.startAt) throw new SpecialError("授業が始まった後は欠席の連絡ができません。塾長に連絡してください");
   await db.specialLessonStudent.update({ where: { specialLessonId_studentId: { specialLessonId: id, studentId } }, data: { absenceReportedAt: now } });
-  return { late: now.getTime() > l.startAt.getTime() - 60 * MIN };
+  return { late: now.getTime() > l.startAt.getTime() - ABSENCE_DEADLINE_MINUTES * MINUTE_MS };
 }
 
 // ───────── 入退室 ─────────
@@ -197,8 +200,7 @@ export async function joinSpecial(db: Db, daily: DailyProvider, user: Pick<User,
   if (reason) throw new RoomError(isMember(l, user) ? 409 : 403, reason);
   if (!daily.configured) throw new RoomError(503, "特別授業のルームは準備中です（Daily の設定がまだです）。塾長に連絡してください");
   const roomName = l.dailyRoomName ?? `learnize-${l.id}`;
-  // 延長しても切れないよう、予定の終了の3時間後まで使えるようにする
-  const expiresAt = new Date(Math.max(l.endAt.getTime(), now.getTime()) + 3 * 60 * MIN);
+  const expiresAt = new Date(Math.max(l.endAt.getTime(), now.getTime()) + DAILY_ROOM_GRACE_MS);
   const url = await daily.ensureRoom(roomName, { expiresAt, maxParticipants: DAILY_MAX_PARTICIPANTS });
   if (!l.dailyRoomName) await db.specialLesson.update({ where: { id }, data: { dailyRoomName: roomName } });
   const token = await daily.token({
@@ -234,7 +236,7 @@ const minutesOf = (visits: { enteredAt: Date; leftAt: Date | null }[], now: Date
       const s = Math.max(v.enteredAt.getTime(), from?.getTime() ?? -Infinity);
       const e = Math.min((v.leftAt ?? now).getTime(), to?.getTime() ?? Infinity);
       return sum + Math.max(0, e - s);
-    }, 0) / MIN,
+    }, 0) / MINUTE_MS,
   );
 
 /** 塾長: 期間の特別授業（日本時間の日付、to を含む）と、今月の通話の目安 */
@@ -242,7 +244,7 @@ export async function adminSpecials(db: Db, daily: DailyProvider, from: string, 
   await closeStaleSpecialVisits(db, now);
   const settings = await getSpaceSettings(db);
   const lessons = await db.specialLesson.findMany({
-    where: { startAt: { gte: jstDateTime(from, "00:00"), lt: jstDateTime(addDays(to, 1), "00:00") } },
+    where: { startAt: { gte: jstDayStart(from), lt: jstDayStart(addDays(to, 1)) } },
     include: { subject: true, teacher: true, students: { include: { student: true }, orderBy: { student: { loginCode: "asc" } } }, visits: { include: { user: true } } },
     orderBy: { startAt: "asc" },
   });
@@ -273,14 +275,14 @@ export async function adminSpecials(db: Db, daily: DailyProvider, from: string, 
   const [teachers, students, subjects] = await Promise.all([
     db.user.findMany({ where: { role: "TEACHER" }, orderBy: { loginCode: "asc" } }),
     db.user.findMany({ where: { role: "STUDENT" }, orderBy: { loginCode: "asc" } }),
-    db.subject.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    db.subject.findMany({ orderBy: SUBJECT_ORDER }),
   ]);
   return {
     lessons: rows,
     dailyConfigured: daily.configured,
     usage: { month, minutes: minutesOf(monthVisits, now, monthStart, nextMonth), freeMinutes: DAILY_FREE_MINUTES },
-    teachers: teachers.map((t) => ({ id: t.id, name: `${t.loginCode} ${fullName(t)}` })),
-    students: students.map((s) => ({ id: s.id, name: `${s.loginCode} ${fullName(s)}` })),
+    teachers: teachers.map((t) => ({ id: t.id, name: codeAndName(t) })),
+    students: students.map((s) => ({ id: s.id, name: codeAndName(s) })),
     subjects: subjects.map((s) => ({ id: s.id, name: s.name })),
   };
 }
@@ -292,7 +294,7 @@ export async function mySpecials(db: Db, user: Pick<User, "id" | "role">, now: D
   const today = toJst(now).dateKey;
   const lessons = await db.specialLesson.findMany({
     where: {
-      endAt: { gte: jstDateTime(addDays(today, -1), "00:00") },
+      endAt: { gte: jstDayStart(addDays(today, -1)) },
       ...(user.role === "TEACHER" ? { teacherId: user.id } : { students: { some: { studentId: user.id } } }),
     },
     include: { subject: true, students: { include: { student: true }, orderBy: { student: { loginCode: "asc" } } }, visits: true },

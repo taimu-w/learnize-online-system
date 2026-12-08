@@ -4,8 +4,8 @@ import { enqueue, type OutboxItem } from "../notify/outbox.js";
 import { fullName } from "../../shared/names.js";
 import { fmtDateTime } from "../notify/messages.js";
 import { ROLE_LABEL, type Role } from "../../shared/roles.js";
+import { HOUR_MS } from "../../shared/time.js";
 
-const HOUR_MS = 60 * 60_000;
 
 interface UnreadRow {
   roomId: string;

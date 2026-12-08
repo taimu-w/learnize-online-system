@@ -7,7 +7,7 @@ import type { User } from "../../generated/prisma/client.js";
 import { fullName } from "../../shared/names.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { roomWindow, type RoomWindow } from "./window.js";
-import { addDays, jstDateTime, jstHHMM, toJst } from "../../shared/time.js";
+import { addDays, jstDayStart, jstHHMM, MINUTE_MS, toJst } from "../../shared/time.js";
 import { ROLE_LABEL, type Role } from "../../shared/roles.js";
 import type { AdminRoomRow, LessonRoomView, RoomStateDto } from "../../shared/room-types.js";
 import type { LessonFlow, LessonRoomInfo } from "../../shared/realtime-types.js";
@@ -112,7 +112,7 @@ export function studentLeftAfterEnd(l: { endAt: Date; roomVisits: { role: Role; 
 export async function adminRooms(db: Db, dateKey: string, now: Date, insideOf: InsideOf): Promise<AdminRoomRow[]> {
   const settings = await getSpaceSettings(db);
   const lessons = await db.lesson.findMany({
-    where: { startAt: { gte: jstDateTime(dateKey, "00:00"), lt: jstDateTime(addDays(dateKey, 1), "00:00") }, status: { not: "TENTATIVE" } },
+    where: { startAt: { gte: jstDayStart(dateKey), lt: jstDayStart(addDays(dateKey, 1)) }, status: { not: "TENTATIVE" } },
     include: { subject: true, teacher: true, student: true, roomVisits: { orderBy: { enteredAt: "asc" }, include: { user: true } } },
     orderBy: [{ startAt: "asc" }, { teacherId: "asc" }],
   });
@@ -156,14 +156,14 @@ export async function myOpenRooms(db: Db, user: Pick<User, "id" | "role">, now: 
     where: {
       ...(user.role === "STUDENT" ? { studentId: user.id } : { teacherId: user.id }),
       status: "CONFIRMED",
-      startAt: { gte: jstDateTime(addDays(today, -1), "00:00"), lt: jstDateTime(addDays(today, 1), "00:00") },
+      startAt: { gte: jstDayStart(addDays(today, -1)), lt: jstDayStart(addDays(today, 1)) },
     },
     include: { subject: true, student: true, roomVisits: true },
     orderBy: { startAt: "asc" },
   });
   return lessons
     .map((l) => ({ l, w: roomWindow(l, l.roomVisits, settings, now) }))
-    .filter(({ w }) => w.state === "open" || (w.state === "before" && w.opensAt.getTime() - now.getTime() <= soonMinutes * 60_000))
+    .filter(({ w }) => w.state === "open" || (w.state === "before" && w.opensAt.getTime() - now.getTime() <= soonMinutes * MINUTE_MS))
     .map(({ l, w }) => ({
       lessonId: l.id,
       label: `${jstHHMM(l.startAt)} ${l.subject.name}${user.role === "TEACHER" ? ` ${personName(l.student)}` : ""}`,

@@ -11,7 +11,7 @@
  *   （遅れの分は前の授業の延長として数えているので、二重にならない）
  * - 早く終わっても減らさない（今までどおり、予定の時間が最低）
  */
-const MIN = 60_000;
+import { MINUTE_MS } from "../../shared/time.js";
 
 export interface VisitForTimes {
   role: "STUDENT" | "TEACHER" | "ADMIN";
@@ -58,7 +58,7 @@ function intersect(a: Interval[], b: Interval[]): Interval[] {
 }
 
 /** 前の授業の生徒が退室してから、次の授業を始めたとみなすまでの時間 */
-export const NEXT_LESSON_GAP_MS = MIN;
+export const NEXT_LESSON_GAP_MS = MINUTE_MS;
 
 /**
  * 実際の開始（講師がいれば始まり。生徒の入室は待たない）。
@@ -89,9 +89,9 @@ export function roomTimes(lesson: { startAt: Date; endAt: Date }, visits: VisitF
   if (after.length === 0) return null;
   const actualEnd = after[after.length - 1]![1];
   const start = lesson.startAt.getTime();
-  const delayMinutes = Math.max(0, Math.round((actualStart - start) / MIN));
-  const shiftedEnd = lesson.endAt.getTime() + delayMinutes * MIN;
-  const extensionMinutes = Math.max(0, Math.round((actualEnd - shiftedEnd) / MIN));
+  const delayMinutes = Math.max(0, Math.round((actualStart - start) / MINUTE_MS));
+  const shiftedEnd = lesson.endAt.getTime() + delayMinutes * MINUTE_MS;
+  const extensionMinutes = Math.max(0, Math.round((actualEnd - shiftedEnd) / MINUTE_MS));
   const ongoing = visits.some((v) => v.role !== "ADMIN" && v.leftAt === null);
   return { actualStartAt: new Date(actualStart), actualEndAt: new Date(actualEnd), delayMinutes, extensionMinutes, ongoing };
 }

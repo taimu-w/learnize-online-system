@@ -2,7 +2,8 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireRole, type AppContext } from "../app.js";
 import { parseInput } from "../errors.js";
-import { attendanceView, detailCsv, monthRange, setAdminMinutes, summaryCsv } from "../attendance/service.js";
+import { attendanceView, monthRange, setAdminMinutes } from "../attendance/service.js";
+import { detailCsv, summaryCsv } from "../attendance/csv.js";
 import type { AttendanceView } from "../../shared/attendance-types.js";
 import { DATE_KEY_RE } from "../../shared/time.js";
 

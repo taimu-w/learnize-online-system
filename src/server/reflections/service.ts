@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { Prisma } from "../../generated/prisma/client.js";
-import { fullName } from "../../shared/names.js";
+import { codeAndName, fullName } from "../../shared/names.js";
 import { AttendanceError, extensionEndAt, extensionMinutesOf } from "../attendance/service.js";
 import { prevStudentLeftAt, roomTimes, type LessonForPrev } from "../attendance/room-times.js";
 import { lessonsBefore, prevStudentLeftFor } from "../attendance/prev-lesson.js";
@@ -12,6 +12,7 @@ import type {
   TeacherReflectionInput,
 } from "../../shared/reflection-types.js";
 import { AppError } from "../errors.js";
+import { SUBJECT_ORDER } from "../admin/subjects.js";
 
 /** 1つの記入欄の長さの上限（文字） */
 export const REFLECTION_MAX_LENGTH = 4000;
@@ -97,9 +98,9 @@ export async function listReflections(db: Db, viewer: Viewer, now: Date, q: Refl
   let students: ReflectionListView["students"] = [];
   if (viewer.role !== "STUDENT") {
     const rows = await db.user.findMany({ where: { role: "STUDENT" }, orderBy: { loginCode: "asc" } });
-    students = rows.map((u) => ({ id: u.id, name: `${u.loginCode} ${fullName(u)}` }));
+    students = rows.map((u) => ({ id: u.id, name: codeAndName(u) }));
   }
-  const subjects = (await db.subject.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] })).map((s) => ({
+  const subjects = (await db.subject.findMany({ orderBy: SUBJECT_ORDER })).map((s) => ({
     id: s.id,
     name: s.name,
   }));

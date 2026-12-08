@@ -4,8 +4,8 @@
  */
 import type { Db } from "../db.js";
 import { prevStudentLeftAt, type LessonForPrev } from "./room-times.js";
+import { DAY_MS } from "../../shared/time.js";
 
-const DAY_MS = 24 * 60 * 60_000;
 
 /** startAt の前日から startAt までに終わる、同じ講師の授業（入退室つき） */
 export async function lessonsBefore(db: Db, teacherIds: string[], from: Date, to: Date): Promise<LessonForPrev[]> {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { Prisma } from "../../generated/prisma/client.js";
-import { fullName } from "../../shared/names.js";
+import { codeAndName, fullName } from "../../shared/names.js";
 import { getSettings } from "../admin/settings.js";
 import { DAY_MS, jstMonthStart, shiftMonth } from "../../shared/time.js";
 import { checkOwnUnlinked, MAX_FILES_PER_POST, toDto } from "../attachments/service.js";
@@ -117,7 +117,7 @@ export async function adminQuestions(db: Db, now: Date) {
   ]);
   return {
     questions: [...open, ...done].map((q) => toStaff(q, questionDueDays, now)),
-    teachers: teachers.map((t) => ({ id: t.id, name: `${t.loginCode} ${fullName(t)}` })),
+    teachers: teachers.map((t) => ({ id: t.id, name: codeAndName(t) })),
     dueDays: questionDueDays,
   };
 }
@@ -213,6 +213,6 @@ export async function answerCounts(db: Db, month: string): Promise<AnswerCountsV
   const count = new Map(grouped.map((g) => [g.teacherId, g._count._all]));
   return {
     month,
-    rows: teachers.map((t) => ({ teacherId: t.id, teacherName: `${t.loginCode} ${fullName(t)}`, count: count.get(t.id) ?? 0 })),
+    rows: teachers.map((t) => ({ teacherId: t.id, teacherName: codeAndName(t), count: count.get(t.id) ?? 0 })),
   };
 }

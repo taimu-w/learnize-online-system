@@ -1,6 +1,6 @@
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";
-import { addDays, HOUR_MS, jstDateTime, toJst } from "../../shared/time.js";
+import { addDays, HOUR_MS, jstDayStart, MINUTE_MS, toJst } from "../../shared/time.js";
 import type { MyLesson } from "../../shared/lesson-types.js";
 import { previousNote } from "../reflections/service.js";
 import { roomStatesFor } from "../rooms/service.js";
@@ -18,13 +18,13 @@ export class LessonError extends AppError {
   }
 }
 
-const deadlineOf = (startAt: Date) => new Date(startAt.getTime() - ABSENCE_DEADLINE_MINUTES * 60_000);
+const deadlineOf = (startAt: Date) => new Date(startAt.getTime() - ABSENCE_DEADLINE_MINUTES * MINUTE_MS);
 
 /** 生徒・講師の自分の授業（今日から4週間）。「仮」は見せない */
 export async function myLessons(db: Db, user: { id: string; role: string }, now: Date): Promise<MyLesson[]> {
   const today = toJst(now).dateKey;
-  const from = jstDateTime(today, "00:00");
-  const to = jstDateTime(addDays(today, DAYS_AHEAD), "00:00");
+  const from = jstDayStart(today);
+  const to = jstDayStart(addDays(today, DAYS_AHEAD));
   const isStudent = user.role === "STUDENT";
   const lessons = await db.lesson.findMany({
     where: {

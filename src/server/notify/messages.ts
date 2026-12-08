@@ -1,5 +1,5 @@
 /** メールの文面。生徒には講師名を出さない */
-import { WEEKDAY_LABELS, toJst } from "../../shared/time.js";
+import { HOUR_MS, toJst, WEEKDAY_LABELS } from "../../shared/time.js";
 
 export interface LessonInfo {
   startAt: Date;
@@ -26,7 +26,7 @@ const fmtLesson = (l: LessonInfo, who: Audience) => {
   if (who === "TEACHER") return `${base}（${l.studentName}）`;
   return `${base}（生徒: ${l.studentName} / 講師: ${l.teacherName}）`;
 };
-const absenceDeadline = (l: LessonInfo) => new Date(l.startAt.getTime() - 60 * 60_000);
+const absenceDeadline = (l: LessonInfo) => new Date(l.startAt.getTime() - HOUR_MS);
 
 function compose(name: string | null, lines: string[], appUrl?: string) {
   return [

@@ -1,7 +1,7 @@
 import type { Db } from "../db.js";
 import { weekContext } from "../submission/context.js";
 import { fullName } from "../../shared/names.js";
-import { getOrCreateWeek } from "../admin/weeks.js";
+import { getOrCreateWeek, weekKey } from "../admin/weeks.js";
 import { buildSchedulerInput } from "../scheduler/build-input.js";
 import { autoSchedule } from "../../scheduler/index.js";
 import type {
@@ -12,6 +12,8 @@ import type {
   StudentWeekState,
 } from "../../shared/schedule-types.js";
 import { AppError } from "../errors.js";
+import { MINUTE_MS } from "../../shared/time.js";
+import { SUBJECT_ORDER } from "../admin/subjects.js";
 
 /** 日程の操作ができないとき（409）。授業の確認の結果 check があれば一緒に返す */
 export class ScheduleError extends AppError {
@@ -31,6 +33,9 @@ export class ScheduleError extends AppError {
 const ACTIVE = ["TENTATIVE", "CONFIRMED"] as const;
 const isActive = (status: string) => (ACTIVE as readonly string[]).includes(status);
 
+/** 授業の終わり（開始から1枠分） */
+const endOf = (start: Date, slotMinutes: number) => new Date(start.getTime() + slotMinutes * MINUTE_MS);
+
 /** 週の提出・担当・授業をまとめて読む */
 async function loadWeek(db: Db, weekStart: string) {
   const wc = await weekContext(db, weekStart);
@@ -38,7 +43,7 @@ async function loadWeek(db: Db, weekStart: string) {
   const [teachers, students, subjects, assignments, tSubs, sSubs, offs, lessons] = await Promise.all([
     db.user.findMany({ where: { role: "TEACHER" }, orderBy: { loginCode: "asc" } }),
     db.user.findMany({ where: { role: "STUDENT" }, orderBy: { loginCode: "asc" } }),
-    db.subject.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    db.subject.findMany({ orderBy: SUBJECT_ORDER }),
     db.assignment.findMany(),
     db.teacherSubmission.findMany({ where: { weekId }, include: { slots: { include: { students: true } } } }),
     db.studentSubmission.findMany({ where: { weekId }, include: { slots: true, requests: true } }),
@@ -195,13 +200,12 @@ export async function runAutoSchedule(db: Db, weekStart: string) {
   const { input } = await buildSchedulerInput(db, weekStart);
   const result = await autoSchedule(input);
   const { settings } = await weekContext(db, weekStart);
-  const ms = settings.slotMinutes * 60_000;
   await db.$transaction([
     db.lesson.createMany({
       data: result.lessons.map((l) => ({
         weekId: week.id,
         startAt: new Date(l.slotId),
-        endAt: new Date(new Date(l.slotId).getTime() + ms),
+        endAt: endOf(new Date(l.slotId), settings.slotMinutes),
         studentId: l.studentId,
         subjectId: l.subjectId,
         teacherId: l.teacherId,
@@ -230,10 +234,11 @@ export async function createLesson(db: Db, draft: LessonDraft) {
     data: {
       weekId: week.id,
       startAt: start,
-      endAt: new Date(start.getTime() + d.wc.settings.slotMinutes * 60_000),
+      endAt: endOf(start, d.wc.settings.slotMinutes),
       studentId: draft.studentId,
       subjectId: draft.subjectId,
       teacherId: draft.teacherId,
+      // 自動調整の対象の教科はリフレクション、それ以外は手で入れた授業
       kind: subject.autoSchedule ? "REFLECTION" : "MANUAL",
       status: week.status === "CONFIRMED" ? "CONFIRMED" : "TENTATIVE",
     },
@@ -246,7 +251,7 @@ export async function updateLesson(db: Db, id: string, draft: LessonDraft) {
   const existing = await db.lesson.findUnique({ where: { id }, include: { week: true } });
   if (!existing || !existing.week) throw new ScheduleError("授業が見つかりません");
   if (!isActive(existing.status)) throw new ScheduleError("欠席・取消の授業は変更できません");
-  const weekStart = existing.week.startDate.toISOString().slice(0, 10);
+  const weekStart = weekKey(existing.week.startDate);
   const d = await loadWeek(db, weekStart);
   const check = checkDraft(d, { ...draft, weekStart }, id);
   if (check.errors.length) throw new ScheduleError(check.errors.join(" / "), check);
@@ -256,7 +261,7 @@ export async function updateLesson(db: Db, id: string, draft: LessonDraft) {
     where: { id },
     data: {
       startAt: start,
-      endAt: new Date(start.getTime() + d.wc.settings.slotMinutes * 60_000),
+      endAt: endOf(start, d.wc.settings.slotMinutes),
       studentId: draft.studentId,
       subjectId: draft.subjectId,
       teacherId: draft.teacherId,

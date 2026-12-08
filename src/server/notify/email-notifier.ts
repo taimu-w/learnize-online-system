@@ -1,6 +1,6 @@
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";
-import { toJst } from "../../shared/time.js";
+import { DAY_MS, MINUTE_MS, toJst } from "../../shared/time.js";
 import { enqueue, type OutboxItem } from "./outbox.js";
 import * as M from "./messages.js";
 import type { LessonSnapshot, Notifier, NotifyEvent } from "./notifier.js";
@@ -30,7 +30,7 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
     ]);
     return {
       startAt: l.startAt,
-      endAt: new Date(l.startAt.getTime() + settings.slotMinutes * 60_000),
+      endAt: new Date(l.startAt.getTime() + settings.slotMinutes * MINUTE_MS),
       subjectName: subject.name,
       studentName: fullName(student),
       teacherName: fullName(teacher),
@@ -55,7 +55,7 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
       const info = {
         createdAt: q.createdAt,
         studentName: fullName(q.student),
-        dueAt: new Date(q.createdAt.getTime() + settings.questionDueDays * 24 * 60 * 60_000),
+        dueAt: new Date(q.createdAt.getTime() + settings.questionDueDays * DAY_MS),
       };
       const key = (who: string) => `${e.type.toLowerCase()}:${q.id}:${stamp}:${who}`;
       if (e.type === "QUESTION_SUBMITTED" || e.type === "ANSWER_SUBMITTED")

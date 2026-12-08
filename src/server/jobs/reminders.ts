@@ -5,10 +5,10 @@ import { fullName } from "../../shared/names.js";
 import { enqueue, type OutboxItem } from "../notify/outbox.js";
 import * as M from "../notify/messages.js";
 import { weekLabel } from "../notify/email-notifier.js";
-import { addDays, jstDateTime, mondayOf, toJst, weekPoint } from "../../shared/time.js";
+import { addDays, HOUR_MS, jstDateTime, jstDayStart, MINUTE_MS, mondayOf, toJst, weekPoint } from "../../shared/time.js";
 
 /** 未提出の生徒への連絡は、その時刻から何時間のあいだなら送るか（サーバーが止まっていたとき用） */
-const NOTICE_WINDOW_MS = 12 * 60 * 60_000;
+const NOTICE_WINDOW_MS = 12 * HOUR_MS;
 
 /**
  * 定時の通知を「送る予定」に入れる（1分ごとに呼ぶ）。同じ通知は dedupeKey で二度入らない。
@@ -70,7 +70,7 @@ export async function enqueueReminders(db: Db, now: Date, appUrl?: string): Prom
 
   if (now >= jstDateTime(today, s.morningReminderTime)) {
     const lessons = await db.lesson.findMany({
-      where: { status: "CONFIRMED", startAt: { gt: now, lt: jstDateTime(addDays(today, 1), "00:00") } },
+      where: { status: "CONFIRMED", startAt: { gt: now, lt: jstDayStart(addDays(today, 1)) } },
       include,
       orderBy: { startAt: "asc" },
     });
@@ -85,7 +85,7 @@ export async function enqueueReminders(db: Db, now: Date, appUrl?: string): Prom
   }
 
   const soon = await db.lesson.findMany({
-    where: { status: "CONFIRMED", startAt: { gt: now, lte: new Date(t + s.lessonReminderMinutesBefore * 60_000) } },
+    where: { status: "CONFIRMED", startAt: { gt: now, lte: new Date(t + s.lessonReminderMinutesBefore * MINUTE_MS) } },
     include,
   });
   for (const l of soon)

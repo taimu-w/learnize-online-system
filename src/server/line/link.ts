@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";
 import type { LineClient } from "./client.js";
+import { HOUR_MS, MINUTE_MS } from "../../shared/time.js";
 
 /** Webhook の受け取りの記録（設定の確認に使う。サーバーを再起動すると消える） */
 export const webhookStatus = { lastOkAt: null as Date | null, lastBadSignatureAt: null as Date | null };
@@ -13,7 +14,7 @@ const MAX_WRONG_PER_HOUR = 5;
 
 /** 連携コード（6桁）を出す。前のコードは使えなくなる */
 export async function issueLinkCode(db: Db, userId: string, now: Date) {
-  const expiresAt = new Date(now.getTime() + LINK_CODE_MINUTES * 60_000);
+  const expiresAt = new Date(now.getTime() + LINK_CODE_MINUTES * MINUTE_MS);
   await db.lineLinkCode.deleteMany({ where: { OR: [{ userId }, { expiresAt: { lt: now } }] } });
   for (let i = 0; i < 20; i++) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -79,7 +80,7 @@ export function lineWebhookHandler(db: Db, line: LineClient, clock: () => Date, 
     const text = normalize(e.message.text ?? "");
     if (!/^\d{6}$/.test(text)) return reply(e, MSG.notifyOnly);
 
-    const recent = (wrong.get(lineUserId) ?? []).filter((t) => t > now.getTime() - 60 * 60_000);
+    const recent = (wrong.get(lineUserId) ?? []).filter((t) => t > now.getTime() - HOUR_MS);
     if (recent.length >= MAX_WRONG_PER_HOUR) return reply(e, MSG.tooMany);
 
     const code = await db.lineLinkCode.findUnique({ where: { code: text }, include: { user: true } });

@@ -80,7 +80,7 @@ export function shiftMonth(month: string, n: number): string {
 
 /** 月の初めの瞬間（日本時間の1日 0:00） */
 export function jstMonthStart(month: string): Date {
-  return jstDateTime(`${month}-01`, "00:00");
+  return jstDayStart(`${month}-01`);
 }
 
 /** 月の初日と末日の日付キー */
@@ -93,6 +93,11 @@ export function jstDateTime(dateKey: string, hhmm: string): Date {
   const minutes = parseHHMM(hhmm);
   if (minutes === null) throw new Error(`時刻の形が違います: ${hhmm}`);
   return new Date(dateKeyToDate(dateKey).getTime() - JST_OFFSET_MS + minutes * MINUTE_MS);
+}
+
+/** その日の始まり（日本時間の 0:00）。期間の検索は [jstDayStart(from), jstDayStart(addDays(to, 1))) にする */
+export function jstDayStart(dateKey: string): Date {
+  return jstDateTime(dateKey, "00:00");
 }
 
 export function addDays(dateKey: string, days: number): string {

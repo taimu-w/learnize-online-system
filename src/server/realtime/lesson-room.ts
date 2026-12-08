@@ -13,9 +13,10 @@ import { getSpaceSettings } from "../space/settings.js";
 import { roomWindow } from "../rooms/window.js";
 import { actualStartOf } from "../attendance/room-times.js";
 import { prevStudentLeftFor } from "../attendance/prev-lesson.js";
+import { HOUR_MS } from "../../shared/time.js";
 
 /** 誰もいないまま、これだけたったら片付ける（ルームが閉じていなくても。ボードとチャットは消える） */
-const DISPOSE_EMPTY_MS = 3 * 60 * 60_000;
+const DISPOSE_EMPTY_MS = 3 * HOUR_MS;
 
 export class LessonRoom implements Space {
   readonly key: ChannelKey;
