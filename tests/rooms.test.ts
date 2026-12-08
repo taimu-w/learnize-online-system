@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type WebSocket from "ws";
 import { ADMIN, resetData, setupTestApp, TEST_BIRTH, TEST_BIRTH_YMD } from "./helpers.js";
+import { blocked, doorRect, findPath, SPAWN, straightPath, ZONES } from "../src/shared/study-map.js";
 import { jstDateTime } from "../src/shared/time.js";
 import { roomWindow } from "../src/server/rooms/window.js";
 import { studyRoomStatus } from "../src/server/space/hours.js";
@@ -177,6 +178,27 @@ const track = async (code: string) => {
   open.push(c);
   return c;
 };
+
+describe("自習室の地図", () => {
+  it("入口から、どの部屋・扉にも歩いて行ける（壁や家具をよける）", () => {
+    expect(blocked(SPAWN.x, SPAWN.y)).toBe(false);
+    for (const z of ZONES) {
+      const p = findPath(SPAWN.x, SPAWN.y, z.x + z.w / 2, z.y + z.h / 2 + 30);
+      expect(p.length, z.name).toBeGreaterThan(0);
+      // 道の点どうしはまっすぐ歩ける
+      let cur = SPAWN;
+      for (const q of p) {
+        expect(straightPath(cur.x, cur.y, q.x, q.y)).toBe(true);
+        cur = q;
+      }
+    }
+    for (let i = 0; i < 6; i++) {
+      const r = doorRect(i);
+      expect(blocked(r.x + r.w / 2, r.y + r.h / 2)).toBe(false);
+      expect(findPath(SPAWN.x, SPAWN.y, r.x + r.w / 2, r.y + r.h / 2).length).toBeGreaterThan(0);
+    }
+  });
+});
 
 describe("リフレクションのルーム", () => {
   it("前の授業が延びたとき: 次の生徒には「講師は前の授業が延びています」、講師には「次の生徒が待っています」。そろった時刻が開始", async () => {
