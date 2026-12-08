@@ -43,6 +43,7 @@
 
 | ファイル | 内容 |
 | --- | --- |
+| `docs/architecture.md` | コードの構成と書き方の決まり（どこに何を書くか、共通の部品） |
 | `docs/plan.md` | 段階的な開発計画（最初のリリースの段階0〜6と、後のリリース） |
 | `docs/progress.md` | 今の状況と次にやること |
 | `docs/open-questions.md` | 未決の確認事項（回答済みのものは spec に反映して消す） |
@@ -68,6 +69,7 @@
 | `docs/spec/14-special-lessons.md` | 特別授業（登録・お知らせ・欠席・Daily のルーム・勤怠） |
 | `docs/rooms-setup.md` | 通話の中継 Cloudflare TURN と、特別授業の Daily の準備 |
 | `docs/future/later-releases.md` | 後のリリースの機能の元の仕様 |
+| `docs/scheduler-demo.md` | 自動調整をダミーデータで動かした結果の例 |
 
 ## 技術スタック（承認済み）
 
@@ -78,10 +80,16 @@ TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/
 | 場所 | 内容 |
 | --- | --- |
 | `prisma/schema.prisma` | データ設計（説明は `docs/spec/01-data-model.md`） |
-| `src/shared/` | 画面とサーバーで共通の型・関数（役割の判別、ひらがなの照合など） |
-| `src/server/` | Fastify。`app.ts` が組み立て、`routes/` がAPI、`auth/` が認証 |
+| `src/shared/` | 画面とサーバーで共通の型・関数（日本時間 `time.ts`、名前 `names.ts`、役割 `roles.ts`、ひらがなの照合など） |
+| `src/server/` | Fastify。`app.ts` が組み立て、`index.ts` が起動、`env.ts` が環境変数、`clock.ts` が時刻 |
+| `src/server/errors.ts`・`src/server/schemas.ts` | エラー応答の共通の形（`AppError`・`parseInput`）、zod の共通の形（時刻・日付） |
+| `src/server/routes/` | API（入力の確認・権限・応答だけ。ルールはサービスに書く） |
+| `src/server/auth/`・`src/server/profile/` | ログイン・初回登録・セッション、マイページ（メールアドレスの変更を含む） |
+| `src/server/admin/` | 管理画面のサービス（利用者・CSV取り込み・設定・週・教科の並び順） |
+| `src/server/submission/`・`src/server/scheduler/`・`src/server/schedule/` | 提出、自動調整の入力づくり、予定表（修正・確定・確定後の変更） |
+| `src/server/lessons/` | 自分の授業と欠席連絡 |
 | `src/server/jobs/` | 1分ごとの定時の処理（学年の更新、催促・リマインド） |
-| `src/server/notify/` | 通知（出来事 → 文面 → 送信待ち → LINE か Gmail で送信） |
+| `src/server/notify/` | 通知（出来事 → 文面 `messages.ts` → 送信待ち → LINE か Gmail で送信） |
 | `src/server/attendance/` | 勤怠の計算、CSV |
 | `src/server/line/` | LINE（送信・署名の確認・連携コード） |
 | `src/server/reflections/`・`src/server/questions/` | 振り返り・質問機能（見られる項目の出し分けはここ） |
@@ -89,13 +97,15 @@ TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/
 | `src/server/realtime/` | WebSocket（`/api/ws`）。ルーム・自習室の合図・ホワイトボード・チャットの中継 |
 | `src/server/rooms/`・`src/server/space/`・`src/server/rtc/` | ルームの開閉と入れる人の確認、自習室（時間・会話のグループ・アバター）、ICE サーバー、Daily（`rtc/daily.ts`） |
 | `src/server/special/` | 特別授業（登録・欠席・ルームの入退室） |
-| `src/web/rtc/`・`src/web/room/` | WebRTC（P2P）、ビデオの枠・ホワイトボード |
 | `src/server/attachments/` | 添付（R2 への保存、上限の確認、保存期間を過ぎたら削除） |
 | `src/scheduler/` | 自動調整（画面・DBに依存しない純粋な処理） |
-| `src/web/` | React の画面。`pages/` に画面ごとのファイル |
+| `src/web/` | React の画面。`pages/` に画面ごとのファイル、`api.ts` が API の呼び出し、`ui.tsx` が共通の部品 |
+| `src/web/rtc/`・`src/web/room/` | WebRTC（P2P）、ビデオの枠・ホワイトボード・自習室の絵 |
 | `src/generated/prisma/` | Prisma が生成するコード（コミットしない） |
 | `scripts/` | 開発用ダミーデータ、塾長のパスワード再設定 |
 | `tests/` | テスト（テスト用DBを使う） |
+
+コードの書き方の決まり（エラーの返し方、時刻、共通の関数、通知の流れ）は `docs/architecture.md`。
 
 ## 開発コマンド
 
