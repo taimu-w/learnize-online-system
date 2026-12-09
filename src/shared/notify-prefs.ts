@@ -2,6 +2,7 @@
  * 通知の受け取り方（生徒・講師が自分で決める。2026-12-09 ユーザーの指示）
  * 通知の種類ごとに「メールで受け取る」「LINE で受け取る」を ON・OFF する。
  * 何も変えていない種類は、塾の決まり（docs/spec/09-line.md の表）のとおりに送る。
+ * LINE で送る種類はメールに変えられるが、メールで送る種類は LINE に変えられない（2026-12-09 ユーザーの指示）
  */
 
 export type Channel = "email" | "line";
@@ -27,6 +28,11 @@ export const NOTIFY_GROUPS = [
 export type NotifyGroup = (typeof NOTIFY_GROUPS)[number]["key"];
 export const NOTIFY_GROUP_KEYS = NOTIFY_GROUPS.map((g) => g.key) as [NotifyGroup, ...NotifyGroup[]];
 
+/** LINE で受け取れる種類か（塾の決まりで LINE の種類だけ。メールの種類は LINE に変えられない） */
+export function lineAllowed(group: NotifyGroup): boolean {
+  return NOTIFY_GROUPS.find((x) => x.key === group)!.line;
+}
+
 /** 塾の決まり（本人が変えていないとき）。チャットの未読は、メール（24時間）→ LINE（48時間）の両方 */
 export function defaultPref(group: NotifyGroup): ChannelPref {
   if (group === "CHAT_UNREAD") return { email: true, line: true };
@@ -35,7 +41,9 @@ export function defaultPref(group: NotifyGroup): ChannelPref {
 }
 
 export function effectivePref(prefs: NotifyPrefs | null | undefined, group: NotifyGroup): ChannelPref {
-  return prefs?.[group] ?? defaultPref(group);
+  const p = prefs?.[group] ?? defaultPref(group);
+  // LINE に変えられない種類は、保存された値にかかわらず LINE では送らない
+  return lineAllowed(group) ? p : { email: p.email, line: false };
 }
 
 /**
@@ -79,5 +87,6 @@ export interface MyNotifyPrefsView {
   lineLinked: boolean;
   /** LINE の設定がある（連携できる）か */
   lineConfigured: boolean;
-  rows: { key: NotifyGroup; label: string; email: boolean; line: boolean; changed: boolean }[];
+  /** lineAllowed: LINE で受け取れる種類か（false ならメールだけ） */
+  rows: { key: NotifyGroup; label: string; email: boolean; line: boolean; lineAllowed: boolean; changed: boolean }[];
 }

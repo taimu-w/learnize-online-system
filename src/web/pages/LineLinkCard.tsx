@@ -49,7 +49,7 @@ export function LineLinkCard({ role }: { role: "STUDENT" | "TEACHER" | "ADMIN" }
     <Card>
       <h3 className="mb-1 font-bold">LINE 連携</h3>
       <p className="mb-3 text-sm text-slate-600">
-        連携すると、{what}のお知らせが LINE に届きます。連携しないときは、メールで届きます。{role !== "ADMIN" && "どのお知らせを LINE で受け取るかは、下の「通知の受け取り方」で変えられます。"}
+        連携すると、{what}のお知らせが LINE に届きます。連携しないときは、メールで届きます。{role !== "ADMIN" && "LINE のお知らせをメールで受け取りたいときは、下の「通知の受け取り方」で変えられます。"}
       </p>
       {msg && (
         <div className="mb-3">

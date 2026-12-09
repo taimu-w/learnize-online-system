@@ -31,7 +31,7 @@ export function NotifyPrefsCard() {
   return (
     <Card>
       <h3 className="mb-1 font-bold">通知の受け取り方</h3>
-      <p className="mb-3 text-sm text-slate-600">お知らせごとに、メールと LINE のどちらで受け取るかを選べます（両方・どちらも受け取らない、もできます）。</p>
+      <p className="mb-3 text-sm text-slate-600">お知らせごとに、受け取り方を選べます。LINE で届くお知らせはメールに変えられます（両方・どちらも受け取らない、もできます）。「—」のお知らせはメールだけです。</p>
       {!v.lineLinked && (
         <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
           {v.lineConfigured ? "LINE と連携していないあいだは、LINE を ON にしたお知らせもメールで届きます。" : "LINE は準備中です。LINE を ON にしたお知らせは、いまはメールで届きます。"}
@@ -63,14 +63,18 @@ export function NotifyPrefsCard() {
                 />
               </td>
               <td className="py-2 text-center">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5"
-                  aria-label={`${r.label}（LINE）`}
-                  disabled={busy}
-                  checked={r.line}
-                  onChange={(e) => save(r.key, { email: r.email, line: e.target.checked })}
-                />
+                {r.lineAllowed ? (
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    aria-label={`${r.label}（LINE）`}
+                    disabled={busy}
+                    checked={r.line}
+                    onChange={(e) => save(r.key, { email: r.email, line: e.target.checked })}
+                  />
+                ) : (
+                  <span className="text-xs text-slate-400" title="このお知らせはメールだけです">—</span>
+                )}
               </td>
             </tr>
           ))}

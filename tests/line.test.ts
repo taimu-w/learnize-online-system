@@ -228,25 +228,39 @@ describe("通知の受け取り方（本人が決める）", () => {
     expect(line.pushed).toHaveLength(1);
     expect(mailer.sent).toHaveLength(1);
 
-    // 講師が LINE だけにして、まだ連携していない → メールで届く
-    await save(teacher, { LESSON_CHANGE: { email: false, line: true } });
+    // 講師が確定を LINE だけにして、まだ連携していない → メールで届く
+    await save(teacher, { WEEK_CONFIRMED: { email: false, line: true } });
     await db.notificationLog.deleteMany();
-    await admin("DELETE", `/api/admin/lessons/${ids.tomorrow}`);
-    expect((await logs()).map((x) => `${x.channel}:${x.toEmail}`).sort()).toEqual(["EMAIL:student01@example.com", "EMAIL:teacher101@example.com"]);
+    await db.week.update({ where: { id: ids.week }, data: { status: "OPEN" } });
+    await admin("POST", "/api/admin/schedule/confirm", { weekStart: "2026-12-14" });
+    expect((await logs()).filter((x) => x.toEmail === "teacher101@example.com").map((x) => x.channel)).toEqual(["EMAIL"]);
   });
 
-  it("授業前のリマインドを LINE に、催促を OFF にできる。はじめの設定に戻せる", async () => {
+  it("メールの通知は LINE に変えられない。LINE の通知はメールに変えられ、OFF にもできる。はじめの設定に戻せる", async () => {
     await link(teacher, "U-teacher");
-    await save(teacher, { BEFORE_LESSON: { email: false, line: true }, SUBMISSION_REMINDER: { email: false, line: false } });
-    expect((await prefs(teacher)).rows.find((r) => r.key === "BEFORE_LESSON")).toMatchObject({ line: true, email: false, changed: true });
-    expect(await enqueueReminders(db, new Date("2026-12-19T10:00:00+09:00"))).toBe(0);
+    const r = await save(teacher, { BEFORE_LESSON: { email: false, line: true } });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error).toBe("LINE_NOT_ALLOWED");
+    expect((await prefs(teacher)).rows.find((x) => x.key === "BEFORE_LESSON")).toMatchObject({ email: true, line: false, lineAllowed: false, changed: false });
+    // 前に保存されていても LINE では送らない
+    await db.user.update({ where: { id: ids.t1 }, data: { notifyPrefs: { BEFORE_LESSON: { email: true, line: true } } } });
     await db.lesson.updateMany({ data: { status: "CONFIRMED" } });
     await db.studentSubmission.create({ data: { weekId: ids.week, studentId: ids.s1, submittedAt: new Date() } });
     await enqueueReminders(db, new Date("2026-12-14T16:30:00+09:00"));
-    const before = (await logs()).filter((x) => x.kind === "BEFORE_LESSON");
-    expect(before.map((x) => `${x.channel}:${x.toEmail}`).sort()).toEqual(["EMAIL:student01@example.com", "LINE:teacher101@example.com"]);
+    expect((await logs()).filter((x) => x.kind === "BEFORE_LESSON").every((x) => x.channel === "EMAIL")).toBe(true);
+    await db.notificationLog.deleteMany();
+
+    // 催促（LINE の通知）をメールに
+    expect((await save(teacher, { SUBMISSION_REMINDER: { email: true, line: false } })).statusCode).toBe(200);
+    expect((await prefs(teacher)).rows.find((x) => x.key === "SUBMISSION_REMINDER")).toMatchObject({ email: true, line: false, lineAllowed: true, changed: true });
+    await enqueueReminders(db, new Date("2026-12-19T10:00:00+09:00"));
+    expect((await logs()).map((x) => `${x.kind}:${x.channel}`)).toEqual(["TEACHER_REMINDER:EMAIL"]);
+    // OFF に
+    await db.notificationLog.deleteMany();
+    await save(teacher, { SUBMISSION_REMINDER: { email: false, line: false } });
+    expect(await enqueueReminders(db, new Date("2026-12-19T10:01:00+09:00"))).toBe(0);
     await save(teacher, {}, true);
-    expect((await prefs(teacher)).rows.every((r) => !r.changed)).toBe(true);
+    expect((await prefs(teacher)).rows.every((x) => !x.changed)).toBe(true);
   });
 
   it("塾長あての欠席連絡は、塾長（管理者のトップの講師）の受け取り方に従う", async () => {
