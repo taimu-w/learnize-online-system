@@ -114,6 +114,21 @@ export function requireAdmin() {
   };
 }
 
+/**
+ * システムの設定の確認用（テストメール、LINE の設定の確認など）。4桁のシステム管理者だけ。
+ * 管理者権限を持つ講師（塾長を含む）は 403
+ */
+export function requireSystemAdmin() {
+  return async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!req.currentUser) {
+      return reply.code(401).send({ error: "UNAUTHORIZED", message: "ログインしてください" });
+    }
+    if (req.currentUser.role !== "ADMIN") {
+      return reply.code(403).send({ error: "FORBIDDEN", message: "システム管理者だけが使えます" });
+    }
+  };
+}
+
 export async function buildApp(opts: AppOptions) {
   const ctx: AppContext = {
     db: opts.db,

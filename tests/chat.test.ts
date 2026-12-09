@@ -399,7 +399,7 @@ describe("既読が付かないときのお知らせ", () => {
     expect(await enqueueChatUnread(db, clock())).toBe(1);
   });
 
-  it("消した発言は数えない。参加していない管理アカウントには送らない。グループの管理アカウントには塾長（管理者のトップの講師）のアドレスへ", async () => {
+  it("消した発言は数えない。参加していないシステム管理者には送らない。グループのシステム管理者には塾長（管理者のトップの講師）のアドレスへ", async () => {
     const room = await openDirect(student, ids.t1);
     const m = await post(student, room, "x");
     await student("DELETE", `/api/chat/messages/${m}`);

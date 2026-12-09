@@ -1,7 +1,7 @@
 /**
- * 役割。ログインコードの桁数で判別する（生徒2桁、講師3桁、管理アカウント4桁）。
+ * 役割。ログインコードの桁数で判別する（生徒2桁、講師3桁、システム管理者4桁）。
  * 管理者は「管理者権限を持つ講師」（User.isAdmin）で、役割は TEACHER のまま。塾長は管理者のトップ（AppSettings.headAdminId）。
- * ADMIN は4桁の管理アカウント（授業をしない）と、ルームを見守る管理者の講師の「その場での立場」に使う
+ * ADMIN は4桁のシステム管理者（授業をしない）と、ルームを見守る管理者の講師の「その場での立場」に使う
  */
 export type Role = "STUDENT" | "TEACHER" | "ADMIN";
 
@@ -26,7 +26,7 @@ export function roleFromLoginCode(code: string): Role | null {
   }
 }
 
-/** 管理者として振る舞えるか: 4桁の管理アカウント、または管理者権限を持つ講師 */
+/** 管理者として振る舞えるか: 4桁のシステム管理者、または管理者権限を持つ講師 */
 export function canAdmin(user: { role: Role; isAdmin?: boolean }): boolean {
   return user.role === "ADMIN" || (user.role === "TEACHER" && user.isAdmin === true);
 }

@@ -2,7 +2,7 @@
  * API: LINE の Webhook（/api/line/webhook）、自分の連携（/api/line/me など）、管理者の LINE の状態（/api/admin/line）
  */
 import type { FastifyPluginAsync } from "fastify";
-import { requireAdmin, requireRole, type AppContext } from "../app.js";
+import { requireAdmin, requireRole, requireSystemAdmin, type AppContext } from "../app.js";
 import { issueLinkCode, lineWebhookHandler, unlinkLine, webhookStatus, type LineEvent } from "../line/link.js";
 import { getSettings } from "../admin/settings.js";
 import { AppError } from "../errors.js";
@@ -96,7 +96,7 @@ export const adminLineRoutes =
       };
     });
     /** 設定の確認（値そのものは返さない） */
-    app.get("/line/check", async (): Promise<LineCheckView> => {
+    app.get("/line/check", { preHandler: requireSystemAdmin() }, async (): Promise<LineCheckView> => {
       const d = await ctx.line.diagnose();
       return {
         ...d,

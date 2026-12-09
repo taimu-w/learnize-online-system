@@ -11,9 +11,9 @@ const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().default(3000),
   DATABASE_URL: z.string().min(1),
-  /** 管理アカウントのログインコード（4桁） */
+  /** システム管理者のログインコード（4桁） */
   ADMIN_LOGIN_CODE: z.string().regex(/^[0-9]{4}$/, "ADMIN_LOGIN_CODE は4桁の数字"),
-  /** 管理アカウントの初期パスワード。DBに管理アカウントがいないときだけ使う */
+  /** システム管理者の初期パスワード。DBにシステム管理者がいないときだけ使う */
   ADMIN_INITIAL_PASSWORD: z.string().min(1),
   /** メールの送信元（塾用の Gmail アドレス）。未設定ならメールは送らず記録だけ残す */
   GMAIL_USER: z.string().email().optional().or(blankToUndefined),
