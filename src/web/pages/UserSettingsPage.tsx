@@ -5,8 +5,9 @@ import { useAuth } from "../auth";
 import { LogoutIcon } from "../icons";
 import { LineLinkCard } from "./LineLinkCard";
 import { MyPage } from "./MyPage";
+import { NotifyPrefsCard } from "./NotifyPrefsCard";
 
-/** 生徒・講師の「設定」: LINE連携、マイページ（登録されている情報・メールアドレス）、ログアウト */
+/** 生徒・講師の「設定」: LINE連携、通知の受け取り方、マイページ（登録されている情報・メールアドレス）、ログアウト */
 export function UserSettingsPage() {
   const { me, logout } = useAuth();
   if (!me || me.role === "ADMIN") return null;
@@ -15,6 +16,7 @@ export function UserSettingsPage() {
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-500">お知らせの受け取り</h2>
         <LineLinkCard role={me.role} />
+        <NotifyPrefsCard />
       </section>
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-500">マイページ</h2>

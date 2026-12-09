@@ -7,6 +7,8 @@ import { requireRole, type AppContext } from "../app.js";
 import { parseInput } from "../errors.js";
 import { getProfile, updateProfile } from "../profile/service.js";
 import { cancelEmailChange, startEmailChange, verifyEmailChange } from "../profile/email-change.js";
+import { getNotifyPrefs, saveNotifyPrefs } from "../profile/notify-prefs.js";
+import { NOTIFY_GROUP_KEYS, type MyNotifyPrefsView, type NotifyPrefs } from "../../shared/notify-prefs.js";
 import { STUDENT_FIELD_KEYS, type MyProfile, type StudentFields } from "../../shared/profile-types.js";
 
 const UpdateBody = z.object({
@@ -16,10 +18,15 @@ const UpdateBody = z.object({
 });
 const EmailBody = z.object({ email: z.string().max(254) });
 const CodeBody = z.object({ code: z.string().max(20) });
+const NotifyPrefsBody = z.object({
+  prefs: z.partialRecord(z.enum(NOTIFY_GROUP_KEYS), z.object({ email: z.boolean(), line: z.boolean() })),
+  /** true なら全部を塾の決まりに戻す */
+  reset: z.boolean().optional(),
+});
 const input = <S extends z.ZodType>(schema: S, value: unknown, message: string) => parseInput(schema, value, { message, code: "INVALID_INPUT" });
 
 /**
- * 生徒・講師のマイページ: 自分の情報の確認と変更、メールアドレスの変更（確認コードで確かめる）
+ * 生徒・講師のマイページ: 自分の情報の確認と変更、メールアドレスの変更（確認コードで確かめる）、通知の受け取り方
  */
 export const meRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
@@ -42,6 +49,14 @@ export const meRoutes =
     app.post("/email/verify", async (req) => {
       const { code } = input(CodeBody, req.body, "確認コードを入れてください");
       return { ok: true, email: await verifyEmailChange(ctx.db, req.currentUser!.id, code, ctx.clock()) };
+    });
+
+    app.get("/notify-prefs", async (req): Promise<MyNotifyPrefsView> => getNotifyPrefs(ctx.db, req.currentUser!.id, ctx.line.configured));
+
+    app.put("/notify-prefs", async (req): Promise<MyNotifyPrefsView> => {
+      const body = input(NotifyPrefsBody, req.body, "通知の設定を確かめてください");
+      await saveNotifyPrefs(ctx.db, req.currentUser!.id, body.prefs as NotifyPrefs, !!body.reset);
+      return getNotifyPrefs(ctx.db, req.currentUser!.id, ctx.line.configured);
     });
 
     app.delete("/email/pending", async (req) => {

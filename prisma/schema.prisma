@@ -46,6 +46,8 @@ model User {
   /// 生年月日。生徒・講師はコード＋生年月日でログインする（塾長は使わない）。null ならログインできない
   birthDate      DateTime?     @db.Date
 
+  /// 通知の受け取り方（本人が決める）。種類 → { email, line }。本人が変えた種類だけ入る（src/shared/notify-prefs.ts）
+  notifyPrefs  Json      @default("{}")
   /// LINE の userId（公式アカウントと連携した人だけ。未連携なら null）。連携した人には一部の通知を LINE で送る
   lineUserId   String?   @unique
   lineLinkedAt DateTime?

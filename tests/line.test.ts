@@ -12,6 +12,7 @@ import { enqueueReminders } from "../src/server/jobs/reminders.js";
 import { getOrCreateWeek } from "../src/server/admin/weeks.js";
 import { jstDateTime } from "../src/shared/time.js";
 import type { MyLineView } from "../src/shared/line-types.js";
+import type { MyNotifyPrefsView } from "../src/shared/notify-prefs.js";
 
 const db = createDb(process.env.TEST_DATABASE_URL!);
 const clock = fakeClock();
@@ -199,6 +200,63 @@ describe("LINE 通知の振り分け", () => {
     l = await logs();
     expect(l.find((x) => x.userId === ids.t1)).toMatchObject({ channel: "EMAIL", status: "SENT" });
     expect(mailer.sent.map((m) => m.to).sort()).toEqual(["student01@example.com", "teacher101@example.com"]);
+  });
+});
+
+describe("通知の受け取り方（本人が決める）", () => {
+  const prefs = (c: Client) => c("GET", "/api/me/notify-prefs").then((r) => r.json() as MyNotifyPrefsView);
+  const save = (c: Client, p: object, reset = false) => c("PUT", "/api/me/notify-prefs", { prefs: p, reset });
+
+  it("はじめは塾の決まり。生徒には欠席連絡の行が無く、講師には未提出の連絡の行が無い", async () => {
+    const sv = await prefs(student);
+    expect(sv.lineLinked).toBe(false);
+    expect(sv.rows.find((r) => r.key === "WEEK_CONFIRMED")).toMatchObject({ email: false, line: true, changed: false });
+    expect(sv.rows.find((r) => r.key === "BEFORE_LESSON")).toMatchObject({ email: true, line: false });
+    expect(sv.rows.map((r) => r.key)).not.toContain("ABSENCE");
+    expect((await prefs(teacher)).rows.map((r) => r.key)).not.toContain("NO_SUBMISSION_NOTICE");
+    expect((await save(student, { UNKNOWN: { email: true, line: true } })).statusCode).toBe(400);
+  });
+
+  it("両方 OFF なら送らない。両方 ON なら LINE とメールの両方。LINE だけでも未連携ならメール", async () => {
+    await link(student, "U-student");
+    expect((await save(student, { WEEK_CONFIRMED: { email: true, line: true } })).statusCode).toBe(200);
+    await save(teacher, { WEEK_CONFIRMED: { email: false, line: false } });
+    await admin("POST", "/api/admin/schedule/confirm", { weekStart: "2026-12-14" });
+    expect((await logs()).map((x) => `${x.channel}:${x.toEmail}`).sort()).toEqual(["EMAIL:student01@example.com", "LINE:student01@example.com"]);
+    const mailer = memoryMailer();
+    expect(await deliverPending(db, mailer, clock(), line)).toBe(2);
+    expect(line.pushed).toHaveLength(1);
+    expect(mailer.sent).toHaveLength(1);
+
+    // 講師が LINE だけにして、まだ連携していない → メールで届く
+    await save(teacher, { LESSON_CHANGE: { email: false, line: true } });
+    await db.notificationLog.deleteMany();
+    await admin("DELETE", `/api/admin/lessons/${ids.tomorrow}`);
+    expect((await logs()).map((x) => `${x.channel}:${x.toEmail}`).sort()).toEqual(["EMAIL:student01@example.com", "EMAIL:teacher101@example.com"]);
+  });
+
+  it("授業前のリマインドを LINE に、催促を OFF にできる。はじめの設定に戻せる", async () => {
+    await link(teacher, "U-teacher");
+    await save(teacher, { BEFORE_LESSON: { email: false, line: true }, SUBMISSION_REMINDER: { email: false, line: false } });
+    expect((await prefs(teacher)).rows.find((r) => r.key === "BEFORE_LESSON")).toMatchObject({ line: true, email: false, changed: true });
+    expect(await enqueueReminders(db, new Date("2026-12-19T10:00:00+09:00"))).toBe(0);
+    await db.lesson.updateMany({ data: { status: "CONFIRMED" } });
+    await db.studentSubmission.create({ data: { weekId: ids.week, studentId: ids.s1, submittedAt: new Date() } });
+    await enqueueReminders(db, new Date("2026-12-14T16:30:00+09:00"));
+    const before = (await logs()).filter((x) => x.kind === "BEFORE_LESSON");
+    expect(before.map((x) => `${x.channel}:${x.toEmail}`).sort()).toEqual(["EMAIL:student01@example.com", "LINE:teacher101@example.com"]);
+    await save(teacher, {}, true);
+    expect((await prefs(teacher)).rows.every((r) => !r.changed)).toBe(true);
+  });
+
+  it("塾長あての欠席連絡は、塾長（管理者のトップの講師）の受け取り方に従う", async () => {
+    await db.user.update({ where: { id: ids.t1 }, data: { isAdmin: true } });
+    await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: ids.t1 } });
+    await save(teacher, { ABSENCE: { email: false, line: false } });
+    await admin("POST", "/api/admin/schedule/confirm", { weekStart: "2026-12-14" });
+    await db.notificationLog.deleteMany();
+    await student("POST", `/api/student/lessons/${ids.tomorrow}/absence`, {});
+    expect(await logs()).toHaveLength(0);
   });
 });
 

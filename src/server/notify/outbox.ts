@@ -4,6 +4,8 @@
  */
 import type { Db } from "../db.js";
 import type { Mailer } from "./mailer.js";
+import type { Prisma } from "../../generated/prisma/client.js";
+import { effectivePref, notifyGroupOf, type NotifyPrefs } from "../../shared/notify-prefs.js";
 import { LineApiError, notConfiguredLine, retryKeyOf, type LineClient } from "../line/client.js";
 
 export interface OutboxItem {
@@ -26,37 +28,51 @@ export const MAX_ATTEMPTS = 3;
 
 /**
  * 送る予定として記録する（同じ key がすでにあれば何もしない）。新しく入った数を返す。
- * LINE で送る通知は、宛先の人が LINE と連携していれば LINE、していなければメールにする。
+ * 宛先の人が決めた受け取り方（通知の種類ごとのメール・LINE の ON・OFF、`src/shared/notify-prefs.ts`）に従う。
+ * - LINE が ON: LINE と連携していれば LINE。連携していなければ（メールが OFF でも）メール
+ * - メールが ON: メール（LINE と両方 ON なら両方）
+ * - 両方 OFF: 送らない
+ * 本人が変えていない種類は塾の決まりのとおり（preferLine の通知は LINE、ほかはメール）。
+ * 塾長あて（toAdmin）は、塾長（管理者のトップの講師）の受け取り方に従う。
  */
 export async function enqueue(db: Db, items: OutboxItem[], now: Date = new Date()): Promise<number> {
-  const wantLine = items.filter((i) => i.preferLine);
-  const lineIds = new Map<string, string>();
-  let adminLine: string | null = null;
-  if (wantLine.length > 0) {
-    const ids = [...new Set(wantLine.map((i) => i.userId).filter((x): x is string => !!x))];
-    for (const u of await db.user.findMany({ where: { id: { in: ids }, lineUserId: { not: null } } })) lineIds.set(u.id, u.lineUserId!);
-    // 塾長（管理者のトップに設定された講師）の LINE。未設定・未連携なら4桁の管理アカウントの LINE
-    if (wantLine.some((i) => i.toAdmin)) {
-      const s = await db.appSettings.findUnique({ where: { id: 1 }, include: { headAdmin: true } });
-      adminLine = s?.headAdmin?.lineUserId ?? (await db.user.findFirst({ where: { role: "ADMIN" } }))?.lineUserId ?? null;
+  if (items.length === 0) return 0;
+  const ids = [...new Set(items.map((i) => i.userId).filter((x): x is string => !!x))];
+  const users = new Map((await db.user.findMany({ where: { id: { in: ids } } })).map((u) => [u.id, u]));
+  // 塾長（管理者のトップに設定された講師）。LINE が未連携なら4桁の管理アカウントの LINE
+  let head: { prefs: NotifyPrefs | null; line: string | null } = { prefs: null, line: null };
+  if (items.some((i) => i.toAdmin)) {
+    const s = await db.appSettings.findUnique({ where: { id: 1 }, include: { headAdmin: true } });
+    head = {
+      prefs: (s?.headAdmin?.notifyPrefs as NotifyPrefs | undefined) ?? null,
+      line: s?.headAdmin?.lineUserId ?? (await db.user.findFirst({ where: { role: "ADMIN" } }))?.lineUserId ?? null,
+    };
+  }
+
+  const rows: Prisma.NotificationLogCreateManyInput[] = [];
+  for (const i of items) {
+    const user = i.userId ? users.get(i.userId) : undefined;
+    const lineTo = i.toAdmin ? head.line : (user?.lineUserId ?? null);
+    const group = notifyGroupOf(i.kind, !!i.preferLine);
+    let wantLine: boolean;
+    let wantEmail: boolean;
+    if (!group) {
+      // 選べない通知（メールアドレス変更の確認など）は今までどおり
+      wantLine = !!i.preferLine;
+      wantEmail = !i.preferLine;
+    } else {
+      const pref = effectivePref(i.toAdmin ? head.prefs : ((user?.notifyPrefs as NotifyPrefs | undefined) ?? null), group);
+      // チャットの未読は、メールの段（24時間）と LINE の段（48時間）を別々に切り替える
+      wantLine = pref.line && i.kind !== "CHAT_UNREAD_EMAIL";
+      wantEmail = pref.email && i.kind !== "CHAT_UNREAD_LINE";
+    }
+    const base = { kind: i.kind, userId: i.userId ?? null, toEmail: i.to, subject: i.subject, body: i.text, createdAt: now };
+    const viaLine = wantLine && !!lineTo;
+    if (viaLine) rows.push({ ...base, dedupeKey: i.dedupeKey, channel: "LINE", toLineUserId: lineTo });
+    if (wantEmail || (wantLine && !lineTo)) {
+      if (i.to) rows.push({ ...base, dedupeKey: viaLine ? `${i.dedupeKey}:email` : i.dedupeKey, channel: "EMAIL", toLineUserId: null });
     }
   }
-  const rows = items
-    .map((i) => {
-      const lineTo = i.preferLine ? (i.toAdmin ? adminLine : i.userId ? (lineIds.get(i.userId) ?? null) : null) : null;
-      return {
-        kind: i.kind,
-        dedupeKey: i.dedupeKey,
-        userId: i.userId ?? null,
-        channel: lineTo ? "LINE" : "EMAIL",
-        toEmail: i.to,
-        toLineUserId: lineTo,
-        subject: i.subject,
-        body: i.text,
-        createdAt: now,
-      };
-    })
-    .filter((r) => r.toEmail || r.toLineUserId);
   if (rows.length === 0) return 0;
   const r = await db.notificationLog.createMany({ data: rows, skipDuplicates: true });
   return r.count;
