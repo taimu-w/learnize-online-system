@@ -289,7 +289,7 @@ export function TeacherShiftPage() {
 
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       {editable && (
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-3 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent px-3 pb-1 pt-4">
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-3 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent px-3 pb-1 pt-4 md:bottom-0 md:pb-4">
           <Button onClick={submit} disabled={busy} className="shadow-lg">
             {busy ? "送信中…" : view.submittedAt ? "変更を提出する" : "提出する"}
           </Button>

@@ -14,6 +14,7 @@ import { personName } from "../../shared/names";
 import { jstHHMM, MINUTE_MS } from "../../shared/time";
 import { useLessonCall } from "./useLessonCall";
 import { RoomChat } from "./RoomChat";
+import { ChatIcon, DoorIcon, MicIcon, MicOffIcon, ScreenIcon, ShrinkIcon, VideoIcon, VideoOffIcon } from "../icons";
 
 /** 残り時間の表示を直す間隔 */
 const CLOCK_TICK_MS = 15_000;
@@ -198,8 +199,9 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
                       {timeLabel && <span className="ml-2 font-normal text-slate-500">{timeLabel}</span>}
                     </span>
                     {status !== "open" && <span className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-white">{status === "reconnecting" ? "つなぎ直しています…" : "接続中…"}</span>}
-                    <button type="button" onClick={toggleMic} className={`shrink-0 rounded-full px-2.5 py-1 font-semibold ${mic ? "bg-white ring-1 ring-slate-300" : "bg-red-600 text-white"}`}>
-                      {mic ? "🎙️ マイク" : "🔇 ミュート中"}
+                    <button type="button" onClick={toggleMic} className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-semibold ${mic ? "bg-white ring-1 ring-slate-300" : "bg-red-600 text-white"}`}>
+                      {mic ? <MicIcon /> : <MicOffIcon />}
+                      {mic ? "マイク" : "ミュート中"}
                     </button>
                     <button type="button" onClick={() => setLargeVideos(!largeVideos)} className="shrink-0 rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-300">
                       {largeVideos ? "ビデオを隠す" : "ビデオを出す"}
@@ -210,7 +212,7 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
                       </button>
                     )}
                     <button type="button" onClick={() => setBoardLarge(false)} className="shrink-0 rounded-full bg-slate-800 px-2.5 py-1 font-semibold text-white">
-                      ↙ 元の表示{unread > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5">チャット {unread}</span>}
+                      <ShrinkIcon className="inline align-[-2px]" /> 元の表示{unread > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5">チャット {unread}</span>}
                     </button>
                   </div>
                 )}
@@ -270,21 +272,21 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
       <div className="pointer-events-none fixed bottom-24 left-4 z-30 flex flex-col gap-1">
         {reactions.map((r) => (
           <span key={r.id} className="animate-bounce rounded-full bg-slate-800/90 px-3 py-1 text-sm">
-            <span className="text-2xl">{r.emoji}</span> {r.name}
+            <span className="font-bold">{r.emoji}</span> <span className="text-slate-300">{r.name}</span>
           </span>
         ))}
       </div>
 
       <footer className="flex items-center justify-center gap-1.5 border-t border-slate-800 px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
         <ControlButton on={mic} onClick={toggleMic} label={mic ? "マイク" : "ミュート中"}>
-          {mic ? "🎙️" : "🔇"}
+          {mic ? <MicIcon /> : <MicOffIcon />}
         </ControlButton>
         <ControlButton on={cam} onClick={() => void toggleCam()} label={cam ? "カメラ" : "カメラ オフ"}>
-          {cam ? "📷" : "🚫"}
+          {cam ? <VideoIcon /> : <VideoOffIcon />}
         </ControlButton>
         {role === "TEACHER" && canShareScreen() && (
           <ControlButton on={!!screen} onClick={() => void toggleScreen()} label={screen ? "共有をやめる" : "画面共有"}>
-            🖥️
+            <ScreenIcon />
           </ControlButton>
         )}
         <ControlButton
@@ -296,11 +298,11 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
           label="チャット"
           badge={chatOpen ? 0 : unread}
         >
-          💬
+          <ChatIcon />
         </ControlButton>
         <ReactionPicker emojis={LESSON_REACTIONS} onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
         <ControlButton danger onClick={leave} label="退室">
-          🚪
+          <DoorIcon />
         </ControlButton>
       </footer>
     </div>

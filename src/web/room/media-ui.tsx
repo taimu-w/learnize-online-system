@@ -2,6 +2,7 @@
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { ROLE_LABEL, type Role } from "../../shared/roles";
 import { listDevices, type DeviceKind } from "../rtc/mesh";
+import { MicOffIcon, SmileIcon } from "../icons";
 
 /** MediaStream を流す video（自分の映像は muted で左右反転） */
 export function StreamVideo({ stream, muted = true, mirror = false, className = "", contain = false }: { stream: MediaStream | null; muted?: boolean; mirror?: boolean; className?: string; contain?: boolean }) {
@@ -75,7 +76,7 @@ export function VideoTile({
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/70 to-transparent px-2 pb-1 pt-4 text-xs text-white">
         <span className="rounded bg-white/20 px-1">{ROLE_LABEL[role]}</span>
         <span className="truncate">{self ? `${name}（自分）` : name}</span>
-        {!mic && <span title="マイクが切れています">🔇</span>}
+        {!mic && <MicOffIcon className="shrink-0 text-sm text-red-300" aria-label="マイクが切れています" role="img" />}
       </div>
       {connecting && (
         <div className="absolute inset-x-0 top-0 bg-amber-500/90 px-2 py-0.5 text-center text-[11px] font-semibold text-white">
@@ -99,7 +100,7 @@ export function ControlButton({ on, onClick, label, children, danger, disabled, 
         danger ? "bg-red-600 text-white hover:bg-red-700" : on === false ? "bg-slate-600 text-white hover:bg-slate-500" : on ? "bg-sky-600 text-white hover:bg-sky-500" : "bg-slate-700 text-white hover:bg-slate-600"
       }`}
     >
-      <span className="text-lg leading-none">{children}</span>
+      <span className="flex text-lg leading-none">{children}</span>
       <span className="whitespace-nowrap">{label}</span>
       {!!badge && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] leading-4 text-white">{badge > 99 ? "99+" : badge}</span>}
     </button>
@@ -215,26 +216,26 @@ export function DevicePicker({ kind, value, refreshKey, onChange, light = false 
   );
 }
 
-/** ルームで使うリアクション */
-export const LESSON_REACTIONS = ["👍", "👏", "🙋", "❓", "😊", "💡"];
+/** ルームで使うリアクション（絵文字は使わず、短いことば） */
+export const LESSON_REACTIONS = ["いいね", "拍手", "質問です", "わかった", "なるほど", "もう一度"];
 /** 自習室で使うリアクション */
-export const STUDY_REACTIONS = ["👋", "👍", "☕", "🔥", "🙏", "😊"];
+export const STUDY_REACTIONS = ["こんにちは", "いいね", "休憩中", "がんばろう", "ありがとう", "おつかれ"];
 
-/** リアクションのボタン。押すと絵文字の一覧が上に開き、選ぶと閉じる */
-export function ReactionPicker({ emojis, icon = emojis[0], onPick }: { emojis: string[]; icon?: string; onPick: (emoji: string) => void }) {
+/** リアクションのボタン。押すとことばの一覧が上に開き、選ぶと閉じる */
+export function ReactionPicker({ emojis, onPick }: { emojis: string[]; onPick: (emoji: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative">
       <ControlButton onClick={() => setOpen(!open)} label="リアクション">
-        {icon}
+        <SmileIcon />
       </ControlButton>
       {open && (
-        <div className="absolute bottom-full left-1/2 z-20 mb-2 flex -translate-x-1/2 gap-1 rounded-xl bg-slate-800 p-1.5 shadow-lg ring-1 ring-slate-700">
+        <div className="absolute bottom-full left-1/2 z-20 mb-2 grid w-max -translate-x-1/2 grid-cols-2 gap-1 rounded-xl bg-slate-800 p-1.5 shadow-lg ring-1 ring-slate-700 sm:grid-cols-3">
           {emojis.map((e) => (
             <button
               key={e}
               type="button"
-              className="rounded-lg px-1.5 py-1 text-2xl hover:bg-slate-700"
+              className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700"
               onClick={() => {
                 onPick(e);
                 setOpen(false);

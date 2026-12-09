@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { getLocalMedia, preferredDevice, setPreferredDevice } from "../rtc/mesh";
 import { ControlButton, DevicePicker, MicMeter, StreamVideo } from "../room/media-ui";
+import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from "../icons";
 
 /** 入る前のカメラ・マイクの確認 */
 export function Preview({ mic, cam, onMic, onCam }: { mic: boolean; cam: boolean; onMic: (v: boolean) => void; onCam: (v: boolean) => void }) {
@@ -46,10 +47,10 @@ export function Preview({ mic, cam, onMic, onCam }: { mic: boolean; cam: boolean
       {err && <p className="text-sm text-amber-300">{err}</p>}
       <div className="flex justify-center gap-2">
         <ControlButton on={mic} onClick={() => onMic(!mic)} label={mic ? "マイク オン" : "マイク オフ"}>
-          {mic ? "🎙️" : "🔇"}
+          {mic ? <MicIcon /> : <MicOffIcon />}
         </ControlButton>
         <ControlButton on={cam} onClick={() => onCam(!cam)} label={cam ? "カメラ オン" : "カメラ オフ"}>
-          {cam ? "📷" : "🚫"}
+          {cam ? <VideoIcon /> : <VideoOffIcon />}
         </ControlButton>
       </div>
       {mic && <MicMeter stream={stream} />}

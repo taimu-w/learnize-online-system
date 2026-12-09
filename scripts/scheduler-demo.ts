@@ -89,7 +89,7 @@ for (const st of students) {
     const req = st.requests.find((r) => r.subjectId === subj);
     if (!req) return "受講なし";
     const n = result.lessons.filter((l) => l.studentId === st.id && l.subjectId === subj).length;
-    return `${req.count}回 → ${n}回${req.count > 0 && n === 0 ? " ⚠ 1回も取れない" : ""}`;
+    return `${req.count}回 → ${n}回${req.count > 0 && n === 0 ? "（1回も取れない）" : ""}`;
   };
   out.push(`| ${st.id} | ${st.availableSlotIds.length} | ${cell("math")} | ${cell("english")} |`);
 }

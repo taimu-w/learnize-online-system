@@ -88,7 +88,7 @@ const COLLAPSE_KEY = "admin-nav-collapsed";
 
 /**
  * 管理者の画面の枠（PC前提）。
- * 広い画面: 左のメニュー（たためる）。狭い画面: ☰ で開くメニュー。表を広く使えるようにする。
+ * 広い画面: 左のメニュー（たためる）。狭い画面: 左上のボタンで開くメニュー。表を広く使えるようにする。
  */
 export function AdminLayout() {
   const { me, logout } = useAuth();
@@ -188,7 +188,7 @@ export function AdminLayout() {
         {footer(collapsed)}
       </aside>
 
-      {/* 狭い画面のメニュー（☰ で開く） */}
+      {/* 狭い画面のメニュー（左上のボタンで開く） */}
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="メニュー">
           <button type="button" className="absolute inset-0 bg-slate-900/30" aria-label="メニューを閉じる" onClick={() => setOpen(false)} />

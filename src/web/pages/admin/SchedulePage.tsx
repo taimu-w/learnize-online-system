@@ -144,7 +144,7 @@ export function SchedulePage() {
         <Stat label="管理者へのメッセージ" value={`${messages.length}件`} tone={messages.length ? "sky" : undefined} />
       </div>
 
-      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
         <Card>
           <BoardControls b={b} L={L} focus={focus} setFocus={setFocus} mode={mode} setMode={setMode} />
           <Board b={b} L={L} focus={focus} mode={mode} onNew={openNew} onEdit={openEdit} />

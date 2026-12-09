@@ -7,6 +7,7 @@ import type { PeerInfo } from "../../shared/realtime-types";
 import { DOOR_SLOTS, DOOR_WALL_ROW, MAP_HEIGHT, MAP_WIDTH, seatAt, TALK_RADIUS, TILE, ZONES, type Dir } from "../../shared/study-map";
 import { randomLook } from "../../shared/avatar-look";
 import { ROLE_LABEL } from "../../shared/roles";
+import { MIC_OFF_PATHS, QUIET_PATHS } from "../icons";
 import { ANCHOR_X, ANCHOR_Y, avatarSprite, SPRITE_H, SPRITE_W, walkPose } from "../room/pixel-avatar";
 import { ART, backgrounds, doorSprite, furnitureProps } from "../room/pixel-world";
 
@@ -270,6 +271,22 @@ function drawPropsAndPeople({ ctx, w, h, ox, oy, dot, sx, sy }: Frame, s: SceneS
   return labels;
 }
 
+/** 名前の札に添えるアイコンの大きさ（px） */
+const ICON_PX = 11;
+
+/** 線のアイコン（24×24 の SVG の形）を名前の札の中に白で描く */
+function drawLineIcon(ctx: CanvasRenderingContext2D, paths: string[], x: number, y: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(ICON_PX / 24, ICON_PX / 24);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const d of paths) ctx.stroke(new Path2D(d));
+  ctx.restore();
+}
+
 /** 名前の札（話している人は音の印）と、その上にひとこと・リアクションの吹き出し */
 function drawLabels({ ctx, now }: Frame, labels: Label[], bubbles: SceneState["bubbles"]) {
   ctx.textAlign = "center";
@@ -277,11 +294,10 @@ function drawLabels({ ctx, now }: Frame, labels: Label[], bubbles: SceneState["b
   for (const l of labels) {
     const p = l.a.peer;
     const name = `${p.name}${p.role !== "STUDENT" ? `（${ROLE_LABEL[p.role]}）` : ""}`;
-    const icons = `${p.quiet ? "🤫" : ""}${!p.media.mic ? "🔇" : ""}`;
+    const icons = [...(p.quiet ? [QUIET_PATHS] : []), ...(!p.media.mic ? [MIC_OFF_PATHS] : [])];
     ctx.font = "bold 12px sans-serif";
     const nw = ctx.measureText(name).width;
-    ctx.font = "11px sans-serif";
-    const iw = icons ? ctx.measureText(icons).width + 4 : 0;
+    const iw = icons.length * (ICON_PX + 2) + (icons.length ? 2 : 0);
     const tw = nw + iw + (l.talking ? 14 : 0) + 12;
     const ny = l.top - 4;
     ctx.fillStyle = l.isSelf ? "rgba(14,140,210,0.92)" : "rgba(30,24,44,0.78)";
@@ -300,10 +316,7 @@ function drawLabels({ ctx, now }: Frame, labels: Label[], bubbles: SceneState["b
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 12px sans-serif";
     ctx.fillText(name, cx, ny + 0.5);
-    if (icons) {
-      ctx.font = "11px sans-serif";
-      ctx.fillText(icons, cx + nw + 4, ny + 0.5);
-    }
+    icons.forEach((paths, i) => drawLineIcon(ctx, paths, cx + nw + 4 + i * (ICON_PX + 2), ny - ICON_PX / 2));
     ctx.textAlign = "center";
     const bubble = bubbles.get(p.id);
     const live = bubble && bubble.until > now;
@@ -311,9 +324,9 @@ function drawLabels({ ctx, now }: Frame, labels: Label[], bubbles: SceneState["b
     if (text) {
       // リアクションは出始めに少し大きくなる
       const pop = live ? Math.min(1, (3000 - (bubble.until - now)) / 150) : 1;
-      ctx.font = live ? `${Math.round(24 * pop)}px sans-serif` : "12px sans-serif";
+      ctx.font = live ? `bold ${Math.round(15 * pop)}px sans-serif` : "12px sans-serif";
       const bw = Math.min(200, ctx.measureText(text).width) + 16;
-      const bh = live ? 34 : 24;
+      const bh = live ? 28 : 24;
       const by = ny - 14 - bh;
       ctx.fillStyle = "#ffffff";
       roundRect(ctx, l.x - bw / 2, by, bw, bh, 10);

@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { ATTACHMENT_ACCEPT, type AttachmentConfig, type AttachmentDto } from "../shared/attachment-types";
+import { PaperclipIcon } from "./icons";
 
 const MB = 1024 * 1024;
 export const formatSize = (n: number) => (n >= MB ? `${(n / MB).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
@@ -109,8 +110,9 @@ export function AttachmentList({ items }: { items: AttachmentDto[] }) {
             <img src={a.url} alt={a.fileName} loading="lazy" className="h-24 max-w-[10rem] rounded border border-slate-200 object-cover" />
           </a>
         ) : (
-          <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className="rounded bg-sky-50 px-2 py-1 text-xs text-sky-800 underline">
-            📄 {a.fileName}（{formatSize(a.size)}）
+          <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-sky-50 px-2 py-1 text-xs text-sky-800 underline">
+            <PaperclipIcon className="shrink-0" />
+            {a.fileName}（{formatSize(a.size)}）
           </a>
         ),
       )}
