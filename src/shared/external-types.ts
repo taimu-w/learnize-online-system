@@ -2,6 +2,10 @@
  * 管理画面「外部サービス」: 無料枠のある外部サービスの使った量の目安（管理者権限を持つ講師以上に見せる）
  */
 import type { RelayPlace } from "./realtime-types.js";
+import type { AttachmentUsage } from "./attachment-types.js";
+
+/** Cloudflare R2 の無料枠（保存 10GB。docs/r2-setup.md） */
+export const R2_FREE_GB = 10;
 
 /** Cloudflare TURN の無料枠（月 1,000GB。docs/rooms-setup.md） */
 export const TURN_FREE_GB = 1000;
@@ -24,6 +28,14 @@ export interface ExternalServicesView {
     /** 中継でやりとりした延べ量（バイト） */
     bytes: number;
     places: { place: RelayPlace; label: string; minutes: number; bytes: number }[];
+  };
+  /** 添付（画像・PDF）の置き場所（Cloudflare R2）。保存の量はいま、ファイルの数はその月 */
+  attachments: AttachmentUsage & {
+    freeGB: number;
+    /** いま置いている画像・PDF の数と量 */
+    kinds: { kind: "image" | "pdf"; label: string; files: number; bytes: number }[];
+    /** その月（日本時間）に置いたファイルの数と量 */
+    month: { files: number; bytes: number };
   };
   /** 特別授業のビデオ通話（Daily） */
   daily: {

@@ -671,6 +671,7 @@ describe("外部サービス（中継の量）", () => {
     expect(by.study).toMatchObject({ minutes: 1, bytes: 500_000 });
     expect(by.lesson).toMatchObject({ minutes: 0, bytes: 0 });
     expect(v.daily).toMatchObject({ configured: false, minutes: 0, freeMinutes: 10_000 });
+    expect(v.attachments).toMatchObject({ enabled: false, freeGB: 10, storedBytes: 0, month: { files: 0, bytes: 0 } });
     // 前の月は 0
     const prev = (await app.inject({ method: "GET", url: "/api/admin/external?month=2026-11", headers: { cookie: `sid=${await sid(ADMIN.code)}` } })).json();
     expect(prev.turn.bytes).toBe(0);
@@ -680,5 +681,26 @@ describe("外部サービス（中継の量）", () => {
     expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("101")}` } })).statusCode).toBe(403);
     await db.user.update({ where: { id: ids.t1 }, data: { isAdmin: true } });
     expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("101")}` } })).statusCode).toBe(200);
+  });
+});
+
+describe("外部サービス（添付の画像・PDF）", () => {
+  it("いま置いている画像・PDF の数と量、その月に置いた数を出す（消したものは数えない）", async () => {
+    clock.set(at("2026-12-15", "16:00"));
+    const mk = (fileName: string, contentType: string, size: number, createdAt: Date, deletedAt: Date | null = null) =>
+      db.attachment.create({ data: { storageKey: `k-${fileName}`, fileName, contentType, size, createdAt, deletedAt, uploaderId: ids.s1 } });
+    await mk("a.png", "image/png", 1000, at("2026-12-10", "10:00"));
+    await mk("b.jpg", "image/jpeg", 2000, at("2026-11-30", "10:00"));
+    await mk("c.pdf", "application/pdf", 5000, at("2026-12-11", "10:00"));
+    await mk("d.pdf", "application/pdf", 7000, at("2026-12-01", "10:00"), at("2026-12-12", "10:00"));
+    const v = (await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid(ADMIN.code)}` } })).json();
+    expect(v.attachments.storedBytes).toBe(8000);
+    expect(v.attachments.kinds).toEqual([
+      { kind: "image", label: "画像", files: 2, bytes: 3000 },
+      { kind: "pdf", label: "PDF", files: 1, bytes: 5000 },
+    ]);
+    expect(v.attachments.month).toEqual({ files: 3, bytes: 13000 });
+    const nov = (await app.inject({ method: "GET", url: "/api/admin/external?month=2026-11", headers: { cookie: `sid=${await sid(ADMIN.code)}` } })).json();
+    expect(nov.attachments.month).toEqual({ files: 1, bytes: 2000 });
   });
 });

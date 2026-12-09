@@ -16,6 +16,6 @@ export const externalRoutes =
       const now = ctx.clock();
       const q = req.query.month;
       const month = q && MONTH_RE.test(q) ? q : jstMonthKey(now);
-      return externalServicesView(ctx.db, { ice: ctx.ice, daily: ctx.daily }, month, now);
+      return externalServicesView(ctx.db, { ice: ctx.ice, daily: ctx.daily, store: ctx.store }, month, now);
     });
   };

@@ -2,6 +2,7 @@
  * 管理画面「外部サービス」: 無料枠のある外部サービスを、月ごとにどれだけ使ったかの目安。
  * - 通話の中継（Cloudflare TURN）: P2P でつながらなかった通話（リフレクションのルーム・自習室の会話・会議室）
  * - 特別授業のビデオ通話（Daily）
+ * - 添付（画像・PDF）の置き場所（Cloudflare R2）
  * 管理者権限を持つ講師・塾長・システム管理者に見せる（2026-12-09 ユーザーの指示）
  */
 import { useCallback, useEffect, useState } from "react";
@@ -96,6 +97,47 @@ export function ExternalPage() {
         </table>
         <p className="mt-2 text-xs text-slate-500">
           各端末が「中継でつながっていた時間・量」を30秒ごとに知らせた合計です（人ごとの延べ。2人とも中継なら2人分）。正確な量は Cloudflare のダッシュボードで確かめてください。
+        </p>
+      </Card>
+
+      <Card>
+        <h2 className="font-bold">添付の画像・PDF（Cloudflare R2）</h2>
+        <p className="mt-1 text-xs text-slate-500">質問・回答・チャットに付けた画像・PDF の置き場所です。無料枠は保存 {v.attachments.freeGB}GB です。上限と保存しておく日数は「曜日・時間・締め切り」の「添付（画像・PDF）」で変えられます。</p>
+        {!v.attachments.enabled && (
+          <div className="mt-2">
+            <Notice kind="info">保存先（Cloudflare R2）が設定されていないため、いまは添付を使えません。手順は docs/r2-setup.md にあります。</Notice>
+          </div>
+        )}
+        <div className="mt-3 flex items-center justify-between text-sm">
+          <span className="font-semibold">いま置いている量</span>
+          <span>
+            {fmtBytes(v.attachments.storedBytes)} / {v.attachments.storageLimitMB.toLocaleString()}MB（アプリの上限）
+          </span>
+        </div>
+        <Meter value={v.attachments.storedBytes} max={v.attachments.storageLimitMB * 1024 ** 2} />
+        <table className="mt-3 w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+              <th className="py-1 font-medium">種類</th>
+              <th className="py-1 text-right font-medium">ファイルの数</th>
+              <th className="py-1 text-right font-medium">量</th>
+            </tr>
+          </thead>
+          <tbody>
+            {v.attachments.kinds.map((k) => (
+              <tr key={k.kind} className="border-b border-slate-100">
+                <td className="py-1.5">{k.label}</td>
+                <td className="py-1.5 text-right">{k.files.toLocaleString()}件</td>
+                <td className="py-1.5 text-right">{fmtBytes(k.bytes)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-sm">
+          {v.month.replace("-", "年")}月に置いたファイル: {v.attachments.month.files.toLocaleString()}件（{fmtBytes(v.attachments.month.bytes)}）
+        </p>
+        <p className="mt-1 text-xs text-slate-500">
+          今月のファイルの上限: {v.attachments.monthlyFiles.toLocaleString()} / {v.attachments.monthlyFileLimit.toLocaleString()}件。保存期間を過ぎたファイルは自動で消すので、「いま置いている量」は消した分を含みません。
         </p>
       </Card>
 
