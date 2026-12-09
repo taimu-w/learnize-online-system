@@ -8,6 +8,7 @@ import { formatDateTime } from "../format";
 import { Card, Notice, SmallButton } from "../ui";
 import type { MySpecialDto } from "../../shared/special-types";
 import { jstHHMM } from "../../shared/time";
+import { StarIcon, VideoIcon } from "../icons";
 
 /** ホーム: 自分の特別授業（無ければ何も出さない）。生徒は始まる前まで欠席を連絡できる */
 export function MySpecialsSection({ role }: { role: "STUDENT" | "TEACHER" }) {
@@ -52,7 +53,8 @@ export function MySpecialsSection({ role }: { role: "STUDENT" | "TEACHER" }) {
                   {jstHHMM(l.startAt)}〜{jstHHMM(l.endAt)}
                 </div>
                 <div className="text-sm">
-                  ⭐ {l.title}
+                  <StarIcon className="mr-1 inline align-[-2px] text-violet-600" />
+                  {l.title}
                   {l.subjectName && <span className="ml-2 text-slate-500">{l.subjectName}</span>}
                 </div>
               </div>
@@ -75,7 +77,7 @@ export function MySpecialsSection({ role }: { role: "STUDENT" | "TEACHER" }) {
               <div className="mt-3">
                 {l.room.state === "open" ? (
                   <Link to={`/special/${l.id}`} className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 font-bold text-white hover:bg-violet-700">
-                    🎥 特別授業のルームに入る
+                    <VideoIcon className="text-xl" /> 特別授業のルームに入る
                   </Link>
                 ) : (
                   <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">ルームには {jstHHMM(l.room.opensAt)} から入れます</p>

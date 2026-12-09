@@ -4,24 +4,25 @@
  * 文字と画像は OneNote のように好きな場所に置ける（文字はその場で打つ。画像は貼り付け・ドロップ・ファイルを選ぶ）。
  * 内容は保存しない（ルームが閉じると消える、仕様）。座標は論理座標（WB_WIDTH × WB_HEIGHT）
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type SVGProps } from "react";
 import { MathText } from "../MathText";
 import { drawItem, moveItem, newId } from "./whiteboard-draw";
 import { imageFiles, imageToDataUrl } from "./whiteboard-image";
 import { hitItem, WB_COLORS, WB_HEIGHT, WB_MAX_POINTS, WB_MAX_TEXT, WB_WIDTH, type WbBoard, type WbImage, type WbItem, type WbOp, type WbText } from "../../shared/whiteboard";
+import { ArrowIcon, EllipseIcon, EraserIcon, ExpandIcon, HighlighterIcon, ImageIcon, LineIcon, MoveIcon, PenIcon, RectIcon, TextIcon, TrashIcon, UndoIcon } from "../icons";
 
 export type WbTool = "pen" | "marker" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "move";
 
-const TOOLS: { tool: WbTool; label: string; icon: string }[] = [
-  { tool: "pen", label: "ペン", icon: "✏️" },
-  { tool: "marker", label: "蛍光ペン", icon: "🖍️" },
-  { tool: "eraser", label: "消しゴム", icon: "🧽" },
-  { tool: "line", label: "直線", icon: "／" },
-  { tool: "arrow", label: "矢印", icon: "↗" },
-  { tool: "rect", label: "四角", icon: "▭" },
-  { tool: "ellipse", label: "円", icon: "◯" },
-  { tool: "text", label: "文字・数式", icon: "T" },
-  { tool: "move", label: "選択・移動（ダブルクリックで文字）", icon: "✋" },
+const TOOLS: { tool: WbTool; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
+  { tool: "pen", label: "ペン", icon: PenIcon },
+  { tool: "marker", label: "蛍光ペン", icon: HighlighterIcon },
+  { tool: "eraser", label: "消しゴム", icon: EraserIcon },
+  { tool: "line", label: "直線", icon: LineIcon },
+  { tool: "arrow", label: "矢印", icon: ArrowIcon },
+  { tool: "rect", label: "四角", icon: RectIcon },
+  { tool: "ellipse", label: "円", icon: EllipseIcon },
+  { tool: "text", label: "文字・数式", icon: TextIcon },
+  { tool: "move", label: "選択・移動（ダブルクリックで文字）", icon: MoveIcon },
 ];
 
 const WIDTHS = [2, 4, 8, 16];
@@ -503,9 +504,9 @@ export function Whiteboard({
               commitText();
               setTool(t.tool);
             }}
-            className={`h-8 min-w-8 rounded-lg px-1.5 font-semibold ${tool === t.tool ? "bg-sky-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+            className={`flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-lg ${tool === t.tool ? "bg-sky-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
           >
-            {t.icon}
+            <t.icon />
           </button>
         ))}
         <button
@@ -513,9 +514,9 @@ export function Whiteboard({
           title="画像を置く（Ctrl+V で貼り付け・ドロップもできます）"
           aria-label="画像を置く"
           onClick={() => fileRef.current?.click()}
-          className="h-8 min-w-8 rounded-lg px-1.5 text-slate-700 hover:bg-slate-100"
+          className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-lg text-slate-700 hover:bg-slate-100"
         >
-          🖼️
+          <ImageIcon />
         </button>
         <input
           ref={fileRef}
@@ -549,11 +550,11 @@ export function Whiteboard({
           palette
         )}
         <span className="mx-1 h-6 w-px bg-slate-200" />
-        <button type="button" onClick={undo} disabled={undoStack.length === 0} className="h-8 rounded-lg px-2 text-slate-700 hover:bg-slate-100 disabled:opacity-40" title="元に戻す（Ctrl+Z）">
-          ↶ 戻す
+        <button type="button" onClick={undo} disabled={undoStack.length === 0} className="flex h-8 items-center gap-1 rounded-lg px-2 text-slate-700 hover:bg-slate-100 disabled:opacity-40" title="元に戻す（Ctrl+Z）">
+          <UndoIcon /> 戻す
         </button>
-        <button type="button" onClick={clearPage} className="h-8 rounded-lg px-2 text-slate-700 hover:bg-slate-100" title="このページを全部消す">
-          🗑 全消し
+        <button type="button" onClick={clearPage} className="flex h-8 items-center gap-1 rounded-lg px-2 text-slate-700 hover:bg-slate-100" title="このページを全部消す">
+          <TrashIcon /> 全消し
         </button>
         <label className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-slate-600 hover:bg-slate-100">
           <input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} />
@@ -590,10 +591,10 @@ export function Whiteboard({
             <button
               type="button"
               onClick={onToggleLarge}
-              className="h-8 rounded-lg bg-slate-100 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+              className="flex h-8 items-center gap-1 rounded-lg bg-slate-100 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
               title="ホワイトボードを画面いっぱいに大きく表示する（ビデオやボタンを隠す）"
             >
-              ⛶ 大きく表示
+              <ExpandIcon className="text-sm" /> 大きく表示
             </button>
           )}
         </span>
@@ -674,12 +675,12 @@ export function Whiteboard({
                 {!draft && (
                   <button
                     type="button"
-                    className="absolute rounded-md bg-white px-2 py-0.5 text-xs text-red-700 shadow ring-1 ring-slate-300 hover:bg-red-50"
+                    className="absolute flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-xs text-red-700 shadow ring-1 ring-slate-300 hover:bg-red-50"
                     style={{ left: v.x * scale, top: Math.max(0, v.y * scale - 26) }}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={removeSelected}
                   >
-                    🗑 画像を消す
+                    <TrashIcon /> 画像を消す
                   </button>
                 )}
               </>

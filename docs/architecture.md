@@ -79,6 +79,13 @@ API（src/server/routes/*.ts, Fastify）   … 入力の確認・権限・応答
 | `usePolling(fn, ms, enabled)` | `web/usePolling.ts` | 一定の間隔で読み直す（タブが隠れているあいだは止める） |
 | `homePath(role, adminPath?)` | `web/auth.tsx` | 役割ごとのホーム（ルームから戻る先など） |
 | `ControlButton`・`ReactionPicker` など | `web/room/media-ui.tsx` | ルーム・自習室で共通の部品 |
+| `HomeIcon`・`MicIcon` など | `web/icons.tsx` | 線のアイコン（SVG）。画面に絵文字は使わず、これを使う（2026-12-09、ユーザーの指示） |
+
+画面の幅（2026-12-09、ユーザーの指示: 講師・生徒が PC・タブレットでもきれいに見えるように）:
+
+- 生徒・講師の画面はスマホ・タブレット・PC のどれでも使う。Tailwind の `md`（768px）を境に、スマホは下のナビ、タブレット・PC は左のメニュー（`pages/HomeLayout.tsx`）
+- 管理者の画面は `lg`（1024px）から左のメニュー。それより狭いときは左上のボタンで開く（`pages/admin/AdminLayout.tsx`）
+- 横に広い表は `overflow-x-auto` の枠に入れ、grid の列は `minmax(0,1fr)` にする（中身に押されて画面の外にはみ出さないように）
 
 画面のファイルの分け方:
 

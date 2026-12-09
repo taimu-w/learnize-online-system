@@ -9,6 +9,7 @@ import { api } from "../api";
 import { usePolling } from "../usePolling";
 import type { MeetingSummary } from "../../shared/room-types";
 import { ROLE_LABEL } from "../../shared/roles";
+import { BuildingIcon } from "../icons";
 
 /** 一覧を読み直す間隔 */
 const MEETINGS_POLL_MS = 5_000;
@@ -65,7 +66,7 @@ export function MeetingPanel({ minutes, maxPeople, onClose }: { minutes: number;
           list.map((m) => (
             <div key={m.id} className="rounded-lg border border-slate-200 p-2">
               <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold">🏢 {m.name}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold"><BuildingIcon className="mr-1 inline align-[-2px]" />{m.name}</span>
                 <span className={`shrink-0 text-xs ${m.full ? "text-red-600" : "text-slate-500"}`}>
                   {m.people.length}/{m.maxPeople}人
                 </span>

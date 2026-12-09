@@ -14,6 +14,7 @@ import { jstHHMM } from "../../shared/time";
 import { usePolling } from "../usePolling";
 import { Preview } from "../lesson-room/Preview";
 import { RoomCall } from "../lesson-room/RoomCall";
+import { BuildingIcon } from "../icons";
 
 export function MeetingRoomPage() {
   const { id = "" } = useParams();
@@ -76,7 +77,7 @@ export function MeetingRoomPage() {
         {view && (
           <>
             <div className="rounded-2xl bg-slate-800 p-4">
-              <div className="text-2xl font-bold">🏢 {view.name}</div>
+              <div className="text-2xl font-bold"><BuildingIcon className="mr-1.5 inline align-[-3px]" />{view.name}</div>
               <div className="mt-1 text-sm text-slate-300">
                 作った人: {view.createdByName}　{view.maxPeople}人まで・1人{view.minutes}分まで
               </div>

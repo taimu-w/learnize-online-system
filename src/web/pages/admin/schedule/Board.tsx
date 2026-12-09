@@ -8,6 +8,7 @@ import type { BoardLesson, ScheduleBoard } from "../../../../shared/schedule-typ
 import type { SlotDto } from "../../../../shared/submission-types";
 import { freeStudents, freeTeachers, inSlot, isActive, needyStudentIds, offSlotTime, teachersOfStudent, type Labels } from "./helpers";
 import type { Focus, ViewMode } from "./types";
+import { WarnIcon } from "../../../icons";
 
 /** 週の予定表。focus で講師・生徒を絞ると、その人の空きに色を付ける */
 export function Board({
@@ -161,12 +162,12 @@ function LessonChip({ l, L, time, highlight, onClick }: { l: BoardLesson; L: Lab
       type="button"
       disabled={!on}
       onClick={onClick}
-      title={[`${time ? `${time} ` : ""}${L.full(l.studentId)} / ${L.full(l.subjectId)} / 講師 ${L.full(l.teacherId)}`, ...l.warnings.map((w) => `⚠ ${w}`)].join("\n")}
+      title={[`${time ? `${time} ` : ""}${L.full(l.studentId)} / ${L.full(l.subjectId)} / 講師 ${L.full(l.teacherId)}`, ...l.warnings.map((w) => `注意: ${w}`)].join("\n")}
       className={`block w-full rounded-md border-l-4 px-1.5 py-1 text-left ${L.color(l.teacherId).bar} ${frame} ${highlight ? "shadow-md ring-2 ring-sky-500" : ""}`}
     >
       {time && <div className="truncate text-[10px] font-semibold text-sky-700">{time}</div>}
       <div className="truncate font-semibold">
-        {l.warnings.length > 0 && <span className="text-amber-600">⚠ </span>}
+        {l.warnings.length > 0 && <WarnIcon className="mr-0.5 inline align-[-2px] text-amber-600" aria-label="注意" role="img" />}
         {L.student(l.studentId)}
       </div>
       <div className="truncate text-[11px] text-slate-600">

@@ -17,6 +17,7 @@ import {
 import type { AvatarDto } from "../../shared/room-types";
 import type { Dir } from "../../shared/study-map";
 import { avatarSprite, SPRITE_H, SPRITE_W, walkPose, type Pose } from "./pixel-avatar";
+import { ShuffleIcon } from "../icons";
 
 /** 見た目だけを取り出す */
 export const lookOf = (a: AvatarLook): AvatarLook => ({
@@ -164,8 +165,8 @@ export function AvatarEditor({ initial, onSaved }: { initial: AvatarDto; onSaved
         <div className="min-w-0 flex-1">
           <div className="text-sm font-bold">アバター</div>
           <div className="mb-2 text-xs text-slate-500">自習室で「{name}」と出ます</div>
-          <button type="button" onClick={() => setA({ ...a, ...randomLook() })} className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200">
-            🎲 おまかせ
+          <button type="button" onClick={() => setA({ ...a, ...randomLook() })} className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200">
+            <ShuffleIcon /> おまかせ
           </button>
         </div>
       </div>

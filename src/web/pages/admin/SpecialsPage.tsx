@@ -8,6 +8,7 @@ import { formatDateTime } from "../../format";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import type { AdminSpecialDto, AdminSpecialView, SpecialInput } from "../../../shared/special-types";
 import { jstHHMM, toJst } from "../../../shared/time";
+import { StarIcon } from "../../icons";
 
 const emptyForm = (today: string): SpecialInput => ({ title: "", subjectId: null, date: today, start: "19:00", end: "20:00", teacherId: "", studentIds: [], note: "" });
 const toForm = (l: AdminSpecialDto): SpecialInput => ({
@@ -99,7 +100,8 @@ export function SpecialsPage() {
                   {formatDateTime(l.startAt)}〜{jstHHMM(l.endAt)}
                 </div>
                 <div className="text-lg font-bold">
-                  ⭐ {l.title}
+                  <StarIcon className="mr-1 inline align-[-3px] text-violet-600" />
+                  {l.title}
                   {l.subjectName && <span className="ml-2 text-sm font-normal text-slate-500">{l.subjectName}</span>}
                 </div>
                 <div className="text-sm">講師: {l.teacherName}</div>

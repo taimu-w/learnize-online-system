@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { formatDateTime, formatWeek } from "../format";
-import { CheckIcon, ChevronRightIcon } from "../icons";
+import { CheckIcon, ChevronRightIcon, VideoIcon } from "../icons";
 import { Card, Notice, SmallButton, useFlash } from "../ui";
 import { MathText } from "../MathText";
 import { MySpecialsSection } from "./MySpecialsSection";
@@ -94,7 +94,7 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
                     <div className="mt-3">
                       {l.room.state === "open" ? (
                         <Link to={`/room/${l.id}`} className="flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 font-bold text-white hover:bg-sky-700">
-                          🎥 ルームに入る
+                          <VideoIcon className="text-xl" /> ルームに入る
                         </Link>
                       ) : (
                         <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">ルームには {jstHHMM(l.room.opensAt)} から入れます</p>

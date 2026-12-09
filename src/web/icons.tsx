@@ -66,3 +66,39 @@ export const VideoIcon = (p: P) => <Icon {...p} paths={["M3 7h12v10H3z", "M15 10
 export const DoorIcon = (p: P) => <Icon {...p} paths={["M5 21V3h11v18", "M3 21h18", "M13 12h.01"]} />;
 export const AvatarSpaceIcon = (p: P) => <Icon {...p} paths={["M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M17 13a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", "M2 20a6 6 0 0 1 12 0", "M14 20a4 4 0 0 1 8 0"]} />;
 export const CloudIcon = (p: P) => <Icon {...p} paths="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z" />;
+/** 会議室（自習室の中の部屋） */
+export const BuildingIcon = (p: P) => <Icon {...p} paths={["M4 21V4h11v17", "M15 9h5v12", "M2 21h20", "M8 8h3", "M8 12h3", "M8 16h3"]} />;
+
+// ── ルーム・ホワイトボード・自習室で使うアイコン（絵文字の代わり） ──
+const SLASH = "M3 3l18 18";
+const MIC = ["M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M5 11a7 7 0 0 0 14 0", "M12 18v3"];
+export const MicIcon = (p: P) => <Icon {...p} paths={MIC} />;
+/** 線の形（24×24）。自習室のキャンバスに描くときも使う */
+export const MIC_OFF_PATHS = [...MIC, SLASH];
+export const MicOffIcon = (p: P) => <Icon {...p} paths={MIC_OFF_PATHS} />;
+export const VideoOffIcon = (p: P) => <Icon {...p} paths={["M3 7h12v10H3z", "M15 10l6-3v10l-6-3", SLASH]} />;
+export const ScreenIcon = (p: P) => <Icon {...p} paths={["M3 4h18v12H3z", "M8 20h8", "M12 16v4"]} />;
+export const SmileIcon = (p: P) => <Icon {...p} paths={["M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "M8 14.5s1.5 2 4 2 4-2 4-2", "M9 9.5h.01", "M15 9.5h.01"]} />;
+/** 話さない（音を出さない） */
+export const QUIET_PATHS = ["M11 5 6 9H3v6h3l5 4V5z", "M22 9l-6 6", "M16 9l6 6"];
+export const QuietIcon = (p: P) => <Icon {...p} paths={QUIET_PATHS} />;
+export const MapIcon = (p: P) => <Icon {...p} paths={["M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z", "M9 4v14", "M15 6v14"]} />;
+export const StarIcon = (p: P) => <Icon {...p} paths={["M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"]} />;
+export const PaperclipIcon = (p: P) => <Icon {...p} paths={["M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1L13.3 4a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15 7.1"]} />;
+export const ShuffleIcon = (p: P) => <Icon {...p} paths={["M16 3h5v5", "M4 20 21 3", "M21 16v5h-5", "M15 15l6 6", "M4 4l5 5"]} />;
+export const WarnIcon = (p: P) => <Icon {...p} paths={["M12 3.5 21.5 20h-19z", "M12 10v4.5", "M12 17.5h.01"]} />;
+export const TrashIcon = (p: P) => <Icon {...p} paths={["M4 7h16", "M10 11v6", "M14 11v6", "M6 7l1 13h10l1-13", "M9 7V4h6v3"]} />;
+export const UndoIcon = (p: P) => <Icon {...p} paths={["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"]} />;
+export const ExpandIcon = (p: P) => <Icon {...p} paths={["M4 9V4h5", "M20 9V4h-5", "M4 15v5h5", "M20 15v5h-5"]} />;
+export const ShrinkIcon = (p: P) => <Icon {...p} paths={["M9 4v5H4", "M15 4v5h5", "M9 20v-5H4", "M15 20v-5h5"]} />;
+export const ImageIcon = (p: P) => <Icon {...p} paths={["M4 5h16v14H4z", "M4 16l5-5 4 4 2.5-2.5L20 17", "M16.5 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"]} />;
+export const PenIcon = EditIcon;
+export const HighlighterIcon = (p: P) => <Icon {...p} paths={["M9 11 3.5 16.5V20h7l2-2", "M21 11.5 16.5 16a2 2 0 0 1-2.8 0l-4.7-4.7a2 2 0 0 1 0-2.8L13.5 4"]} />;
+export const EraserIcon = (p: P) => <Icon {...p} paths={["M20 20H9l-5-5a2 2 0 0 1 0-2.8L12.2 4a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8L10.5 20", "M7.5 9.5l7 7"]} />;
+export const LineIcon = (p: P) => <Icon {...p} paths={["M5 19 19 5"]} />;
+export const ArrowIcon = (p: P) => <Icon {...p} paths={["M5 19 19 5", "M9 5h10v10"]} />;
+export const RectIcon = (p: P) => <Icon {...p} paths={["M4 6h16v12H4z"]} />;
+export const EllipseIcon = (p: P) => <Icon {...p} paths={["M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0z"]} />;
+export const TextIcon = (p: P) => <Icon {...p} paths={["M5 7V4h14v3", "M12 4v16", "M9 20h6"]} />;
+/** 選択・移動 */
+export const MoveIcon = (p: P) => <Icon {...p} paths={["M12 3v18", "M3 12h18", "M9 6l3-3 3 3", "M9 18l3 3 3-3", "M6 9l-3 3 3 3", "M18 9l3 3-3 3"]} />;

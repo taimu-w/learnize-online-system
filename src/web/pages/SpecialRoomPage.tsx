@@ -13,6 +13,7 @@ import type { SpecialJoinResult, SpecialRoomView } from "../../shared/special-ty
 import { ROLE_LABEL, type Role } from "../../shared/roles";
 import { jstHHMM } from "../../shared/time";
 import { usePolling } from "../usePolling";
+import { StarIcon, VideoIcon } from "../icons";
 
 const HEARTBEAT_MS = 30_000;
 const backPath = (role: Role) => homePath(role, "/admin/specials");
@@ -79,7 +80,10 @@ export function SpecialRoomPage() {
       <div className="flex h-[100dvh] flex-col bg-slate-900">
         <div className="flex items-center justify-between gap-2 px-3 py-2 text-white">
           <div className="min-w-0 truncate text-sm">
-            <span className="font-bold">⭐ {view?.title ?? "特別授業"}</span>
+            <span className="font-bold">
+              <StarIcon className="mr-1 inline align-[-2px] text-violet-300" />
+              {view?.title ?? "特別授業"}
+            </span>
             {view && (
               <span className="ml-2 text-slate-300">
                 {jstHHMM(view.startAt)}〜{jstHHMM(view.endAt)}
@@ -137,9 +141,10 @@ export function SpecialRoomPage() {
               <button
                 disabled={joining}
                 onClick={join}
-                className="w-full rounded-xl bg-violet-600 px-4 py-3 font-bold text-white hover:bg-violet-700 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 font-bold text-white hover:bg-violet-700 disabled:opacity-50"
               >
-                {joining ? "準備しています…" : "🎥 ルームに入る"}
+                {!joining && <VideoIcon className="text-xl" />}
+                {joining ? "準備しています…" : "ルームに入る"}
               </button>
             )}
           </div>

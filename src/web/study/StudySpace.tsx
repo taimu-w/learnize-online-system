@@ -14,6 +14,7 @@ import { doorAt, easeOthers, MOVE_KEYS, moveSelf, pointerTarget, talkVolume, wal
 import { useStudyRoom } from "./useStudyRoom";
 import { PeoplePanel } from "./PeoplePanel";
 import { MeetingPanel } from "./MeetingPanel";
+import { BuildingIcon, ChatIcon, DoorIcon, MapIcon, MicIcon, MicOffIcon, QuietIcon, UsersIcon } from "../icons";
 
 /** 位置をサーバーに送る間隔の下限（1秒に8回まで） */
 const MOVE_SEND_MS = 125;
@@ -201,7 +202,7 @@ export function StudySpace({ view, initialMic, onEnd }: { view: StudySpaceView; 
               −
             </button>
             <button type="button" aria-pressed={showMap} aria-label="小さな地図" onClick={() => setShowMap(!showMap)} className={`h-9 w-9 rounded-lg text-base ring-1 ring-white/10 ${showMap ? "bg-sky-600 text-white" : "bg-slate-800/80 text-white hover:bg-slate-700"}`}>
-              🗺️
+              <MapIcon className="mx-auto" />
             </button>
           </div>
           <p className="pointer-events-none absolute bottom-2 left-2 hidden rounded bg-black/40 px-2 py-1 text-[11px] text-white/80 sm:block">クリックした場所へ歩く・いすをクリックで座る（PC は矢印キー・WASD も）</p>
@@ -211,12 +212,12 @@ export function StudySpace({ view, initialMic, onEnd }: { view: StudySpaceView; 
       </div>
       <footer className="flex items-center justify-center gap-1.5 border-t border-slate-800 px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
         <ControlButton on={room.mic} onClick={room.toggleMic} label={room.mic ? "マイク" : "ミュート中"}>
-          {room.mic ? "🎙️" : "🔇"}
+          {room.mic ? <MicIcon /> : <MicOffIcon />}
         </ControlButton>
         <ControlButton on={!quiet} onClick={() => setQuiet(!quiet)} label={quiet ? "話さない" : "話せる"}>
-          {quiet ? "🤫" : "💬"}
+          {quiet ? <QuietIcon /> : <ChatIcon />}
         </ControlButton>
-        <ReactionPicker emojis={STUDY_REACTIONS} icon="👋" onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
+        <ReactionPicker emojis={STUDY_REACTIONS} onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
         <ControlButton
           on={panel}
           onClick={() => {
@@ -225,7 +226,7 @@ export function StudySpace({ view, initialMic, onEnd }: { view: StudySpaceView; 
           }}
           label="いる人"
         >
-          👥
+          <UsersIcon />
         </ControlButton>
         <ControlButton
           on={meetingPanel}
@@ -235,10 +236,10 @@ export function StudySpace({ view, initialMic, onEnd }: { view: StudySpaceView; 
           }}
           label="会議室"
         >
-          🏢
+          <BuildingIcon />
         </ControlButton>
         <ControlButton danger onClick={() => onEnd("自習室から出ました。おつかれさまでした")} label="出る">
-          🚪
+          <DoorIcon />
         </ControlButton>
       </footer>
     </div>

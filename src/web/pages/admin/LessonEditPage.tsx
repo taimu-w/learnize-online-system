@@ -160,7 +160,7 @@ function Editor({ b, lesson, initial }: { b: ScheduleBoard; lesson?: BoardLesson
         )}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
         <Card>
           <div className="space-y-4">
             <label className="block text-sm">

@@ -10,6 +10,7 @@ import { addDays, jstHHMM, toJst } from "../../../shared/time";
 import { ROLE_LABEL } from "../../../shared/roles";
 import type { AdminRoomRow, AdminRoomsView } from "../../../shared/room-types";
 import { usePolling } from "../../usePolling";
+import { BuildingIcon } from "../../icons";
 
 function StateBadge({ r }: { r: AdminRoomRow }) {
   if (r.lessonStatus === "ABSENT") return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">欠席</span>;
@@ -79,7 +80,7 @@ export function RoomsPage() {
               <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-sm">
                 {v.meetings.map((m) => (
                   <li key={m.id} className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">🏢 {m.name}</span>
+                    <span className="font-semibold"><BuildingIcon className="mr-1 inline align-[-2px]" />{m.name}</span>
                     <span className="text-xs text-slate-500">
                       {m.people.length}/{m.maxPeople}人{m.people.length > 0 && `: ${m.people.map((p) => p.name).join("、")}`}
                     </span>

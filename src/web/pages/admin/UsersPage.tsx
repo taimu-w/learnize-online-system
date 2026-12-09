@@ -195,6 +195,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
           onCancel={() => setEditing(null)}
         />
       )}
+      <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
@@ -278,6 +279,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
           )}
         </tbody>
       </table>
+      </div>
     </Card>
   );
 }

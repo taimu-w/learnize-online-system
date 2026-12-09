@@ -245,3 +245,50 @@ describe("授業の時間帯を枠にとらわれず決める", () => {
     expect(b.lessons.some((l) => l.studentId === ids.s1 && l.subjectId === ids.math && l.startAt === TUE17)).toBe(true);
   });
 });
+
+describe("特別授業との重なり（Q47 案B）", () => {
+  const special = (o: { teacherId: string; studentIds: string[]; cancelled?: boolean; absent?: string[] }) =>
+    db.specialLesson.create({
+      data: {
+        title: "冬期講習",
+        startAt: new Date(MON17),
+        endAt: new Date(MON1730),
+        teacherId: o.teacherId,
+        cancelledAt: o.cancelled ? new Date() : null,
+        students: { create: o.studentIds.map((studentId) => ({ studentId, absenceReportedAt: o.absent?.includes(studentId) ? new Date() : null })) },
+      },
+    });
+  const lessonsOf = async () => (await board()).lessons.map((l) => `${l.studentId}|${l.subjectId}|${l.startAt}`);
+
+  it("自動調整は、特別授業の講師・生徒をその時間の枠に入れない", async () => {
+    // 講師2の月17:00は特別授業 → 生徒1の英語（講師2の月17:00だけ）は取れない
+    await special({ teacherId: ids.t2, studentIds: [ids.s2] });
+    expect((await admin("POST", "/api/admin/schedule/run", { weekStart: WEEK })).statusCode).toBe(200);
+    const b = await board();
+    expect(b.lessons.some((l) => l.teacherId === ids.t2)).toBe(false);
+    expect(b.unmet).toContainEqual({ studentId: ids.s1, subjectId: ids.eng });
+  });
+
+  it("生徒の特別授業の時間にも入れない。取り消した特別授業・欠席の連絡をした生徒はふさがない", async () => {
+    await special({ teacherId: ids.t1, studentIds: [ids.s1] });
+    await admin("POST", "/api/admin/schedule/run", { weekStart: WEEK });
+    expect((await lessonsOf()).some((k) => k.startsWith(ids.s1) && k.endsWith(MON17))).toBe(false);
+
+    await db.specialLesson.deleteMany();
+    await special({ teacherId: ids.t1, studentIds: [ids.s1], cancelled: true });
+    await special({ teacherId: ids.t1, studentIds: [ids.s1], absent: [ids.s1] });
+    await admin("POST", "/api/admin/schedule/run", { weekStart: WEEK });
+    // 講師1は欠席の連絡がある特別授業でも講師なのでふさがるが、生徒1はふさがらない（講師2の英語が月17:00に入る）
+    expect(await lessonsOf()).toContain(`${ids.s1}|${ids.eng}|${MON17}`);
+  });
+
+  it("手で入れるときは、重なっていても保存でき、警告が出る", async () => {
+    await special({ teacherId: ids.t1, studentIds: [ids.s1] });
+    const r = await admin("POST", "/api/admin/lessons", draft({}));
+    expect(r.statusCode).toBe(200);
+    expect(r.json().warnings).toEqual(expect.arrayContaining(["講師はこの時間に特別授業「冬期講習」があります", "生徒はこの時間に特別授業「冬期講習」があります"]));
+    // 重ならない時間なら出ない
+    const ok = (await admin("POST", "/api/admin/lessons/check", draft({ startAt: TUE17 }))).json() as LessonCheck;
+    expect(ok.warnings.some((w) => w.includes("特別授業"))).toBe(false);
+  });
+});

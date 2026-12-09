@@ -41,8 +41,9 @@ export function userNav(role: "STUDENT" | "TEACHER", isAdmin = false): NavItem[]
 const matches = (pathname: string, i: NavItem) => (i.end ? pathname === i.to : pathname === i.to || pathname.startsWith(`${i.to}/`));
 
 /**
- * 生徒・講師の画面の枠（スマホ前提）。
- * 上は画面の名前だけの細いバー。よく使う画面は画面の下に固定したナビ、それ以外（質問・勤怠・設定）は「メニュー」から開く。
+ * 生徒・講師の画面の枠。
+ * スマホ: 上は画面の名前だけの細いバー。よく使う画面は画面の下に固定したナビ、それ以外（質問・勤怠・設定）は「メニュー」から開く。
+ * タブレット・PC（md 以上）: 左に全部の画面を並べたメニューを出し、下のナビは出さない。中身は広めに使う。
  */
 export function HomeLayout() {
   const { me } = useAuth();
@@ -59,27 +60,64 @@ export function HomeLayout() {
   const settings = items.find((i) => i.to.endsWith("/settings"))!;
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-12 max-w-md items-center justify-between gap-2 px-4">
-          <h1 className="truncate text-base font-bold">{current?.title ?? ""}</h1>
-          <div className="flex shrink-0 items-center gap-1 text-xs text-slate-600">
+    <div className="min-h-screen bg-slate-50 md:flex">
+      {/* タブレット・PC の左のメニュー */}
+      <aside className="sticky top-0 hidden h-screen w-52 shrink-0 flex-col border-r border-slate-200 bg-white md:flex lg:w-60">
+        <div className="flex h-14 items-center border-b border-slate-200 px-4">
+          <span className="text-sm font-bold text-sky-800">生徒管理</span>
+        </div>
+        <nav aria-label="メニュー" className="flex-1 overflow-y-auto px-2 py-4">
+          <ul className="space-y-0.5">
+            {items.map((i) => (
+              <li key={i.to}>
+                <NavLink
+                  to={i.to}
+                  end={i.end}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${isActive ? "bg-sky-600 text-white" : "text-slate-700 hover:bg-slate-100"}`
+                  }
+                >
+                  <i.icon className="shrink-0 text-lg" />
+                  <span className="truncate">
+                    {i.title}
+                    {i.chat && <UnreadBadge count={unread} />}
+                  </span>
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-1">
             <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-800">{ROLE_LABEL[me.role]}</span>
             {me.isAdmin && <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">管理者</span>}
-            <span className="max-w-24 truncate">{fullName(me)}</span>
-            <Link to={settings.to} aria-label="設定" className="ml-1 rounded-full p-1.5 text-lg text-slate-500 hover:bg-slate-100">
-              <SettingsIcon />
-            </Link>
           </div>
+          <div className="mt-1 truncate text-sm text-slate-700">{fullName(me)}</div>
         </div>
-      </header>
+      </aside>
 
-      <main className="mx-auto max-w-md px-3 pb-28 pt-4">
-        <Outlet />
-      </main>
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
+          <div className="mx-auto flex h-12 max-w-md items-center justify-between gap-2 px-4 md:h-14 md:max-w-3xl md:px-6 xl:max-w-4xl">
+            <h1 className="truncate text-base font-bold md:text-lg">{current?.title ?? ""}</h1>
+            <div className="flex shrink-0 items-center gap-1 text-xs text-slate-600 md:hidden">
+              <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-800">{ROLE_LABEL[me.role]}</span>
+              {me.isAdmin && <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">管理者</span>}
+              <span className="max-w-24 truncate">{fullName(me)}</span>
+              <Link to={settings.to} aria-label="設定" className="ml-1 rounded-full p-1.5 text-lg text-slate-500 hover:bg-slate-100">
+                <SettingsIcon />
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-md px-3 pb-28 pt-4 md:max-w-3xl md:px-6 md:pb-10 md:pt-6 xl:max-w-4xl">
+          <Outlet />
+        </main>
+      </div>
 
       {menuOpen && (
-        <div className="fixed inset-0 z-30" role="dialog" aria-modal="true" aria-label="メニュー">
+        <div className="fixed inset-0 z-30 md:hidden" role="dialog" aria-modal="true" aria-label="メニュー">
           <button type="button" aria-label="メニューを閉じる" className="absolute inset-0 bg-slate-900/30" onClick={() => setMenuOpen(false)} />
           <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-3xl bg-white p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] shadow-xl">
             <div className="mb-3 flex items-center justify-between">
@@ -111,7 +149,7 @@ export function HomeLayout() {
         </div>
       )}
 
-      <nav aria-label="よく使う画面" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="よく使う画面" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
         <div className="mx-auto grid max-w-md grid-cols-5">
           {primary.map((i) => (
             <NavLink

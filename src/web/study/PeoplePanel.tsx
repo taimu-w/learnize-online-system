@@ -6,6 +6,7 @@ import { ROLE_LABEL } from "../../shared/roles";
 import type { PeerInfo } from "../../shared/realtime-types";
 import { AvatarFace } from "../room/AvatarParts";
 import { FALLBACK_LOOK, type Door } from "./scene";
+import { DoorIcon, MicOffIcon, QuietIcon } from "../icons";
 
 export function PeoplePanel({
   peers,
@@ -42,8 +43,8 @@ export function PeoplePanel({
               </span>
               {p.status && <span className="block truncate text-xs text-slate-500">{p.status}</span>}
             </span>
-            {p.quiet && <span title="話さない">🤫</span>}
-            {!p.media.mic && <span title="マイク オフ">🔇</span>}
+            {p.quiet && <QuietIcon className="shrink-0 text-slate-500" aria-label="話さない" role="img" />}
+            {!p.media.mic && <MicOffIcon className="shrink-0 text-slate-500" aria-label="マイク オフ" role="img" />}
           </li>
         ))}
       </ul>
@@ -58,7 +59,8 @@ export function PeoplePanel({
           <div className="mb-1 text-xs font-bold text-slate-600">あなたのルーム</div>
           {doors.map((d) => (
             <Link key={d.lessonId} to={`/room/${d.lessonId}`} className={`mb-1 block rounded-lg px-2 py-1.5 text-sm ${d.state === "open" ? "bg-emerald-50 text-emerald-800" : "pointer-events-none bg-slate-50 text-slate-400"}`}>
-              🚪 {d.label}
+              <DoorIcon className="mr-1 inline align-[-2px]" />
+              {d.label}
               {d.state !== "open" && "（まだ開いていません）"}
             </Link>
           ))}
