@@ -8,6 +8,7 @@ import "./index.css";
 import { AuthProvider, homePath, useAuth } from "./auth";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { EmailSetupPage } from "./pages/EmailSetupPage";
 import { HomeLayout } from "./pages/HomeLayout";
 import { StudentSubmitPage } from "./pages/StudentSubmitPage";
 import { TeacherShiftPage } from "./pages/TeacherShiftPage";
@@ -46,6 +47,8 @@ function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;
   if (!me) return <Navigate to="/login" replace />;
   if (me.role !== role) return <Navigate to={homePath(me.role)} replace />;
+  // メールアドレスがまだなら、最初にメール認証の画面へ
+  if (me.needsEmail) return <Navigate to="/setup-email" replace />;
   return <>{children}</>;
 }
 
@@ -55,6 +58,14 @@ function RequireAdmin({ children }: { children: ReactNode }) {
   if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;
   if (!me) return <Navigate to="/login" replace />;
   if (!me.isAdmin) return <Navigate to={homePath(me.role)} replace />;
+  if (me.needsEmail) return <Navigate to="/setup-email" replace />;
+  return <>{children}</>;
+}
+
+/** システム管理者（4桁）だけの画面（CSV取り込み） */
+function RequireSystemAdmin({ children }: { children: ReactNode }) {
+  const { me } = useAuth();
+  if (me?.role !== "ADMIN") return <Navigate to="/admin/users" replace />;
   return <>{children}</>;
 }
 
@@ -80,6 +91,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/" element={<Root />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/setup-email" element={<EmailSetupPage />} />
           <Route path="/room/:lessonId" element={<RequireLogin><LessonRoomPage /></RequireLogin>} />
           <Route path="/special/:id" element={<RequireLogin><SpecialRoomPage /></RequireLogin>} />
           <Route path="/study" element={<RequireLogin><StudySpacePage /></RequireLogin>} />
@@ -108,7 +120,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
             <Route index element={<Navigate to="/admin/schedule" replace />} />
             <Route path="users" element={<UsersPage />} />
-            <Route path="import" element={<ImportPage />} />
+            <Route path="import" element={<RequireSystemAdmin><ImportPage /></RequireSystemAdmin>} />
             <Route path="assignments" element={<AssignmentsPage />} />
             <Route path="subjects" element={<SubjectsPage />} />
             <Route path="settings" element={<SettingsPage />} />

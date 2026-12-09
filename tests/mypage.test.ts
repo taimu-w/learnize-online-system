@@ -223,3 +223,25 @@ describe("メールアドレスの変更（確認コード）", () => {
     expect((await app.inject({ method: "GET", url: "/api/me/profile", headers: { cookie } })).statusCode).toBe(403);
   });
 });
+
+describe("初回ログインのメールアドレスの登録", () => {
+  it("メールアドレスが無い人は needsEmail。確認コードで登録すると needsEmail でなくなる", async () => {
+    await db.user.update({ where: { id: ids.student.id }, data: { email: null } });
+    expect((await student("GET", "/api/auth/me")).json().needsEmail).toBe(true);
+    expect((await student("POST", "/api/me/email/start", { email: "first01@example.com" })).statusCode).toBe(200);
+    expect(mailer.sent.at(-1)!.to).toBe("first01@example.com");
+    expect((await student("POST", "/api/me/email/verify", { code: lastCode() })).statusCode).toBe(200);
+    expect((await student("GET", "/api/auth/me")).json().needsEmail).toBe(false);
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.student.id } })).email).toBe("first01@example.com");
+  });
+
+  it("メールを送れない（Gmail 未設定）ときは、確かめられないので needsEmail にしない", async () => {
+    await db.user.update({ where: { id: ids.student.id }, data: { email: null } });
+    const s = await userClient(appNoMail, "01");
+    expect((await s("GET", "/api/auth/me")).json().needsEmail).toBe(false);
+  });
+
+  it("メールアドレスがある人とシステム管理者は needsEmail でない", async () => {
+    expect((await student("GET", "/api/auth/me")).json().needsEmail).toBe(false);
+  });
+});

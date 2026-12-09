@@ -29,7 +29,8 @@ import {
   HomeIcon,
 } from "../../icons";
 
-type Item = { to: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; chat?: boolean };
+/** systemOnly: システム管理者（4桁）だけに出す */
+type Item = { to: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; chat?: boolean; systemOnly?: boolean };
 
 /** 管理者のメニュー。よく使うものを上に、設定は下にまとめる */
 export const ADMIN_NAV: { group: string; items: Item[] }[] = [
@@ -57,7 +58,7 @@ export const ADMIN_NAV: { group: string; items: Item[] }[] = [
     items: [
       { to: "/admin/users", label: "生徒・講師の一覧", icon: UsersIcon },
       { to: "/admin/assignments", label: "担当講師", icon: LinkIcon },
-      { to: "/admin/import", label: "CSV取り込み", icon: UploadIcon },
+      { to: "/admin/import", label: "CSV取り込み", icon: UploadIcon, systemOnly: true },
     ],
   },
   {
@@ -106,7 +107,7 @@ export function AdminLayout() {
           {!compact && <div className="mb-1 px-3 text-[11px] font-semibold tracking-wide text-slate-400">{g.group}</div>}
           {compact && <div className="mx-3 mb-2 border-t border-slate-200" />}
           <ul className="space-y-0.5">
-            {g.items.map((i) => (
+            {g.items.filter((i) => !i.systemOnly || me?.role === "ADMIN").map((i) => (
               <li key={i.to}>
                 <NavLink
                   to={i.to}

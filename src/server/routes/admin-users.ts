@@ -3,7 +3,7 @@
  */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { requireAdmin, type AppContext } from "../app.js";
+import { requireAdmin, requireSystemAdmin, type AppContext } from "../app.js";
 import { unlockUser } from "../auth/service.js";
 import { birthDateToYmd } from "../../shared/birthdate.js";
 import { normalizeInput, upsertUser, validateUserInput } from "../admin/users.js";
@@ -27,6 +27,19 @@ const UserBody = z.object({
   secondChoiceSchool: z.string().max(100).optional(),
   club: z.string().max(100).optional(),
   goal: z.string().max(1000).optional(),
+  isAdmin: z.boolean().optional(),
+});
+/**
+ * 手動の追加: 名前・ふりがな・IDだけ（2026-12-09 ユーザーの指示）。
+ * 生年月日とメールアドレスは本人が初回ログインで登録する。そのほか（学校など）はあとで「編集」から
+ */
+const NewUserBody = z.object({
+  role: z.enum(["STUDENT", "TEACHER"]),
+  loginCode: z.string(),
+  familyName: z.string(),
+  givenName: z.string(),
+  familyNameKana: z.string(),
+  givenNameKana: z.string(),
   isAdmin: z.boolean().optional(),
 });
 const ImportBody = z.object({ csv: z.string().max(1_000_000), commit: z.boolean() });
@@ -76,9 +89,9 @@ export const adminUserRoutes =
 
     // 手動登録
     app.post("/users", async (req, reply) => {
-      const body = input(UserBody, req.body);
-      const user = normalizeInput(body);
-      const { errors } = validateUserInput(body.role, user);
+      const body = input(NewUserBody, req.body);
+      const user = normalizeInput({ ...body, email: "", birthDate: "" });
+      const { errors } = validateUserInput(body.role, user, { requireEmail: false });
       if (await ctx.db.user.findUnique({ where: { loginCode: user.loginCode } })) {
         errors.push(`ID ${user.loginCode} はすでに使われています`);
       }
@@ -94,7 +107,7 @@ export const adminUserRoutes =
       const body = input(UserBody.omit({ role: true, loginCode: true }), req.body);
       const role = current.role;
       const user = normalizeInput({ ...body, loginCode: current.loginCode });
-      const { errors } = validateUserInput(role, user);
+      const { errors } = validateUserInput(role, user, { requireEmail: false });
       if (body.isAdmin === false && current.isAdmin) {
         // 自分の管理者権限は外せない（管理画面に入れなくなるのを防ぐ）
         if (current.id === req.currentUser!.id) errors.push("自分の管理者権限は外せません。ほかの管理者に頼んでください");
@@ -124,7 +137,8 @@ export const adminUserRoutes =
     });
 
     // CSV取り込み。commit=false で確認だけ、true で取り込む（エラーが0件のときだけ）
-    app.post<{ Params: { kind: string } }>("/import/:kind", async (req) => {
+    // CSV 取り込みはシステム管理者（4桁）だけ（2026-12-09 ユーザーの指示）
+    app.post<{ Params: { kind: string } }>("/import/:kind", { preHandler: requireSystemAdmin() }, async (req) => {
       const { kind } = req.params;
       if (kind !== "students" && kind !== "teachers") throw notFound();
       const body = parseInput(ImportBody, req.body, { message: "CSVを選んでください", code: "INVALID_INPUT" });
