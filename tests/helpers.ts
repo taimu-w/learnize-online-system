@@ -35,7 +35,7 @@ export async function setupTestApp(opts: { store?: FileStore; daily?: DailyProvi
 /** テストの前にデータを空にし、管理者とダミーの生徒・講師を作る（実名は使わない） */
 export async function resetData(db: Db) {
   await db.$executeRawUnsafe(
-    `TRUNCATE "User", "Subject", "Week", "AppSettings", "SpaceSettings", "JobRun" CASCADE`,
+    `TRUNCATE "User", "Subject", "Week", "AppSettings", "SpaceSettings", "JobRun", "RelayUsage" CASCADE`,
   );
   await ensureAdmin(db, { ADMIN_LOGIN_CODE: ADMIN.code, ADMIN_INITIAL_PASSWORD: ADMIN.password });
   await ensureDefaults(db);

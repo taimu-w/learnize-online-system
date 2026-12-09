@@ -1,5 +1,5 @@
 /**
- * リフレクションのルームの中の画面。
+ * リフレクションのルーム・自習室の会議室の中の画面（会議室は画面共有がだれでもでき、1人の利用時間の残りを出す）。
  * 上の帯（時間・管理者の入室・接続）、お知らせ（前の授業が延びた・次の生徒が待っている）、
  * 大きく出すもの（ホワイトボード・ビデオ・画面共有）、ビデオの列、チャット、下のボタン。接続は useLessonCall.ts
  */
@@ -8,7 +8,7 @@ import { useAuth } from "../auth";
 import { canShareScreen } from "../rtc/mesh";
 import { ControlButton, LESSON_REACTIONS, ReactionPicker, StreamAudio, StreamVideo, useSpeaking, VideoTile } from "../room/media-ui";
 import { Whiteboard } from "../room/Whiteboard";
-import type { LessonFlow, LessonRoomInfo } from "../../shared/realtime-types";
+import type { ChannelKey, LessonFlow, LessonRoomInfo, MeetingRoomInfo } from "../../shared/realtime-types";
 import type { Role } from "../../shared/roles";
 import { personName } from "../../shared/names";
 import { jstHHMM, MINUTE_MS } from "../../shared/time";
@@ -30,8 +30,17 @@ export function callTimes(info: LessonRoomInfo | null, flow: LessonFlow | null, 
   return { delayMin, endAt, timeLabel };
 }
 
-export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: Role; initial: { mic: boolean; cam: boolean }; onEnd: (reason: string) => void }) {
+/** 会議室: 自分が使える残りの時間の表示 */
+export function meetingTimes(meeting: MeetingRoomInfo | null, now: number) {
+  if (!meeting) return { endAt: null, timeLabel: "", soon: false };
+  const endAt = new Date(meeting.myEndsAt).getTime();
+  const left = Math.max(0, endAt - now);
+  return { endAt, timeLabel: `あと${Math.ceil(left / MINUTE_MS)}分`, soon: left <= 5 * MINUTE_MS };
+}
+
+export function RoomCall({ channel, role, initial, onEnd }: { channel: ChannelKey; role: Role; initial: { mic: boolean; cam: boolean }; onEnd: (reason: string) => void }) {
   const { me } = useAuth();
+  const isMeeting = channel.startsWith("meeting:");
   const myName = me ? personName({ ...me, role }) : "";
   const {
     socketRef,
@@ -40,6 +49,7 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
     peers,
     remotes,
     info,
+    meeting,
     flow,
     board,
     drafts,
@@ -64,12 +74,14 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
     toggleScreen,
     sendOp,
     sendDraft,
-  } = useLessonCall(lessonId, initial, onEnd);
+  } = useLessonCall(channel, initial, onEnd);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
     return () => clearInterval(t);
   }, []);
+  // 入室の情報が届いたら、残り時間の表示をすぐ直す
+  useEffect(() => setNow(Date.now()), [meeting, info]);
 
   // ホワイトボードを画面いっぱいに大きく出す（ビデオ・ボタンを隠す）。元の表示も残す
   const [boardLarge, setBoardLarge] = useState(false);
@@ -87,9 +99,10 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
     else void document.documentElement.requestFullscreen().catch(() => undefined);
   };
 
+  const place = isMeeting ? "会議室" : "ルーム";
   const leave = () => {
-    if (!confirm("ルームから退室しますか？")) return;
-    onEnd("ルームから退室しました");
+    if (!confirm(`${place}から退室しますか？`)) return;
+    onEnd(`${place}から退室しました`);
   };
 
   // 相手のメディア（カメラ・画面共有）
@@ -105,7 +118,31 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
   const speaking = useSpeaking(useMemo(() => [{ id: "self", stream: localStream }, ...tiles.map((t) => ({ id: t.peer.id, stream: t.camStream }))], [localStream, tiles.map((t) => `${t.peer.id}:${t.camStream?.id}`).join(",")])); // eslint-disable-line react-hooks/exhaustive-deps
   const adminInside = peers.some((p) => p.role === "ADMIN");
 
-  const { delayMin, endAt, timeLabel } = callTimes(info, flow, now);
+  const lessonTimes = callTimes(info, flow, now);
+  const mt = meetingTimes(meeting, now);
+  const { delayMin } = lessonTimes;
+  const endAt = isMeeting ? mt.endAt : lessonTimes.endAt;
+  const timeLabel = isMeeting ? mt.timeLabel : lessonTimes.timeLabel;
+  // 会議室: 使える時間になったら出る（サーバーも出すが、見回りの間隔の分だけ遅れるため）
+  useEffect(() => {
+    if (!meeting) return;
+    const ms = new Date(meeting.myEndsAt).getTime() - Date.now();
+    const t = setTimeout(() => onEnd(`会議室の利用時間（${meeting.minutes}分）になりました。おつかれさまでした`), Math.max(0, ms));
+    return () => clearTimeout(t);
+  }, [meeting, onEnd]);
+  const title = isMeeting
+    ? (meeting?.name ?? "会議室")
+    : info
+      ? `${jstHHMM(info.startAt)}〜${jstHHMM(info.endAt)} ${info.subjectName}`
+      : "リフレクションのルーム";
+  const subtitle = isMeeting
+    ? meeting
+      ? `自習室の会議室（${meeting.maxPeople}人まで・1人${meeting.minutes}分まで）`
+      : ""
+    : info
+      ? `講師 ${info.teacherName}　生徒 ${info.studentName}`
+      : "";
+  const late = endAt !== null && (isMeeting ? mt.soon : now >= endAt);
   const teacherHere = role === "TEACHER" || peers.some((p) => p.role === "TEACHER");
 
   const videoGrid = (big: boolean) => (
@@ -137,13 +174,13 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
       <header className="flex items-center gap-2 border-b border-slate-800 px-3 py-2 text-sm">
         <div className="min-w-0 flex-1">
           <div className="truncate font-bold">
-            {info ? `${jstHHMM(info.startAt)}〜${jstHHMM(info.endAt)} ${info.subjectName}` : "リフレクションのルーム"}
-            {delayMin > 0 && endAt !== null && <span className="ml-1 text-xs font-normal text-amber-200">（{delayMin}分遅れて開始 → {jstHHMM(new Date(endAt).toISOString())}まで）</span>}
+            {title}
+            {!isMeeting && delayMin > 0 && endAt !== null && <span className="ml-1 text-xs font-normal text-amber-200">（{delayMin}分遅れて開始 → {jstHHMM(new Date(endAt).toISOString())}まで）</span>}
           </div>
-          <div className="truncate text-xs text-slate-400">{info ? `講師 ${info.teacherName}　生徒 ${info.studentName}` : ""}</div>
+          <div className="truncate text-xs text-slate-400">{subtitle}</div>
         </div>
-        {timeLabel && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${endAt !== null && now >= endAt ? "bg-amber-500/30 text-amber-100" : "bg-slate-700"}`}>{timeLabel}</span>}
-        {adminInside && <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-xs font-semibold">管理者が入室しています</span>}
+        {timeLabel && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${late ? "bg-amber-500/30 text-amber-100" : "bg-slate-700"}`}>{timeLabel}</span>}
+        {!isMeeting && adminInside && <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-xs font-semibold">管理者が入室しています</span>}
         {status !== "open" && <span className="shrink-0 rounded-full bg-amber-600 px-2 py-0.5 text-xs">{status === "reconnecting" ? "つなぎ直しています…" : "接続中…"}</span>}
       </header>
 
@@ -194,7 +231,7 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
                 {boardLarge && (
                   <div className="flex items-center gap-1.5 px-1 text-xs">
                     <span className="min-w-0 flex-1 truncate font-semibold text-slate-700">
-                      {info ? `${jstHHMM(info.startAt)}〜${jstHHMM(info.endAt)} ${info.subjectName}` : "ホワイトボード"}
+                      {info || meeting ? title : "ホワイトボード"}
                       {timeLabel && <span className="ml-2 font-normal text-slate-500">{timeLabel}</span>}
                     </span>
                     {status !== "open" && <span className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-white">{status === "reconnecting" ? "つなぎ直しています…" : "接続中…"}</span>}
@@ -223,7 +260,7 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
                   onDraft={sendDraft}
                   drafts={drafts}
                   selfId={selfId || "me"}
-                  canLead={role !== "STUDENT"}
+                  canLead={isMeeting || role !== "STUDENT"}
                   onLead={(p) => socketRef.current?.send({ t: "wb-goto", page: p })}
                   large={boardLarge}
                   onToggleLarge={() => setBoardLarge(true)}
@@ -282,7 +319,7 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
         <ControlButton on={cam} onClick={() => void toggleCam()} label={cam ? "カメラ" : "カメラ オフ"}>
           {cam ? "📷" : "🚫"}
         </ControlButton>
-        {role === "TEACHER" && canShareScreen() && (
+        {(isMeeting || role === "TEACHER") && canShareScreen() && (
           <ControlButton on={!!screen} onClick={() => void toggleScreen()} label={screen ? "共有をやめる" : "画面共有"}>
             🖥️
           </ControlButton>

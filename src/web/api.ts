@@ -30,7 +30,8 @@ import type { MyProfile, MyProfileUpdate } from "../shared/profile-types";
 import type { MyNotifyPrefsView, NotifyPrefs } from "../shared/notify-prefs";
 import type { ReflectionListView, StudentReflectionInput, TeacherReflectionInput } from "../shared/reflection-types";
 import type { AttachmentUsage } from "../shared/attachment-types";
-import type { AdminRoomsView, AvatarDto, IceServersView, LessonRoomView, SpaceSettingsDto, StudySpaceView } from "../shared/room-types";
+import type { AdminRoomsView, AvatarDto, IceServersView, LessonRoomView, MeetingRoomView, MeetingSummary, SpaceSettingsDto, StudySpaceView } from "../shared/room-types";
+import type { ExternalServicesView } from "../shared/external-types";
 import type { AvatarLook } from "../shared/avatar-look";
 import type { AdminSpecialView, MySpecialDto, SpecialInput, SpecialJoinResult, SpecialRoomView } from "../shared/special-types";
 import type { AdminQuestionsView, AnswerCountsView, StaffQuestion, StudentQuestion } from "../shared/question-types";
@@ -85,9 +86,13 @@ export const api = {
     lesson: (id: string) => request<LessonRoomView>("GET", `/api/rooms/lessons/${id}`),
     mine: () => request<{ rooms: { lessonId: string; label: string; startAt: string; state: "before" | "open" | "closed"; opensAt: string }[] }>("GET", "/api/rooms/mine"),
     study: () => request<StudySpaceView>("GET", "/api/study"),
+    meetings: () => request<{ meetings: MeetingSummary[] }>("GET", "/api/study/meetings"),
+    createMeeting: (name: string) => request<MeetingSummary>("POST", "/api/study/meetings", { name }),
+    meeting: (id: string) => request<MeetingRoomView>("GET", `/api/study/meetings/${id}`),
     avatar: () => request<AvatarDto>("GET", "/api/me/avatar"),
     saveAvatar: (input: AvatarLook & { nickname: string }) => request<AvatarDto>("PUT", "/api/me/avatar", input),
     admin: (date?: string) => request<AdminRoomsView>("GET", `/api/admin/rooms${date ? `?date=${date}` : ""}`),
+    external: (month?: string) => request<ExternalServicesView>("GET", `/api/admin/external${month ? `?month=${month}` : ""}`),
     spaceSettings: () => request<SpaceSettingsDto>("GET", "/api/admin/space-settings"),
     saveSpaceSettings: (s: SpaceSettingsDto) => request<SpaceSettingsDto>("PUT", "/api/admin/space-settings", s),
   },

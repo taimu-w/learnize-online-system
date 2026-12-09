@@ -24,9 +24,15 @@ interface Conn {
   pending: RTCIceCandidateInit[];
 }
 
+/** 中継の量を測る間隔（サーバーに送る間隔） */
+export const RELAY_SAMPLE_MS = 30_000;
+
 export class PeerMesh {
   private conns = new Map<string, Conn>();
   private local: { track: MediaStreamTrack; stream: MediaStream }[] = [];
+  /** 中継の量を前に測ったとき（接続ごとのバイト数の合計） */
+  private relayPrev = new Map<RTCPeerConnection, number>();
+  private relayAt = Date.now();
 
   constructor(
     private selfId: string,
@@ -169,12 +175,77 @@ export class PeerMesh {
     }
   }
 
+  /**
+   * 前に測ってから、中継（TURN）でつながっていた秒数とやりとりした量。
+   * 選ばれている候補の組（selected candidate pair）の片方でも "relay" なら中継とみなす。
+   * 秒数は「どれか1つでも中継だった」ときに測った間隔を数える（人ごと）。量は中継の接続の送受信の合計
+   */
+  async relayUsage(): Promise<{ seconds: number; bytes: number }> {
+    const now = Date.now();
+    const elapsed = (now - this.relayAt) / 1000;
+    this.relayAt = now;
+    let relayed = false;
+    let bytes = 0;
+    const seen = new Set<RTCPeerConnection>();
+    for (const c of this.conns.values()) {
+      const pc = c.pc;
+      if (pc.connectionState !== "connected") continue;
+      seen.add(pc);
+      try {
+        const r = await relayStatsOf(pc);
+        if (!r) continue;
+        const prev = this.relayPrev.get(pc) ?? 0;
+        this.relayPrev.set(pc, r.bytes);
+        if (!r.relay) continue;
+        relayed = true;
+        bytes += Math.max(0, r.bytes - prev);
+      } catch {
+        // 統計を取れないブラウザ・閉じた接続は数えない
+      }
+    }
+    for (const pc of [...this.relayPrev.keys()]) if (!seen.has(pc)) this.relayPrev.delete(pc);
+    return { seconds: relayed ? Math.round(elapsed) : 0, bytes };
+  }
+
   close() {
     for (const c of this.conns.values()) c.pc.close();
     this.conns.clear();
     this.local = [];
     this.emit();
   }
+}
+
+/** 接続の統計から、選ばれている候補の組が中継（relay）か、その組の送受信の合計（バイト） */
+async function relayStatsOf(pc: RTCPeerConnection): Promise<{ relay: boolean; bytes: number } | null> {
+  const stats = await pc.getStats();
+  let pairId: string | undefined;
+  stats.forEach((s: { type: string; selectedCandidatePairId?: string }) => {
+    if (s.type === "transport" && s.selectedCandidatePairId) pairId = s.selectedCandidatePairId;
+  });
+  let pair: { localCandidateId?: string; remoteCandidateId?: string; bytesSent?: number; bytesReceived?: number } | undefined;
+  stats.forEach((s: { type: string; id: string; state?: string; nominated?: boolean; selected?: boolean }) => {
+    if (s.type !== "candidate-pair") return;
+    // Firefox は transport に選んだ組が無く、組の selected で分かる
+    if (pairId ? s.id === pairId : s.selected || (s.nominated && s.state === "succeeded")) pair = s as typeof pair;
+  });
+  if (!pair) return null;
+  const typeOf = (id?: string) => (id ? (stats.get(id) as { candidateType?: string } | undefined)?.candidateType : undefined);
+  const relay = typeOf(pair.localCandidateId) === "relay" || typeOf(pair.remoteCandidateId) === "relay";
+  return { relay, bytes: (pair.bytesSent ?? 0) + (pair.bytesReceived ?? 0) };
+}
+
+/**
+ * 中継の量を一定の間隔で測ってサーバーに送る（管理画面「外部サービス」の目安）。止める関数を返す
+ */
+export function startRelayReporter(getMesh: () => PeerMesh | null, send: (seconds: number, bytes: number) => void): () => void {
+  const timer = window.setInterval(() => {
+    const mesh = getMesh();
+    if (!mesh) return;
+    void mesh.relayUsage().then(({ seconds, bytes }) => {
+      if (seconds > 0 || bytes > 0) send(seconds, bytes);
+    });
+  }, RELAY_SAMPLE_MS);
+  return () => window.clearInterval(timer);
 }
 
 /** カメラ・マイクを取る。取れなかったものは無しにする（カメラが無い PC、許可しなかったなど） */

@@ -49,7 +49,8 @@
 | 振り返り | `StudentReflection`、`TeacherReflection`（授業IDが主キー） |
 | 質問 | `Question`、`QuestionAnswer`（説明は `08-reflections-and-questions.md`） |
 | ルームの入退室（リリース4） | `LessonRoomVisit`（授業・人・役割・入室・退室）。ホワイトボード・ルームのチャットは保存しない → `12-rooms.md` |
-| ルーム・自習室の設定 | `SpaceSettings`（1行。ルームが開く分・閉じる分、自習室の曜日ごとの時間、同時に話せる人数） |
+| ルーム・自習室の設定 | `SpaceSettings`（1行。ルームが開く分・閉じる分、自習室の曜日ごとの時間、同時に話せる人数、会議室の1人1回の分・人数） |
+| 通話の中継の量の目安 | `RelayUsage`（日（日本時間）×場所ごとの、中継（Cloudflare TURN）でつながっていた延べ秒数と量。画面が WebRTC の統計から測って送る。管理画面「外部サービス」に出す）。自習室の会議室そのものはメモリにだけ持ち、保存しない → `13-study-space.md` |
 | 特別授業（リリース4） | `SpecialLesson`（名前・教科（任意）・日時・講師・メモ・取消・Daily のルーム名・塾長の勤怠の修正）、`SpecialLessonStudent`（対象の生徒・欠席の連絡）、`SpecialRoomVisit`（入退室。画面からの合図で記録）→ `14-special-lessons.md` |
 | アバター（リリース6） | `Avatar`（ドット絵の見た目: 肌・髪型・髪の色・服・服の色・下・小物、表示名）。位置・会話は保存しない → `13-study-space.md` |
 

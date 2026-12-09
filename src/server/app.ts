@@ -29,6 +29,7 @@ import { Hub } from "./realtime/hub.js";
 import { stunOnly, type IceProvider } from "./rtc/ice.js";
 import { dailyNotConfigured, type DailyProvider } from "./rtc/daily.js";
 import { specialRoutes } from "./routes/special.js";
+import { externalRoutes } from "./routes/external.js";
 import { attachmentRoutes } from "./routes/attachments.js";
 import { notConfiguredStore, type FileStore } from "./attachments/store.js";
 import { reflectionRoutes } from "./routes/reflections.js";
@@ -182,6 +183,7 @@ export async function buildApp(opts: AppOptions) {
   await app.register(attachmentRoutes(ctx), { prefix: "/api" });
   await app.register(roomRoutes(ctx), { prefix: "/api" });
   await app.register(specialRoutes(ctx), { prefix: "/api" });
+  await app.register(externalRoutes(ctx), { prefix: "/api" });
   app.decorate("hub", ctx.hub);
   app.addHook("onClose", async () => ctx.hub.stop());
 

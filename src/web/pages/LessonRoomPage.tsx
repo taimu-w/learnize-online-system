@@ -55,7 +55,7 @@ export function LessonRoomPage() {
         load();
       }} />
     );
-  if (joined && view) return <RoomCall lessonId={lessonId} role={role} initial={{ mic: wantMic, cam: wantCam }} onEnd={(r) => { setJoined(false); setEnded(r); }} />;
+  if (joined && view) return <RoomCall channel={`lesson:${lessonId}`} role={role} initial={{ mic: wantMic, cam: wantCam }} onEnd={(r) => { setJoined(false); setEnded(r); }} />;
 
   return (
     <div className="min-h-[100dvh] bg-slate-900 px-4 py-6 text-white">

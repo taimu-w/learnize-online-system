@@ -23,7 +23,7 @@ const Signal = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("candidate"), candidate: Candidate }),
 ]);
 
-const Channel = z.union([z.literal("study"), z.string().regex(/^lesson:[A-Za-z0-9_-]{1,40}$/)]);
+const Channel = z.union([z.literal("study"), z.string().regex(/^lesson:[A-Za-z0-9_-]{1,40}$/), z.string().regex(/^meeting:[A-Za-z0-9_-]{1,40}$/)]);
 
 export const ClientMsgSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("join"), channel: Channel, media: Media.optional() }),
@@ -38,6 +38,7 @@ export const ClientMsgSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("move"), x: z.number().finite(), y: z.number().finite() }),
   z.object({ t: z.literal("status"), quiet: z.boolean(), status: z.string().max(40) }),
   z.object({ t: z.literal("react"), emoji: z.string().min(1).max(16) }),
+  z.object({ t: z.literal("relay"), seconds: z.number().finite().min(0).max(3600), bytes: z.number().finite().min(0).max(10_000_000_000) }),
 ]);
 
 export function parseClientMsg(raw: string): ClientMsg | null {

@@ -15,7 +15,7 @@ import { roomWindow, type RoomWindow } from "../rooms/window.js";
 import { RoomError } from "../rooms/service.js";
 import { ABSENCE_DEADLINE_MINUTES } from "../lessons/service.js";
 import type { DailyProvider } from "../rtc/daily.js";
-import { addDays, jstDateTime, jstDayStart, jstHHMM, jstMonthKey, jstMonthStart, HOUR_MS, MINUTE_MS, parseHHMM, shiftMonth, toJst } from "../../shared/time.js";
+import { addDays, jstDateTime, jstDayStart, jstHHMM, jstMonthStart, HOUR_MS, MINUTE_MS, parseHHMM, shiftMonth, toJst } from "../../shared/time.js";
 import {
   DAILY_FREE_MINUTES,
   SPECIAL_MAX_STUDENTS,
@@ -248,7 +248,35 @@ const minutesOf = (visits: { enteredAt: Date; leftAt: Date | null }[], now: Date
     }, 0) / MINUTE_MS,
   );
 
-/** 管理者: 期間の特別授業（日本時間の日付、to を含む）と、今月の通話の目安 */
+/**
+ * 月（"2026-12"、日本時間）の Daily の通話の目安: その月に開いていたルームの画面の時間の合計（人数×時間）と、特別授業ごとの分。
+ * 管理画面の「外部サービス」に出す（src/server/external/service.ts）
+ */
+export async function dailyUsageOfMonth(db: Db, month: string, now: Date) {
+  await closeStaleSpecialVisits(db, now);
+  const monthStart = jstMonthStart(month);
+  const nextMonth = jstMonthStart(shiftMonth(month, 1));
+  const visits = await db.specialRoomVisit.findMany({
+    where: { enteredAt: { lt: nextMonth }, OR: [{ leftAt: null }, { leftAt: { gte: monthStart } }] },
+    include: { specialLesson: true },
+  });
+  const byLesson = new Map<string, { id: string; title: string; startAt: string; cancelled: boolean; visits: typeof visits }>();
+  for (const v of visits) {
+    const l = v.specialLesson;
+    const row = byLesson.get(l.id) ?? { id: l.id, title: l.title, startAt: l.startAt.toISOString(), cancelled: !!l.cancelledAt, visits: [] };
+    row.visits.push(v);
+    byLesson.set(l.id, row);
+  }
+  return {
+    minutes: minutesOf(visits, now, monthStart, nextMonth),
+    freeMinutes: DAILY_FREE_MINUTES,
+    lessons: [...byLesson.values()]
+      .map(({ visits: vs, ...l }) => ({ ...l, minutes: minutesOf(vs, now, monthStart, nextMonth) }))
+      .sort((a, b) => a.startAt.localeCompare(b.startAt)),
+  };
+}
+
+/** 管理者: 期間の特別授業（日本時間の日付、to を含む） */
 export async function adminSpecials(db: Db, daily: DailyProvider, from: string, to: string, now: Date): Promise<AdminSpecialView> {
   await closeStaleSpecialVisits(db, now);
   const settings = await getSpaceSettings(db);
@@ -273,14 +301,8 @@ export async function adminSpecials(db: Db, daily: DailyProvider, from: string, 
       students: l.students.map((s) => ({ id: s.studentId, code: s.student.loginCode, name: fullName(s.student), absenceReportedAt: s.absenceReportedAt?.toISOString() ?? null })),
       room: { state: l.cancelledAt ? "closed" : w.state, opensAt: w.opensAt.toISOString(), closesAt: w.closesAt?.toISOString() ?? null },
       inside: insideOf(l),
-      usedMinutes: minutesOf(l.visits, now),
     };
   });
-  // 今月（日本時間）の通話の目安: その月に開いていたルームの画面の時間の合計
-  const month = jstMonthKey(now);
-  const monthStart = jstMonthStart(month);
-  const nextMonth = jstMonthStart(shiftMonth(month, 1));
-  const monthVisits = await db.specialRoomVisit.findMany({ where: { enteredAt: { lt: nextMonth }, OR: [{ leftAt: null }, { leftAt: { gte: monthStart } }] } });
   const [teachers, students, subjects] = await Promise.all([
     db.user.findMany({ where: { role: "TEACHER" }, orderBy: { loginCode: "asc" } }),
     db.user.findMany({ where: { role: "STUDENT" }, orderBy: { loginCode: "asc" } }),
@@ -289,7 +311,6 @@ export async function adminSpecials(db: Db, daily: DailyProvider, from: string, 
   return {
     lessons: rows,
     dailyConfigured: daily.configured,
-    usage: { month, minutes: minutesOf(monthVisits, now, monthStart, nextMonth), freeMinutes: DAILY_FREE_MINUTES },
     teachers: teachers.map((t) => ({ id: t.id, name: codeAndName(t) })),
     students: students.map((s) => ({ id: s.id, name: codeAndName(s) })),
     subjects: subjects.map((s) => ({ id: s.id, name: s.name })),

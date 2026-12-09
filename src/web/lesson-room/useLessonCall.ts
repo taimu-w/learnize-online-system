@@ -1,14 +1,14 @@
 /**
- * リフレクションのルームの接続（WebSocket と、ほかの人とのビデオ・音声の P2P）。
+ * リフレクションのルーム・自習室の会議室の接続（WebSocket と、ほかの人とのビデオ・音声の P2P）。
  * 入っている人、ホワイトボード、ルームのチャット、リアクション、授業の流れ（前の授業が延びた・次の生徒が待っている）を持ち、
  * マイク・カメラ・画面共有の切り替えと、ホワイトボードの操作を送る関数を返す。画面は RoomCall.tsx
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { api } from "../api";
 import { RealtimeSocket, type SocketStatus } from "../rtc/socket";
-import { getLocalMedia, PeerMesh, type RemoteMedia } from "../rtc/mesh";
+import { getLocalMedia, PeerMesh, startRelayReporter, type RemoteMedia } from "../rtc/mesh";
 import { applyWbOp, emptyBoard, type WbBoard, type WbItem, type WbOp } from "../../shared/whiteboard";
-import type { LessonFlow, LessonRoomInfo, MediaState, PeerInfo, RoomChatMessage, ServerMsg } from "../../shared/realtime-types";
+import type { ChannelKey, LessonFlow, LessonRoomInfo, MediaState, MeetingRoomInfo, PeerInfo, RoomChatMessage, ServerMsg } from "../../shared/realtime-types";
 
 /** 大きく出すもの: ホワイトボード・ビデオ・画面共有 */
 export type Mode = "board" | "video" | "screen";
@@ -18,7 +18,8 @@ const FALLBACK_ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }], t
 /** リアクションを出しておく時間 */
 const REACTION_MS = 3500;
 
-export function useLessonCall(lessonId: string, initial: { mic: boolean; cam: boolean }, onEnd: (reason: string) => void) {
+/** channel: リフレクションのルーム（lesson:授業ID）か、自習室の会議室（meeting:会議室ID） */
+export function useLessonCall(channel: ChannelKey, initial: { mic: boolean; cam: boolean }, onEnd: (reason: string) => void) {
   const socketRef = useRef<RealtimeSocket | null>(null);
   const meshRef = useRef<PeerMesh | null>(null);
   const localRef = useRef<MediaStream | null>(null);
@@ -29,6 +30,7 @@ export function useLessonCall(lessonId: string, initial: { mic: boolean; cam: bo
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [remotes, setRemotes] = useState<RemoteMedia[]>([]);
   const [info, setInfo] = useState<LessonRoomInfo | null>(null);
+  const [meeting, setMeeting] = useState<MeetingRoomInfo | null>(null);
   const [flow, setFlow] = useState<LessonFlow | null>(null);
   // ボードは ref に持つ（自分の操作を当てて送るのを1回だけにするため）。変わったら描き直す
   const boardRef = useRef<WbBoard>(emptyBoard());
@@ -63,6 +65,7 @@ export function useLessonCall(lessonId: string, initial: { mic: boolean; cam: bo
     const socket = new RealtimeSocket();
     socketRef.current = socket;
     const offStatus = socket.onStatus(setStatus);
+    const stopRelay = startRelayReporter(() => meshRef.current, (seconds, bytes) => socket.send({ t: "relay", seconds, bytes }));
 
     const startMesh = (self: string) => {
       meshRef.current?.close();
@@ -83,6 +86,8 @@ export function useLessonCall(lessonId: string, initial: { mic: boolean; cam: bo
           if (m.board) setBoard(m.board);
           if (m.chat) setChat(m.chat);
           if (m.lesson) setInfo(m.lesson);
+          // 終わりの時刻は、端末の時計に合わせて直す（端末の時計がずれていても残り時間が合うように）
+          if (m.meeting) setMeeting({ ...m.meeting, myEndsAt: new Date(Date.now() + new Date(m.meeting.myEndsAt).getTime() - new Date(m.meeting.serverNow).getTime()).toISOString() });
           setDrafts(new Map());
           const mesh = startMesh(m.self);
           for (const p of m.peers) mesh.connect(p.id);
@@ -174,11 +179,12 @@ export function useLessonCall(lessonId: string, initial: { mic: boolean; cam: bo
       if (!hasMic) setMic(false);
       if (!hasCam) setCam(false);
       const m: MediaState = { mic: hasMic && initial.mic, cam: hasCam && initial.cam, screen: null };
-      socket.join(`lesson:${lessonId}`, m);
+      socket.join(channel, m);
     })();
 
     return () => {
       disposed = true;
+      stopRelay();
       off();
       offStatus();
       socket.leave();
@@ -187,9 +193,9 @@ export function useLessonCall(lessonId: string, initial: { mic: boolean; cam: bo
       localRef.current?.getTracks().forEach((t) => t.stop());
       screenRef.current?.getTracks().forEach((t) => t.stop());
     };
-    // 授業ごとに1回つなぐ（初めのカメラ・マイクは入ったときの選択）
+    // ルームごとに1回つなぐ（初めのカメラ・マイクは入ったときの選択）
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lessonId]);
+  }, [channel]);
 
   // 自分の状態（マイク・カメラ・画面共有）をほかの人に知らせる
   useEffect(() => {
@@ -280,6 +286,7 @@ export function useLessonCall(lessonId: string, initial: { mic: boolean; cam: bo
     peers,
     remotes,
     info,
+    meeting,
     flow,
     board,
     drafts,

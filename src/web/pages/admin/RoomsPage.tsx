@@ -75,6 +75,21 @@ export function RoomsPage() {
                 自習室に入る
               </Link>
             </div>
+            {v.meetings.length > 0 && (
+              <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-sm">
+                {v.meetings.map((m) => (
+                  <li key={m.id} className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">🏢 {m.name}</span>
+                    <span className="text-xs text-slate-500">
+                      {m.people.length}/{m.maxPeople}人{m.people.length > 0 && `: ${m.people.map((p) => p.name).join("、")}`}
+                    </span>
+                    <Link to={`/meeting/${m.id}`} className="ml-auto text-xs text-sky-700 underline">
+                      会議室に入る
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           {!v.turnConfigured && (

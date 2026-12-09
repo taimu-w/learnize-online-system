@@ -689,7 +689,27 @@ model SpaceSettings {
   studyRoomHours             Json     @default("[{\"weekday\":0,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":1,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":2,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":3,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":4,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":5,\"open\":\"15:00\",\"close\":\"22:00\"},{\"weekday\":6,\"open\":\"15:00\",\"close\":\"22:00\"}]")
   /// 自習室で同時に話せる人数（仕様: 3人まで）
   studyRoomMaxTalkers        Int      @default(3)
+  /// 自習室の会議室: 1人が1回に使える時間（分。ユーザーの指示 2026-12-09: 30分）
+  meetingRoomMinutes         Int      @default(30)
+  /// 自習室の会議室: 同時に入れる人数（ユーザーの指示 2026-12-09: 3人まで）
+  meetingRoomMaxPeople       Int      @default(3)
   updatedAt                  DateTime @updatedAt
+}
+
+/// 通話の中継（Cloudflare TURN）を使った量の目安。日（日本時間）と場所ごとに足していく。
+/// 画面が WebRTC の統計から「中継でつながっている時間・やりとりした量」を測って送る（人ごとの延べ）
+model RelayUsage {
+  id      String @id @default(cuid())
+  /// 日本時間の日付（"2026-12-14"）
+  dateKey String
+  /// 場所: lesson（リフレクションのルーム）・study（自習室の会話）・meeting（自習室の会議室）
+  place   String
+  /// 中継でつながっていた延べ秒数（人ごとに数える）
+  seconds Int    @default(0)
+  /// 中継でやりとりした延べバイト数（送った量＋受け取った量）
+  bytes   BigInt @default(0)
+
+  @@unique([dateKey, place])
 }
 
 /// アバターの見た目（自習室で使う）。無ければ初期の見た目

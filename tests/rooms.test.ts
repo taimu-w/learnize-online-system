@@ -539,3 +539,146 @@ describe("自習室", () => {
     expect(bad.statusCode).toBe(400);
   });
 });
+
+describe("自習室の会議室", () => {
+  const OPEN = () => at("2026-12-15", "16:00");
+  const create = async (code: string, name = "") =>
+    app.inject({ method: "POST", url: "/api/study/meetings", headers: { cookie: `sid=${await sid(code)}` }, payload: { name } });
+
+  it("自習室が開いている間はだれでも作れる。閉まっている時間は作れない（管理者は作れる）", async () => {
+    clock.set(at("2026-12-15", "10:00"));
+    expect((await create("01")).statusCode).toBe(409);
+    expect((await create(ADMIN.code, "準備")).statusCode).toBe(200);
+    clock.set(OPEN());
+    const r = await create("01");
+    expect(r.statusCode).toBe(200);
+    expect(r.json().name).toContain("の会議室");
+    const v = (await app.inject({ method: "GET", url: "/api/study", headers: { cookie: `sid=${await sid("02")}` } })).json() as StudySpaceView;
+    expect(v.meetings).toHaveLength(2);
+    expect(v.meetingMinutes).toBe(30);
+    expect(v.meetingMaxPeople).toBe(3);
+  });
+
+  it("3人まで入れる。合図・ホワイトボードが届き、だれでも画面共有ができる", async () => {
+    clock.set(OPEN());
+    const m = (await create("01", "英語の音読")).json() as { id: string };
+    const ch = `meeting:${m.id}` as const;
+    const a = await track("01");
+    a.send({ t: "join", channel: ch, media: { mic: true, cam: true, screen: null } });
+    const aj = await a.next("joined");
+    expect(aj.meeting).toMatchObject({ name: "英語の音読", maxPeople: 3, minutes: 30 });
+    expect(aj.meeting!.myEndsAt).toBe(new Date(OPEN().getTime() + 30 * MIN).toISOString());
+    const b = await track("02");
+    b.send({ t: "join", channel: ch });
+    const bj = await b.next("joined");
+    expect(bj.peers.map((p) => p.id)).toEqual([aj.self]);
+    a.send({ t: "signal", to: bj.self, data: { kind: "candidate", candidate: null } });
+    expect((await b.next("signal")).from).toBe(aj.self);
+    // 生徒でも画面共有ができる
+    a.send({ t: "media", media: { mic: true, cam: true, screen: "screen-1" } });
+    expect((await b.next("peer-update")).peer.media.screen).toBe("screen-1");
+    b.send({ t: "wb", op: { op: "remove", ids: ["x1"] } });
+    await a.next("wb");
+
+    const t = await track("101");
+    t.send({ t: "join", channel: ch });
+    await t.next("joined");
+    // 4人目は入れない
+    const ad = await track(ADMIN.code);
+    ad.send({ t: "join", channel: ch });
+    expect((await ad.next("error")).message).toContain("満員");
+    const view = (await app.inject({ method: "GET", url: `/api/study/meetings/${m.id}`, headers: { cookie: `sid=${await sid(ADMIN.code)}` } })).json();
+    expect(view.blockedReason).toContain("満員");
+    expect(view.people).toHaveLength(3);
+  });
+
+  it("1人1回30分まで。時間になると出され、同じ会議室には入り直せない（ほかの人はそのまま）", async () => {
+    clock.set(OPEN());
+    const m = (await create("01")).json() as { id: string };
+    const ch = `meeting:${m.id}` as const;
+    const a = await track("01");
+    a.send({ t: "join", channel: ch });
+    await a.next("joined");
+    clock.set(new Date(OPEN().getTime() + 10 * MIN));
+    const b = await track("02");
+    b.send({ t: "join", channel: ch });
+    await b.next("joined");
+    // 入り直しても、最初に入った時刻から数える
+    a.send({ t: "leave" });
+    await b.next("peer-leave");
+    a.send({ t: "join", channel: ch });
+    expect((await a.next("joined")).meeting!.myEndsAt).toBe(new Date(OPEN().getTime() + 30 * MIN).toISOString());
+
+    clock.set(new Date(OPEN().getTime() + 30 * MIN));
+    await app.hub.tick();
+    expect((await a.next("closed")).reason).toContain("利用時間");
+    await b.next("peer-leave");
+    a.send({ t: "join", channel: ch });
+    expect((await a.next("error")).message).toContain("使い切りました");
+    expect(app.hub.meetings()[0].people).toHaveLength(1);
+  });
+
+  it("だれもいなくなって2分たつと片付ける", async () => {
+    clock.set(OPEN());
+    const m = (await create("01")).json() as { id: string };
+    const a = await track("01");
+    a.send({ t: "join", channel: `meeting:${m.id}` });
+    await a.next("joined");
+    a.send({ t: "leave" });
+    await new Promise((r) => setTimeout(r, 50));
+    clock.set(new Date(OPEN().getTime() + 1 * MIN));
+    await app.hub.tick();
+    expect(app.hub.meetings()).toHaveLength(1);
+    clock.set(new Date(OPEN().getTime() + 2 * MIN));
+    await app.hub.tick();
+    expect(app.hub.meetings()).toHaveLength(0);
+    a.send({ t: "join", channel: `meeting:${m.id}` });
+    expect((await a.next("error")).message).toContain("もうありません");
+    const view = await app.inject({ method: "GET", url: `/api/study/meetings/${m.id}`, headers: { cookie: `sid=${await sid("01")}` } });
+    expect(view.statusCode).toBe(404);
+  });
+});
+
+describe("外部サービス（中継の量）", () => {
+  it("画面が送った中継の量を場所ごとに足す。見られるのは管理者権限を持つ講師以上", async () => {
+    clock.set(at("2026-12-15", "16:00"));
+    const m = (await app.inject({ method: "POST", url: "/api/study/meetings", headers: { cookie: `sid=${await sid("01")}` }, payload: {} })).json() as { id: string };
+    const a = await track("01");
+    a.send({ t: "join", channel: `meeting:${m.id}` });
+    await a.next("joined");
+    a.send({ t: "relay", seconds: 30, bytes: 1_000_000 });
+    a.send({ t: "relay", seconds: 30, bytes: 2_000_000 });
+    const s = await track("02");
+    s.send({ t: "join", channel: "study" });
+    await s.next("joined");
+    s.send({ t: "relay", seconds: 60, bytes: 500_000 });
+    // 入っていない接続の報告は数えない
+    const x = await track("101");
+    x.send({ t: "relay", seconds: 60, bytes: 9_000_000 });
+    for (let i = 0; i < 40; i++) {
+      const rows = await db.relayUsage.findMany();
+      if (rows.reduce((n, r) => n + r.seconds, 0) >= 120) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    const v = (await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid(ADMIN.code)}` } })).json();
+    expect(v.month).toBe("2026-12");
+    expect(v.turn.configured).toBe(false);
+    expect(v.turn.bytes).toBe(3_500_000);
+    expect(v.turn.minutes).toBe(2);
+    const by = Object.fromEntries(v.turn.places.map((p: { place: string; minutes: number; bytes: number }) => [p.place, p]));
+    expect(by.meeting).toMatchObject({ minutes: 1, bytes: 3_000_000 });
+    expect(by.study).toMatchObject({ minutes: 1, bytes: 500_000 });
+    expect(by.lesson).toMatchObject({ minutes: 0, bytes: 0 });
+    expect(v.daily).toMatchObject({ configured: false, minutes: 0, freeMinutes: 10_000 });
+    // 前の月は 0
+    const prev = (await app.inject({ method: "GET", url: "/api/admin/external?month=2026-11", headers: { cookie: `sid=${await sid(ADMIN.code)}` } })).json();
+    expect(prev.turn.bytes).toBe(0);
+
+    // 生徒・管理者権限の無い講師は見られない。管理者権限を持つ講師は見られる
+    expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("01")}` } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("101")}` } })).statusCode).toBe(403);
+    await db.user.update({ where: { id: ids.t1 }, data: { isAdmin: true } });
+    expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("101")}` } })).statusCode).toBe(200);
+  });
+});

@@ -6,8 +6,26 @@
 import type { Role } from "./roles.js";
 import type { WbBoard, WbItem, WbOp } from "./whiteboard.js";
 
-/** 入る場所: リフレクションのルーム（授業ごと）か自習室 */
-export type ChannelKey = `lesson:${string}` | "study";
+/** 入る場所: リフレクションのルーム（授業ごと）、自習室、自習室の会議室 */
+export type ChannelKey = `lesson:${string}` | "study" | `meeting:${string}`;
+
+/** 中継（Cloudflare TURN）の量を数える場所 */
+export type RelayPlace = "lesson" | "study" | "meeting";
+
+/** 自習室の会議室の情報（入室したときに送る） */
+export interface MeetingRoomInfo {
+  id: string;
+  name: string;
+  /** 作った人の名前 */
+  createdByName: string;
+  maxPeople: number;
+  /** 1人が1回に使える時間（分） */
+  minutes: number;
+  /** 自分が使える終わりの時刻（この時刻になると自動で出される） */
+  myEndsAt: string;
+  /** サーバーの今の時刻（端末の時計がずれていても、残り時間を正しく出すため） */
+  serverNow: string;
+}
 
 export interface MediaState {
   mic: boolean;
@@ -75,7 +93,9 @@ export type ClientMsg =
   | { t: "wb-goto"; page: number }
   | { t: "move"; x: number; y: number }
   | { t: "status"; quiet: boolean; status: string }
-  | { t: "react"; emoji: string };
+  | { t: "react"; emoji: string }
+  /** 中継（TURN）でつながっていた秒数・やりとりした量（前に送ってからの分）。無料枠の目安に使う */
+  | { t: "relay"; seconds: number; bytes: number };
 
 // ── サーバー → 画面 ──
 export type ServerMsg =
@@ -87,6 +107,8 @@ export type ServerMsg =
       board?: WbBoard;
       chat?: RoomChatMessage[];
       lesson?: LessonRoomInfo;
+      /** 自習室の会議室 */
+      meeting?: MeetingRoomInfo;
       /** 自習室: いまの会話のグループ */
       groups?: string[][];
       /** 自習室: 閉まる時刻 */

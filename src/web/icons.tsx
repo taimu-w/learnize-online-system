@@ -65,3 +65,4 @@ export const PhoneIcon = (p: P) => <Icon {...p} paths={["M7 2h10v20H7z", "M11 18
 export const VideoIcon = (p: P) => <Icon {...p} paths={["M3 7h12v10H3z", "M15 10l6-3v10l-6-3"]} />;
 export const DoorIcon = (p: P) => <Icon {...p} paths={["M5 21V3h11v18", "M3 21h18", "M13 12h.01"]} />;
 export const AvatarSpaceIcon = (p: P) => <Icon {...p} paths={["M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M17 13a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", "M2 20a6 6 0 0 1 12 0", "M14 20a4 4 0 0 1 8 0"]} />;
+export const CloudIcon = (p: P) => <Icon {...p} paths="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z" />;

@@ -19,6 +19,10 @@ export interface SpaceSettingsDto {
   studyRoomHours: StudyHourDto[];
   /** 自習室で同時に話せる人数（3人） */
   studyRoomMaxTalkers: number;
+  /** 自習室の会議室: 1人が1回に使える時間（分。30分） */
+  meetingRoomMinutes: number;
+  /** 自習室の会議室: 同時に入れる人数（3人） */
+  meetingRoomMaxPeople: number;
 }
 
 export type RoomStateDto = "before" | "open" | "closed";
@@ -75,6 +79,8 @@ export interface AdminRoomRow {
 export interface AdminRoomsView {
   date: string;
   rooms: AdminRoomRow[];
+  /** 自習室の会議室（今あるもの） */
+  meetings: MeetingSummary[];
   /** 自習室に今いる人 */
   studyRoom: { open: boolean; closesAt: string | null; nextOpensAt: string | null; people: { name: string; role: Role }[] };
   /** Cloudflare TURN（つながらないときの中継）を設定しているか */
@@ -98,6 +104,32 @@ export interface StudySpaceView {
   avatar: AvatarDto;
   /** 自分が今入れる（または5分以内に入れる）リフレクションのルーム。自習室の「ルームの入口」に扉として出す */
   doors: { lessonId: string; label: string; startAt: string; state: RoomStateDto }[];
+  /** 自習室の会議室（今あるもの） */
+  meetings: MeetingSummary[];
+  /** 会議室: 1人が1回に使える時間（分）と、同時に入れる人数 */
+  meetingMinutes: number;
+  meetingMaxPeople: number;
+}
+
+/** 自習室の会議室の一覧の1行 */
+export interface MeetingSummary {
+  id: string;
+  name: string;
+  createdByName: string;
+  createdAt: string;
+  /** いま入っている人 */
+  people: { name: string; role: Role }[];
+  maxPeople: number;
+  full: boolean;
+}
+
+/** 会議室に入る前の画面 */
+export interface MeetingRoomView extends MeetingSummary {
+  minutes: number;
+  /** 入れないときの理由（入れるなら null） */
+  blockedReason: string | null;
+  /** この会議室で、自分がもう使った時間があれば、使える終わりの時刻 */
+  myEndsAt: string | null;
 }
 
 /** WebRTC の ICE サーバー（STUN と、設定があれば Cloudflare TURN） */

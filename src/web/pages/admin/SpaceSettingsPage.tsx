@@ -107,6 +107,22 @@ export function SpaceSettingsPage() {
         </p>
       </Card>
 
+      <Card>
+        <h2 className="font-bold">自習室の会議室</h2>
+        <p className="mt-1 text-xs text-slate-500">自習室の中で作る会議室（ビデオ・音声・画面共有・ホワイトボード・チャット）。自習室が開いている間だけ作れます。</p>
+        <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          1人が1回に使えるのは
+          <TextInput type="number" min={5} max={180} className="w-20" value={s.meetingRoomMinutes} onChange={(e) => setS({ ...s, meetingRoomMinutes: num(e.target.value) })} />
+          分まで
+        </label>
+        <label className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          同時に入れるのは
+          <TextInput type="number" min={2} max={6} className="w-20" value={s.meetingRoomMaxPeople} onChange={(e) => setS({ ...s, meetingRoomMaxPeople: num(e.target.value) })} />
+          人まで
+        </label>
+        <p className="mt-2 text-xs text-slate-500">初期値: 1人1回30分まで、3人まで。時間になると、その人は会議室から自動で出されます。</p>
+      </Card>
+
       {msg && <Notice kind={msg.err ? "error" : "success"}>{msg.text}</Notice>}
       <SmallButton onClick={save} disabled={busy}>
         {busy ? "保存しています…" : "保存する"}

@@ -66,7 +66,7 @@
 | `docs/spec/10-reflections-and-questions.md` | 振り返りと質問機能（リリース3） |
 | `docs/spec/11-chat.md` | チャット（リリース5） |
 | `docs/spec/12-rooms.md` | リフレクションの専用ルーム（ビデオ・ホワイトボード・画面共有、リリース4） |
-| `docs/spec/13-study-space.md` | アバター空間（自習室、リリース6） |
+| `docs/spec/13-study-space.md` | アバター空間（自習室、リリース6）と自習室の会議室 |
 | `docs/spec/14-special-lessons.md` | 特別授業（登録・お知らせ・欠席・Daily のルーム・勤怠） |
 | `docs/rooms-setup.md` | 通話の中継 Cloudflare TURN と、特別授業の Daily の準備 |
 | `docs/future/later-releases.md` | 後のリリースの機能の元の仕様 |
@@ -98,6 +98,7 @@ TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/
 | `src/server/realtime/` | WebSocket（`/api/ws`）。ルーム・自習室の合図・ホワイトボード・チャットの中継 |
 | `src/server/rooms/`・`src/server/space/`・`src/server/rtc/` | ルームの開閉と入れる人の確認、自習室（時間・会話のグループ・アバター）、ICE サーバー、Daily（`rtc/daily.ts`） |
 | `src/server/special/` | 特別授業（登録・欠席・ルームの入退室） |
+| `src/server/external/` | 管理画面「外部サービス」（中継 TURN・Daily の使った量の目安） |
 | `src/server/attachments/` | 添付（R2 への保存、上限の確認、保存期間を過ぎたら削除） |
 | `src/scheduler/` | 自動調整（画面・DBに依存しない純粋な処理） |
 | `src/web/` | React の画面。`pages/` に画面ごとのファイル、`api.ts` が API の呼び出し、`ui.tsx` が共通の部品 |

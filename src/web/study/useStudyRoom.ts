@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { RealtimeSocket, type SocketStatus } from "../rtc/socket";
-import { getLocalMedia, PeerMesh, type RemoteMedia } from "../rtc/mesh";
+import { getLocalMedia, PeerMesh, startRelayReporter, type RemoteMedia } from "../rtc/mesh";
 import type { StudySpaceView } from "../../shared/room-types";
 import type { PeerInfo, ServerMsg } from "../../shared/realtime-types";
 import type { Avatar, SelfPos } from "./scene";
@@ -42,6 +42,7 @@ export function useStudyRoom(view: StudySpaceView, initialMic: boolean, onEnd: (
     const socket = new RealtimeSocket();
     socketRef.current = socket;
     const offStatus = socket.onStatus(setStatus);
+    const stopRelay = startRelayReporter(() => meshRef.current, (seconds, bytes) => socket.send({ t: "relay", seconds, bytes }));
     const upsert = (p: PeerInfo) => {
       const cur = avatars.current.get(p.id);
       avatars.current.set(p.id, { peer: p, dx: cur?.dx ?? p.x ?? 0, dy: cur?.dy ?? p.y ?? 0, walking: cur?.walking ?? false, dir: cur?.dir ?? "down", dist: cur?.dist ?? 0 });
@@ -131,6 +132,7 @@ export function useStudyRoom(view: StudySpaceView, initialMic: boolean, onEnd: (
     })();
     return () => {
       disposed = true;
+      stopRelay();
       off();
       offStatus();
       socket.leave();

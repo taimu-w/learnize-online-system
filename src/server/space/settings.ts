@@ -1,5 +1,5 @@
 /**
- * 自習室・ルームの設定（ルームに入れる時刻・閉じるまでの時間、自習室の開く時間、同時に話せる人数）の読み書き
+ * 自習室・ルームの設定（ルームに入れる時刻・閉じるまでの時間、自習室の開く時間、同時に話せる人数、会議室の時間と人数）の読み書き
  */
 import { z } from "zod";
 import type { Db } from "../db.js";
@@ -11,6 +11,8 @@ export const SpaceSettingsSchema = z.object({
   roomCloseMinutesAfterLeave: z.number().int().min(0, "閉じるまでの時間は0分以上にしてください").max(120, "閉じるまでの時間は120分までにしてください"),
   studyRoomHours: StudyHoursSchema,
   studyRoomMaxTalkers: z.number().int().min(2, "同時に話せる人数は2人以上にしてください").max(6, "同時に話せる人数は6人までにしてください（P2P のため）"),
+  meetingRoomMinutes: z.number().int().min(5, "会議室の時間は5分以上にしてください").max(180, "会議室の時間は180分までにしてください"),
+  meetingRoomMaxPeople: z.number().int().min(2, "会議室の人数は2人以上にしてください").max(6, "会議室の人数は6人までにしてください（P2P のため）"),
 });
 
 export async function getSpaceSettings(db: Db): Promise<SpaceSettingsDto> {
@@ -20,6 +22,8 @@ export async function getSpaceSettings(db: Db): Promise<SpaceSettingsDto> {
     roomCloseMinutesAfterLeave: s.roomCloseMinutesAfterLeave,
     studyRoomHours: parseStudyHours(s.studyRoomHours),
     studyRoomMaxTalkers: s.studyRoomMaxTalkers,
+    meetingRoomMinutes: s.meetingRoomMinutes,
+    meetingRoomMaxPeople: s.meetingRoomMaxPeople,
   };
 }
 

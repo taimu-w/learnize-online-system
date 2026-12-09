@@ -84,7 +84,7 @@ API（src/server/routes/*.ts, Fastify）   … 入力の確認・権限・応答
 
 - `src/web/pages/` には、ルーティングから開く画面（入口）を置く。大きくなる画面は、部品をその機能のフォルダに分ける
   - 自習室 `web/study/`: `StudySpace.tsx`（中の画面）、`useStudyRoom.ts`（接続）、`scene.ts`（canvas に描く）、`motion.ts`（動き・クリック・声の大きさ）、`PeoplePanel.tsx`
-  - ルーム `web/lesson-room/`: `RoomCall.tsx`（中の画面）、`useLessonCall.ts`（接続・ホワイトボード・チャット）、`Preview.tsx`（入る前の確認）、`EndedScreen.tsx`、`RoomChat.tsx`
+  - ルーム `web/lesson-room/`: `RoomCall.tsx`（中の画面。自習室の会議室も同じ画面を使う）、`useLessonCall.ts`（接続・ホワイトボード・チャット）、`Preview.tsx`（入る前の確認）、`EndedScreen.tsx`、`RoomChat.tsx`
   - チャット `web/chat/`: `RoomList.tsx`・`ChatRoom.tsx`・`MessageBubble.tsx`・`PersonPicker.tsx`・`GroupEditor.tsx`
   - 振り返り `web/reflections/`: `ReflectionCard.tsx`・`ReflectionForms.tsx`
   - 予定表 `web/pages/admin/schedule/`: `Board.tsx`（週の表）・`BoardControls.tsx`・`AvailabilityGrid.tsx`（授業の編集の表）・`helpers.ts`（空きの計算）
@@ -120,7 +120,8 @@ API（src/server/routes/*.ts, Fastify）   … 入力の確認・権限・応答
 
 ## リアルタイム（ルーム・自習室、`src/server/realtime/`）
 
-- WebSocket は `/api/ws` の1本（`routes/rooms.ts`）。`Hub`（`hub.ts`）が接続を受け、入った場所（`LessonRoom` か `StudyRoom`）に処理を渡す
+- WebSocket は `/api/ws` の1本（`routes/rooms.ts`）。`Hub`（`hub.ts`）が接続を受け、入った場所（`LessonRoom`・`StudyRoom`・自習室の会議室 `MeetingRoom`）に処理を渡す
+- 中継（TURN）を使った量は、画面が WebRTC の統計から測って30秒ごとに `{ t: "relay" }` で送り（`web/rtc/mesh.ts` の `startRelayReporter`）、`rtc/relay-usage.ts` が日と場所ごとに足す。管理画面「外部サービス」（`server/external/service.ts`）に出す
 - 映像・音声はサーバーを通らない（P2P）。サーバーは合図（SDP・ICE）と、ホワイトボード・チャット・入退室を中継する
 - 入れるかどうかは入るたびにサーバーが確かめる（`rooms/service.ts` の `checkLessonRoomAccess`）
 - サーバーは1台の前提で、だれがどこにいるかはメモリに持つ。入退室の記録（勤怠に使う）は DB に残す

@@ -44,15 +44,11 @@ export interface AdminSpecialDto {
   room: { state: RoomStateDto; opensAt: string; closesAt: string | null };
   /** いまルームの画面を開いている人 */
   inside: { name: string; role: Role }[];
-  /** ルームの画面を開いた延べ時間（分、人数×時間。Daily の無料枠の目安） */
-  usedMinutes: number;
 }
 
 export interface AdminSpecialView {
   lessons: AdminSpecialDto[];
   dailyConfigured: boolean;
-  /** 今月の通話の目安（ルームの画面を開いていた時間の合計。人数×時間） */
-  usage: { month: string; minutes: number; freeMinutes: number };
   teachers: { id: string; name: string }[];
   students: { id: string; name: string }[];
   subjects: { id: string; name: string }[];

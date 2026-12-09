@@ -39,6 +39,8 @@ import { LessonRoomPage } from "./pages/LessonRoomPage";
 import { StudySpacePage } from "./pages/StudySpacePage";
 import { RoomsPage } from "./pages/admin/RoomsPage";
 import { SpaceSettingsPage } from "./pages/admin/SpaceSettingsPage";
+import { ExternalPage } from "./pages/admin/ExternalPage";
+import { MeetingRoomPage } from "./pages/MeetingRoomPage";
 import type { Role } from "../shared/roles";
 import type { ReactNode } from "react";
 
@@ -95,6 +97,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/room/:lessonId" element={<RequireLogin><LessonRoomPage /></RequireLogin>} />
           <Route path="/special/:id" element={<RequireLogin><SpecialRoomPage /></RequireLogin>} />
           <Route path="/study" element={<RequireLogin><StudySpacePage /></RequireLogin>} />
+          <Route path="/meeting/:id" element={<RequireLogin><MeetingRoomPage /></RequireLogin>} />
           <Route path="/student" element={<RequireRole role="STUDENT"><HomeLayout /></RequireRole>}>
             <Route index element={<MyLessonsPage role="STUDENT" />} />
             <Route path="submit" element={<StudentSubmitPage />} />
@@ -137,6 +140,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="questions" element={<QuestionsPage />} />
             <Route path="rooms" element={<RoomsPage />} />
             <Route path="specials" element={<SpecialsPage />} />
+            <Route path="external" element={<ExternalPage />} />
             <Route path="space-settings" element={<SpaceSettingsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

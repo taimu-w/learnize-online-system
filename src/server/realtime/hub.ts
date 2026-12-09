@@ -11,6 +11,14 @@ import type { ChannelKey, ClientMsg, LessonFlow, MediaState, PeerInfo, ServerMsg
 import type { Role } from "../../shared/roles.js";
 import { LessonRoom } from "./lesson-room.js";
 import { StudyRoom } from "./study-room.js";
+import { MeetingRoom } from "./meeting-room.js";
+import { getSpaceSettings } from "../space/settings.js";
+import { studyRoomStatus } from "../space/hours.js";
+import { canAdmin } from "../../shared/roles.js";
+import { recordRelayUsage } from "../rtc/relay-usage.js";
+import type { RelayPlace } from "../../shared/realtime-types.js";
+import type { MeetingRoomView, MeetingSummary } from "../../shared/room-types.js";
+import { AppError } from "../errors.js";
 import { checkLessonRoomAccess, RoomError } from "../rooms/service.js";
 import { personName } from "../../shared/names.js";
 
@@ -47,6 +55,22 @@ export const noMedia = (): MediaState => ({ mic: false, cam: false, screen: null
 
 const RATE_PER_SEC = 80;
 const RATE_BURST = 200;
+/** 自習室の会議室を同時にいくつまで作れるか（使いすぎを防ぐ） */
+export const MAX_MEETINGS = 10;
+export const MEETING_NAME_MAX = 30;
+
+/** 会議室を作れない・見つからないとき */
+export class MeetingError extends AppError {
+  constructor(status: number, message: string) {
+    super(message, status, "MEETING");
+  }
+}
+
+/** 場所（ChannelKey）から、中継の量を数える場所 */
+export function relayPlaceOf(key: ChannelKey): RelayPlace {
+  if (key === "study") return "study";
+  return key.startsWith("meeting:") ? "meeting" : "lesson";
+}
 
 export class Hub {
   readonly spaces = new Map<ChannelKey, Space>();
@@ -107,6 +131,12 @@ export class Hub {
       case "leave":
         await this.leaveCurrent(c, now);
         return;
+      case "relay": {
+        // 中継の量の目安（無料枠の確認用）。入っている場所に数える
+        if (!c.space) return;
+        await recordRelayUsage(this.db, relayPlaceOf(c.space.key), msg.seconds, msg.bytes, now);
+        return;
+      }
       case "signal": {
         const s = c.space;
         if (!s) return;
@@ -139,6 +169,15 @@ export class Hub {
           this.spaces.set("study", s);
         }
         await s.add(c, now);
+        return;
+      }
+      if (key.startsWith("meeting:")) {
+        const m = this.spaces.get(key);
+        if (!(m instanceof MeetingRoom)) {
+          c.send({ t: "error", code: "NOT_OPEN", message: "この会議室はもうありません（だれもいなくなったため片付けました）" });
+          return;
+        }
+        await m.add(c, now);
         return;
       }
       const lessonId = key.slice("lesson:".length);
@@ -199,6 +238,35 @@ export class Hub {
   /** 講師のルームの出入りがあったら、その講師のルームすべてに様子を知らせる（変わったときだけ） */
   refreshFlow(teacherId: string) {
     for (const r of this.lessonRooms()) if (r.teacherId === teacherId) r.pushFlow();
+  }
+
+  private meetingRooms(): MeetingRoom[] {
+    return [...this.spaces.values()].filter((s): s is MeetingRoom => s instanceof MeetingRoom).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
+
+  /** 自習室の会議室の一覧 */
+  meetings(): MeetingSummary[] {
+    return this.meetingRooms().map((m) => m.summary());
+  }
+
+  /** 会議室を作る（自習室が開いている間。管理者は時間外でも） */
+  async createMeeting(user: Client["account"], name: string, now: Date): Promise<MeetingSummary> {
+    const settings = await getSpaceSettings(this.db);
+    if (!studyRoomStatus(settings.studyRoomHours, now).open && !canAdmin(user)) throw new MeetingError(409, "自習室が閉まっている間は、会議室を作れません");
+    if (this.meetingRooms().length >= MAX_MEETINGS) throw new MeetingError(409, `会議室は同時に${MAX_MEETINGS}室までです。空いている会議室を使ってください`);
+    const creator = personName(user as { familyName: string; givenName: string; role: Role });
+    const id = randomUUID().replace(/-/g, "").slice(0, 16);
+    const title = name.trim().slice(0, MEETING_NAME_MAX) || `${creator}の会議室`;
+    const m = new MeetingRoom(this, id, title, { id: user.id, name: creator }, now, settings.meetingRoomMinutes, settings.meetingRoomMaxPeople);
+    this.spaces.set(m.key, m);
+    return m.summary();
+  }
+
+  /** 会議室に入る前の画面の情報 */
+  meetingView(user: Client["account"], id: string, now: Date): MeetingRoomView {
+    const m = this.spaces.get(`meeting:${id}`);
+    if (!(m instanceof MeetingRoom)) throw new MeetingError(404, "この会議室はもうありません（だれもいなくなったため片付けました）");
+    return { ...m.summary(), minutes: m.minutes, blockedReason: m.blockedReason(user, now), myEndsAt: m.endsAtOf(user.id)?.toISOString() ?? null };
   }
 
   studyPeople() {

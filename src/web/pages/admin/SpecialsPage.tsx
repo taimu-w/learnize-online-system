@@ -65,7 +65,6 @@ export function SpecialsPage() {
   };
 
   if (!v) return msg ? <Notice kind="error">{msg.text}</Notice> : <p className="text-slate-500">読み込み中…</p>;
-  const pct = Math.min(100, Math.round((v.usage.minutes / v.usage.freeMinutes) * 100));
 
   return (
     <div className="space-y-4">
@@ -77,18 +76,9 @@ export function SpecialsPage() {
       )}
       {msg && <Notice kind={msg.err ? "error" : "success"}>{msg.text}</Notice>}
 
-      <Card>
-        <div className="flex items-center justify-between text-sm">
-          <span className="font-semibold">今月の通話の目安（{v.usage.month}）</span>
-          <span>
-            {v.usage.minutes.toLocaleString()} / {v.usage.freeMinutes.toLocaleString()} 分
-          </span>
-        </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-          <div className={`h-full ${pct >= 80 ? "bg-amber-500" : "bg-violet-500"}`} style={{ width: `${pct}%` }} />
-        </div>
-        <p className="mt-1 text-xs text-slate-500">人数×時間の合計（ルームの画面を開いていた時間）。Daily の無料枠は月 {v.usage.freeMinutes.toLocaleString()} 分です。</p>
-      </Card>
+      <p className="text-xs text-slate-500">
+        今月の通話の目安（Daily の無料枠）は、メニューの「<Link to="/admin/external" className="text-sky-700 underline">外部サービス</Link>」で確かめられます。
+      </p>
 
       {editing ? (
         <SpecialForm v={v} editing={editing} setEditing={setEditing} onSave={save} busy={busy} />
@@ -132,7 +122,6 @@ export function SpecialsPage() {
               {l.students.map((s) => (s.absenceReportedAt ? `${s.name}（欠席 ${formatDateTime(s.absenceReportedAt)}）` : s.name)).join("、")}
             </p>
             {l.inside.length > 0 && <p className="mt-1 text-xs text-emerald-700">いまルームにいる人: {l.inside.map((p) => p.name).join("、")}</p>}
-            {l.usedMinutes > 0 && <p className="mt-1 text-xs text-slate-500">通話の延べ時間: {l.usedMinutes}分</p>}
             {l.note && <p className="mt-2 whitespace-pre-line rounded-lg bg-slate-50 p-2 text-sm">{l.note}</p>}
             <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
               {!l.cancelled && (

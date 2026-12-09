@@ -10,7 +10,9 @@ import { getSpaceSettings, SpaceSettingsSchema, updateSpaceSettings } from "../s
 import { studyRoomStatus, studyRoomStatusDto } from "../space/hours.js";
 import { avatarOf, AvatarInput, saveAvatar } from "../space/avatar.js";
 import { parseClientMsg } from "../realtime/protocol.js";
-import type { AdminRoomsView, AvatarDto, IceServersView, LessonRoomView, SpaceSettingsDto, StudySpaceView } from "../../shared/room-types.js";
+import type { AdminRoomsView, AvatarDto, IceServersView, LessonRoomView, MeetingRoomView, MeetingSummary, SpaceSettingsDto, StudySpaceView } from "../../shared/room-types.js";
+import { z } from "zod";
+import { MEETING_NAME_MAX } from "../realtime/hub.js";
 import { DATE_KEY_RE, toJst } from "../../shared/time.js";
 import type { ServerMsg } from "../../shared/realtime-types.js";
 
@@ -54,8 +56,21 @@ export const roomRoutes =
         people: ctx.hub.studyPeople().length,
         avatar: await avatarOf(ctx.db, req.currentUser!),
         doors: doors.map(({ lessonId, label, startAt, state }) => ({ lessonId, label, startAt, state })),
+        meetings: ctx.hub.meetings(),
+        meetingMinutes: s.meetingRoomMinutes,
+        meetingMaxPeople: s.meetingRoomMaxPeople,
       };
     });
+
+    // ── 自習室の会議室（ビデオ・画面共有・ホワイトボード。だれでも作れる） ──
+    app.get("/study/meetings", { preHandler: requireRole() }, async (): Promise<{ meetings: MeetingSummary[] }> => ({ meetings: ctx.hub.meetings() }));
+    app.post("/study/meetings", { preHandler: requireRole() }, async (req): Promise<MeetingSummary> => {
+      const { name } = parseInput(z.object({ name: z.string().max(MEETING_NAME_MAX, `会議室の名前は${MEETING_NAME_MAX}文字までにしてください`).default("") }), req.body ?? {});
+      return ctx.hub.createMeeting(req.currentUser!, name, ctx.clock());
+    });
+    app.get<{ Params: { id: string } }>("/study/meetings/:id", { preHandler: requireRole() }, async (req): Promise<MeetingRoomView> =>
+      ctx.hub.meetingView(req.currentUser!, req.params.id, ctx.clock()),
+    );
 
     app.get("/me/avatar", { preHandler: requireRole() }, async (req): Promise<AvatarDto> => avatarOf(ctx.db, req.currentUser!));
     app.put("/me/avatar", { preHandler: requireRole() }, async (req) => {
@@ -72,6 +87,7 @@ export const roomRoutes =
       return {
         date,
         rooms: await adminRooms(ctx.db, date, now, ctx.hub.insideOf),
+        meetings: ctx.hub.meetings(),
         studyRoom: { ...studyRoomStatusDto(studyRoomStatus(s.studyRoomHours, now)), people: ctx.hub.studyPeople() },
         turnConfigured: ctx.ice.turnConfigured,
       };
