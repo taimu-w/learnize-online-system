@@ -3,7 +3,7 @@
  */
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";
-import { DAY_MS, MINUTE_MS, toJst } from "../../shared/time.js";
+import { DAY_MS, toJst } from "../../shared/time.js";
 import { enqueue, type OutboxItem } from "./outbox.js";
 import * as M from "./messages.js";
 import type { LessonSnapshot, Notifier, NotifyEvent } from "./notifier.js";
@@ -23,15 +23,14 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
   const appUrl = opts.appUrl;
 
   async function info(l: LessonSnapshot): Promise<LessonInfo & { student: { id: string; email: string | null; name: string }; teacher: { id: string; email: string | null; name: string } }> {
-    const [student, teacher, subject, settings] = await Promise.all([
+    const [student, teacher, subject] = await Promise.all([
       db.user.findUniqueOrThrow({ where: { id: l.studentId } }),
       db.user.findUniqueOrThrow({ where: { id: l.teacherId } }),
       db.subject.findUniqueOrThrow({ where: { id: l.subjectId } }),
-      db.appSettings.findUniqueOrThrow({ where: { id: 1 } }),
     ]);
     return {
       startAt: l.startAt,
-      endAt: new Date(l.startAt.getTime() + settings.slotMinutes * MINUTE_MS),
+      endAt: l.endAt,
       subjectName: subject.name,
       studentName: fullName(student),
       teacherName: fullName(teacher),

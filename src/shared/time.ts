@@ -164,3 +164,22 @@ export function slotsOfWeek(weekStart: string, s: SlotSettings): { dateKey: stri
   }
   return result;
 }
+
+const msOf = (x: Date | string | number) => (typeof x === "number" ? x : typeof x === "string" ? Date.parse(x) : x.getTime());
+
+/** 2つの時間帯 [aStart, aEnd) と [bStart, bEnd) が重なるか（端が接するだけなら重ならない） */
+export function overlaps(aStart: Date | string | number, aEnd: Date | string | number, bStart: Date | string | number, bEnd: Date | string | number): boolean {
+  return msOf(aStart) < msOf(bEnd) && msOf(bStart) < msOf(aEnd);
+}
+
+/** 時間帯 [start, end) が、いくつかの時間帯をつないだ範囲にすき間なく入っているか（提出した枠に収まるかの確認） */
+export function coveredBy(ranges: { start: Date | string | number; end: Date | string | number }[], start: Date | string | number, end: Date | string | number): boolean {
+  let at = msOf(start);
+  const goal = msOf(end);
+  const sorted = ranges.map((r) => [msOf(r.start), msOf(r.end)] as const).sort((a, b) => a[0] - b[0]);
+  for (const [s, e] of sorted) {
+    if (at >= goal) break;
+    if (s <= at && e > at) at = e;
+  }
+  return at >= goal;
+}

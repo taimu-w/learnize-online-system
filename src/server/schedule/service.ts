@@ -16,7 +16,7 @@ import type {
   StudentWeekState,
 } from "../../shared/schedule-types.js";
 import { AppError } from "../errors.js";
-import { MINUTE_MS } from "../../shared/time.js";
+import { addDays, coveredBy, MINUTE_MS, overlaps, toJst } from "../../shared/time.js";
 import { SUBJECT_ORDER } from "../admin/subjects.js";
 
 /** 日程の操作ができないとき（409）。授業の確認の結果 check があれば一緒に返す */
@@ -59,53 +59,65 @@ async function loadWeek(db: Db, weekStart: string) {
 type WeekData = Awaited<ReturnType<typeof loadWeek>>;
 
 /**
- * 塾長が手で入れる授業を確かめる。
- * 保存を止める: 講師・生徒の重複、部屋数、同じ日に同じ教科2回、担当でない講師、週の上限、授業の時間でない
- * 警告だけ: 講師・生徒が提出していない時間、希望回数より多い、講師の生徒指定に反する
+ * 塾長が手で入れる授業を確かめる。時間帯は枠にとらわれず自由に決められる（重なりは時間帯で調べる）。
+ * 保存を止める: 時間帯の形（終わりが開始より後・同じ日・この週）、講師・生徒の重複、部屋数、同じ日に同じ教科2回、担当でない講師、週の上限
+ * 警告だけ: 枠の時間と違う、講師・生徒が提出していない時間、希望回数より多い、講師の生徒指定に反する
  */
 function checkDraft(d: WeekData, draft: LessonDraft, excludeId?: string): LessonCheck {
   const errors: string[] = [];
   const warnings: string[] = [];
   const s = d.wc.settings;
-  const slot = d.wc.slots.find((x) => x.startAt === draft.startAt);
+  const start = new Date(draft.startAt);
+  const end = new Date(draft.endAt);
   const student = d.students.find((u) => u.id === draft.studentId);
   const teacher = d.teachers.find((u) => u.id === draft.teacherId);
   const subject = d.subjects.find((x) => x.id === draft.subjectId);
-  if (!slot) errors.push("授業の曜日・時間帯の枠ではありません");
+  const dateKey = toJst(start).dateKey;
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) errors.push("日時が正しくありません");
+  else if (end <= start) errors.push("終わりの時刻は、始まりの時刻より後にしてください");
+  else if (toJst(new Date(end.getTime() - 1)).dateKey !== dateKey) errors.push("日をまたぐ授業は入れられません");
+  else if (dateKey < draft.weekStart || dateKey > addDays(draft.weekStart, 6)) errors.push("この週の日付ではありません");
   if (!student) errors.push("生徒が見つかりません");
   if (!teacher) errors.push("講師が見つかりません");
   if (!subject) errors.push("教科が見つかりません");
   if (errors.length) return { errors, warnings };
 
   const others = d.lessons.filter((l) => l.id !== excludeId && isActive(l.status));
-  const at = (l: { startAt: Date }) => l.startAt.toISOString();
-  const sameSlot = others.filter((l) => at(l) === draft.startAt);
-  if (sameSlot.some((l) => l.teacherId === draft.teacherId)) errors.push("講師がこの時間に別の授業をしています");
-  if (sameSlot.some((l) => l.studentId === draft.studentId)) errors.push("生徒がこの時間に別の授業を受けています");
-  if (sameSlot.length >= s.maxParallelLessons) errors.push(`この時間はすでに${s.maxParallelLessons}部屋使っています`);
+  const overlapping = others.filter((l) => overlaps(l.startAt, l.endAt, start, end));
+  if (overlapping.some((l) => l.teacherId === draft.teacherId)) errors.push("講師がこの時間に別の授業をしています");
+  if (overlapping.some((l) => l.studentId === draft.studentId)) errors.push("生徒がこの時間に別の授業を受けています");
+  // 同時に使う部屋の数（この時間帯の中で一番多いとき）
+  const points = [start, ...overlapping.map((l) => l.startAt).filter((t) => t > start)];
+  const peak = Math.max(...points.map((p) => overlapping.filter((l) => l.startAt <= p && p < l.endAt).length));
+  if (peak >= s.maxParallelLessons) errors.push(`この時間はすでに${s.maxParallelLessons}部屋使っています`);
   const sameSubject = others.filter((l) => l.studentId === draft.studentId && l.subjectId === draft.subjectId);
-  if (sameSubject.some((l) => d.wc.slots.find((x) => x.startAt === at(l))?.dateKey === slot!.dateKey))
-    errors.push(`この生徒は同じ日に${subject!.name}の授業があります`);
+  if (sameSubject.some((l) => toJst(l.startAt).dateKey === dateKey)) errors.push(`この生徒は同じ日に${subject!.name}の授業があります`);
   if (!d.assignments.some((a) => a.studentId === draft.studentId && a.subjectId === draft.subjectId && a.teacherId === draft.teacherId))
     errors.push(`この講師はこの生徒の${subject!.name}の担当ではありません`);
   if (sameSubject.length + 1 > s.maxWeeklyPerSubject)
     errors.push(`${subject!.name}は週${s.maxWeeklyPerSubject}回までです`);
 
   // 警告
+  const slotMs = s.slotMinutes * MINUTE_MS;
+  const range = (startAt: Date | string) => ({ start: startAt, end: new Date(new Date(startAt).getTime() + slotMs) });
+  const slot = d.wc.slots.find((x) => x.startAt === start.toISOString());
+  if (!slot || end.getTime() - start.getTime() !== slotMs) warnings.push(`決まった枠（${s.slotMinutes}分）と違う時間帯です`);
   const tSub = d.tSubs.find((x) => x.teacherId === draft.teacherId);
-  const tSlot = tSub?.submittedAt ? tSub.slots.find((x) => x.startAt.toISOString() === draft.startAt) : undefined;
+  const tSlots = tSub?.submittedAt ? tSub.slots.filter((x) => overlaps(x.startAt, range(x.startAt).end, start, end)) : [];
   if (d.offIds.has(draft.teacherId)) warnings.push("講師は今週休み（塾長の設定）です");
-  if (!tSlot) warnings.push("講師が提出していない時間です");
-  else {
-    const listed = tSlot.students.some((x) => x.studentId === draft.studentId);
-    if ((tSlot.studentFilter === "ONLY" && !listed) || (tSlot.studentFilter === "EXCEPT" && listed))
-      warnings.push("講師の生徒指定（この生徒のみ／この生徒以外）に合いません");
-  }
+  if (!coveredBy(tSlots.map((x) => range(x.startAt)), start, end)) warnings.push("講師が提出していない時間です");
+  if (
+    tSlots.some((x) => {
+      const listed = x.students.some((y) => y.studentId === draft.studentId);
+      return (x.studentFilter === "ONLY" && !listed) || (x.studentFilter === "EXCEPT" && listed);
+    })
+  )
+    warnings.push("講師の生徒指定（この生徒のみ／この生徒以外）に合いません");
   const sSub = d.sSubs.find((x) => x.studentId === draft.studentId);
   if (d.offIds.has(draft.studentId)) warnings.push("生徒は今週休み（塾長の設定）です");
   else if (!sSub?.submittedAt) warnings.push("生徒は予定を提出していません");
   else if (sSub.isOff) warnings.push("生徒は「今週は休み」を提出しています");
-  else if (!sSub.slots.some((x) => x.startAt.toISOString() === draft.startAt)) warnings.push("生徒が行ける時間に入っていません");
+  else if (!coveredBy(sSub.slots.map((x) => range(x.startAt)), start, end)) warnings.push("生徒が行ける時間に入っていません");
   if (subject!.autoSchedule && sSub?.submittedAt && !sSub.isOff) {
     const requested = sSub.requests.find((r) => r.subjectId === draft.subjectId)?.count ?? 0;
     if (sameSubject.length + 1 > requested) warnings.push(`生徒の希望回数（${requested}回）より多くなります`);
@@ -125,13 +137,14 @@ export async function getBoard(db: Db, weekStart: string): Promise<ScheduleBoard
   const lessons: BoardLesson[] = d.lessons.map((l) => ({
     id: l.id,
     startAt: l.startAt.toISOString(),
+    endAt: l.endAt.toISOString(),
     studentId: l.studentId,
     subjectId: l.subjectId,
     teacherId: l.teacherId,
     kind: l.kind,
     status: l.status,
     warnings: isActive(l.status)
-      ? checkDraft(d, { weekStart, startAt: l.startAt.toISOString(), studentId: l.studentId, subjectId: l.subjectId, teacherId: l.teacherId }, l.id).warnings
+      ? checkDraft(d, { weekStart, startAt: l.startAt.toISOString(), endAt: l.endAt.toISOString(), studentId: l.studentId, subjectId: l.subjectId, teacherId: l.teacherId }, l.id).warnings
       : [],
   }));
 
@@ -155,6 +168,7 @@ export async function getBoard(db: Db, weekStart: string): Promise<ScheduleBoard
     weekStart,
     status: d.wc.week?.status ?? "OPEN",
     maxParallel: d.wc.settings.maxParallelLessons,
+    slotMinutes: d.wc.settings.slotMinutes,
     slots: d.wc.slots,
     subjects: d.subjects.map(({ id, name, autoSchedule }) => ({ id, name, autoSchedule })),
     teachers: d.teachers.map((t) => {
@@ -222,23 +236,31 @@ export async function runAutoSchedule(db: Db, weekStart: string) {
   return { created: result.lessons.length, unmetFirst: result.unmetFirst.length };
 }
 
-export async function checkLesson(db: Db, draft: LessonDraft, excludeId?: string): Promise<LessonCheck> {
-  return checkDraft(await loadWeek(db, draft.weekStart), draft, excludeId);
+/** 送られてきた授業。終わりを省くと開始から1枠分 */
+export type LessonDraftInput = Omit<LessonDraft, "endAt"> & { endAt?: string };
+const withEnd = (d: WeekData, draft: LessonDraftInput): LessonDraft => ({
+  ...draft,
+  endAt: draft.endAt ?? endOf(new Date(draft.startAt), d.wc.settings.slotMinutes).toISOString(),
+});
+
+export async function checkLesson(db: Db, draft: LessonDraftInput, excludeId?: string): Promise<LessonCheck> {
+  const d = await loadWeek(db, draft.weekStart);
+  return checkDraft(d, withEnd(d, draft), excludeId);
 }
 
 /** 授業を追加する。確定済みの週なら「確定」、それ以外は「仮」で入れる */
-export async function createLesson(db: Db, draft: LessonDraft) {
-  const week = await getOrCreateWeek(db, draft.weekStart);
-  const d = await loadWeek(db, draft.weekStart);
+export async function createLesson(db: Db, input: LessonDraftInput) {
+  const week = await getOrCreateWeek(db, input.weekStart);
+  const d = await loadWeek(db, input.weekStart);
+  const draft = withEnd(d, input);
   const check = checkDraft(d, draft);
   if (check.errors.length) throw new ScheduleError(check.errors.join(" / "), check);
   const subject = d.subjects.find((s) => s.id === draft.subjectId)!;
-  const start = new Date(draft.startAt);
   const lesson = await db.lesson.create({
     data: {
       weekId: week.id,
-      startAt: start,
-      endAt: endOf(start, d.wc.settings.slotMinutes),
+      startAt: new Date(draft.startAt),
+      endAt: new Date(draft.endAt),
       studentId: draft.studentId,
       subjectId: draft.subjectId,
       teacherId: draft.teacherId,
@@ -250,22 +272,22 @@ export async function createLesson(db: Db, draft: LessonDraft) {
   return { id: lesson.id, warnings: check.warnings, lesson };
 }
 
-/** 授業を変える（時間・生徒・教科・講師） */
-export async function updateLesson(db: Db, id: string, draft: LessonDraft) {
+/** 授業を変える（時間帯・生徒・教科・講師） */
+export async function updateLesson(db: Db, id: string, input: LessonDraftInput) {
   const existing = await db.lesson.findUnique({ where: { id }, include: { week: true } });
   if (!existing || !existing.week) throw new ScheduleError("授業が見つかりません");
   if (!isActive(existing.status)) throw new ScheduleError("欠席・取消の授業は変更できません");
   const weekStart = weekKey(existing.week.startDate);
   const d = await loadWeek(db, weekStart);
-  const check = checkDraft(d, { ...draft, weekStart }, id);
+  const draft = withEnd(d, { ...input, weekStart });
+  const check = checkDraft(d, draft, id);
   if (check.errors.length) throw new ScheduleError(check.errors.join(" / "), check);
   const subject = d.subjects.find((s) => s.id === draft.subjectId)!;
-  const start = new Date(draft.startAt);
   const after = await db.lesson.update({
     where: { id },
     data: {
-      startAt: start,
-      endAt: endOf(start, d.wc.settings.slotMinutes),
+      startAt: new Date(draft.startAt),
+      endAt: new Date(draft.endAt),
       studentId: draft.studentId,
       subjectId: draft.subjectId,
       teacherId: draft.teacherId,

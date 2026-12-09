@@ -3,6 +3,7 @@
  */
 import type { Db } from "../db.js";
 import { weekContext } from "../submission/context.js";
+import { MINUTE_MS, overlaps, toJst } from "../../shared/time.js";
 import type { ExistingLesson, SchedulerInput, SchedulerStudent, SchedulerTeacher } from "../../scheduler/index.js";
 
 export type ExcludedReason = "NOT_SUBMITTED" | "OFF" | "OFF_BY_ADMIN";
@@ -95,12 +96,21 @@ export async function buildSchedulerInput(db: Db, weekStart: string) {
       NOT: { kind: "REFLECTION", status: "TENTATIVE" },
     },
   });
-  const existing: ExistingLesson[] = lessons.map((l) => ({
-    slotId: l.startAt.toISOString(),
-    teacherId: l.teacherId,
-    studentId: l.studentId,
-    subjectId: l.subjectId,
-  }));
+  // 枠の時間にそろっていない授業（塾長が自由な時間帯で入れたもの）は、重なる枠をすべてふさぐ
+  const slotMs = ctx.settings.slotMinutes * MINUTE_MS;
+  const existing: ExistingLesson[] = lessons.map((l) => {
+    const blockSlotIds = ctx.slots
+      .filter((s) => overlaps(s.startAt, Date.parse(s.startAt) + slotMs, l.startAt, l.endAt))
+      .map((s) => s.startAt);
+    return {
+      slotId: blockSlotIds[0] ?? l.startAt.toISOString(),
+      teacherId: l.teacherId,
+      studentId: l.studentId,
+      subjectId: l.subjectId,
+      blockSlotIds,
+      dateKey: toJst(l.startAt).dateKey,
+    };
+  });
 
   return { input: { ...base, teachers, students, existing }, excluded };
 }

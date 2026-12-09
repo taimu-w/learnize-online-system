@@ -2,6 +2,7 @@
  * 予定表（SchedulePage）・授業の編集（LessonEditPage）で使う、表示と空きの計算の補助
  */
 import type { BoardLesson, BoardStudent, BoardTeacher, ScheduleBoard } from "../../../../shared/schedule-types";
+import { coveredBy, jstHHMM, MINUTE_MS, overlaps } from "../../../../shared/time";
 
 /** 「仮」か「確定」の授業（欠席・取消は数えない） */
 export const isActive = (l: BoardLesson) => l.status === "TENTATIVE" || l.status === "CONFIRMED";
@@ -50,31 +51,67 @@ export function makeLabels(b: ScheduleBoard) {
 }
 export type Labels = ReturnType<typeof makeLabels>;
 
-/** 講師がその時間に生徒を受けられるか（シフトの生徒指定も見る）。studentId を省くと「シフトを出しているか」だけ */
-export function teacherOffers(t: BoardTeacher, startAt: string, studentId?: string) {
+/** 枠の終わり（ISO） */
+export const slotEndOf = (b: ScheduleBoard, startAt: string) => new Date(Date.parse(startAt) + b.slotMinutes * MINUTE_MS).toISOString();
+
+/** 授業がその枠と重なるか（自由な時間帯の授業は、重なる枠すべてに出る） */
+export const inSlot = (b: ScheduleBoard, l: BoardLesson, slotStartAt: string) => overlaps(l.startAt, l.endAt, slotStartAt, slotEndOf(b, slotStartAt));
+
+/** 授業が枠とそろっていない（開始か長さが違う）なら、その時間帯の文字（例: 17:15〜18:05）。そろっていれば null */
+export function offSlotTime(b: ScheduleBoard, l: { startAt: string; endAt: string }): string | null {
+  const aligned = b.slots.some((s) => s.startAt === l.startAt) && Date.parse(l.endAt) - Date.parse(l.startAt) === b.slotMinutes * MINUTE_MS;
+  return aligned ? null : `${jstHHMM(l.startAt)}〜${jstHHMM(l.endAt)}`;
+}
+
+/** 時間: 枠の開始（ISO）か、自由な時間帯（開始と終わり） */
+export type When = string | { startAt: string; endAt: string };
+const spanOf = (b: ScheduleBoard, when: When) => (typeof when === "string" ? { startAt: when, endAt: slotEndOf(b, when) } : when);
+
+/** 提出した枠をつないだ範囲に、その時間帯がすき間なく入るか。入るなら重なる枠を返す */
+function coveringSlots<T extends { startAt: string }>(b: ScheduleBoard, slots: T[], span: { startAt: string; endAt: string }): T[] | null {
+  const hit = slots.filter((x) => overlaps(x.startAt, slotEndOf(b, x.startAt), span.startAt, span.endAt));
+  return coveredBy(hit.map((x) => ({ start: x.startAt, end: slotEndOf(b, x.startAt) })), span.startAt, span.endAt) ? hit : null;
+}
+
+/**
+ * 講師がその時間に生徒を受けられるか（シフトの生徒指定も見る）。studentId を省くと「シフトを出しているか」だけ。
+ * 自由な時間帯は、重なる枠をすべて出していれば受けられる（希望は、重なる枠がすべて希望のとき）
+ */
+export function teacherOffers(b: ScheduleBoard, t: BoardTeacher, when: When, studentId?: string) {
   if (t.offByAdmin) return null;
-  const s = t.slots.find((x) => x.startAt === startAt);
-  if (!s) return null;
+  const hit = coveringSlots(b, t.slots, spanOf(b, when));
+  if (!hit || hit.length === 0) return null;
   if (studentId) {
-    if (s.studentFilter === "ONLY" && !s.studentIds.includes(studentId)) return null;
-    if (s.studentFilter === "EXCEPT" && s.studentIds.includes(studentId)) return null;
+    for (const s of hit) {
+      if (s.studentFilter === "ONLY" && !s.studentIds.includes(studentId)) return null;
+      if (s.studentFilter === "EXCEPT" && s.studentIds.includes(studentId)) return null;
+    }
   }
-  return s;
+  return { preferred: hit.every((s) => s.preferred), filtered: hit.some((s) => s.studentFilter !== "ALL") };
+}
+
+/** その時間に授業が入っている人（excludeLessonId の授業は無いものとして数える） */
+function busyIn(b: ScheduleBoard, when: When, excludeLessonId: string | undefined, who: "teacherId" | "studentId") {
+  const span = spanOf(b, when);
+  return new Set(b.lessons.filter((l) => isActive(l) && l.id !== excludeLessonId && overlaps(l.startAt, l.endAt, span.startAt, span.endAt)).map((l) => l[who]));
 }
 
 /** その時間に、まだ授業が入っていなくて空いている講師（excludeLessonId の授業は無いものとして数える） */
-export function freeTeachers(b: ScheduleBoard, startAt: string, excludeLessonId?: string, studentId?: string) {
-  const busy = new Set(b.lessons.filter((l) => isActive(l) && l.startAt === startAt && l.id !== excludeLessonId).map((l) => l.teacherId));
+export function freeTeachers(b: ScheduleBoard, when: When, excludeLessonId?: string, studentId?: string) {
+  const busy = busyIn(b, when, excludeLessonId, "teacherId");
   return b.teachers.flatMap((t) => {
-    const s = teacherOffers(t, startAt, studentId);
-    return s && !busy.has(t.id) ? [{ teacher: t, preferred: s.preferred, filtered: s.studentFilter !== "ALL" }] : [];
+    const s = teacherOffers(b, t, when, studentId);
+    return s && !busy.has(t.id) ? [{ teacher: t, preferred: s.preferred, filtered: s.filtered }] : [];
   });
 }
 
 /** その時間を「行ける」と出していて、まだ授業が入っていない生徒 */
-export function freeStudents(b: ScheduleBoard, startAt: string, excludeLessonId?: string): BoardStudent[] {
-  const busy = new Set(b.lessons.filter((l) => isActive(l) && l.startAt === startAt && l.id !== excludeLessonId).map((l) => l.studentId));
-  return b.students.filter((s) => s.state === "SUBMITTED" && s.availableSlots.includes(startAt) && !busy.has(s.id));
+export function freeStudents(b: ScheduleBoard, when: When, excludeLessonId?: string): BoardStudent[] {
+  const busy = busyIn(b, when, excludeLessonId, "studentId");
+  const span = spanOf(b, when);
+  return b.students.filter(
+    (s) => s.state === "SUBMITTED" && !busy.has(s.id) && !!coveringSlots(b, s.availableSlots.map((startAt) => ({ startAt })), span)?.length,
+  );
 }
 
 /** 希望回数にまだ届いていない生徒の ID */

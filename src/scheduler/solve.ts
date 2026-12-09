@@ -48,20 +48,21 @@ export async function autoSchedule(input: SchedulerInput): Promise<SchedulerResu
   const slotById = new Map(input.slots.map((s) => [s.id, s]));
 
   // すでに入っている授業でふさがっているもの
-  const busyTeacher = new Set(existing.map((e) => `${e.teacherId}|${e.slotId}`));
-  const busyStudent = new Set(existing.map((e) => `${e.studentId}|${e.slotId}`));
+  const blocks = (e: (typeof existing)[number]) => e.blockSlotIds ?? [e.slotId];
+  const busyTeacher = new Set(existing.flatMap((e) => blocks(e).map((id) => `${e.teacherId}|${id}`)));
+  const busyStudent = new Set(existing.flatMap((e) => blocks(e).map((id) => `${e.studentId}|${id}`)));
   const usedRooms = new Map<string, number>();
   const existingCount = new Map<string, number>(); // 生徒|教科 → 回数
   const existingDays = new Set<string>(); // 生徒|教科|日付
   const existingTeacherSlots = new Map<string, Set<string>>(); // 講師 → 枠
   for (const e of existing) {
-    usedRooms.set(e.slotId, (usedRooms.get(e.slotId) ?? 0) + 1);
+    for (const id of blocks(e)) usedRooms.set(id, (usedRooms.get(id) ?? 0) + 1);
     const k = `${e.studentId}|${e.subjectId}`;
     existingCount.set(k, (existingCount.get(k) ?? 0) + 1);
-    const slot = slotById.get(e.slotId);
-    if (slot) existingDays.add(`${k}|${slot.dateKey}`);
+    const dateKey = e.dateKey ?? slotById.get(e.slotId)?.dateKey;
+    if (dateKey) existingDays.add(`${k}|${dateKey}`);
     if (!existingTeacherSlots.has(e.teacherId)) existingTeacherSlots.set(e.teacherId, new Set());
-    existingTeacherSlots.get(e.teacherId)!.add(e.slotId);
+    for (const id of blocks(e)) existingTeacherSlots.get(e.teacherId)!.add(id);
   }
 
   // 割り当ての候補（必ず守るルール 1〜3・6 をここで満たす）

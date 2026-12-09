@@ -31,10 +31,15 @@ export interface SchedulerStudent {
 
 /** すでに入っている授業（手動追加・確定済みなど）。重複や部屋数の計算に入れる */
 export interface ExistingLesson {
+  /** 授業の枠。枠の時間にそろっていない授業は、重なる最初の枠（どの枠とも重ならなければ開始時刻） */
   slotId: string;
   teacherId: string;
   studentId: string;
   subjectId: string;
+  /** ふさぐ枠（枠の時間にそろっていない授業は、重なる枠すべて）。省くと slotId だけ */
+  blockSlotIds?: string[];
+  /** 授業の日（YYYY-MM-DD）。省くと slotId の枠の日 */
+  dateKey?: string;
 }
 
 export interface SchedulerInput {

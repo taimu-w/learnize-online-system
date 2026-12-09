@@ -11,10 +11,11 @@ import { snapshot } from "../notify/notifier.js";
 import { checkLesson, confirmWeek, createLesson, deleteLesson, getBoard, runAutoSchedule, updateLesson } from "../schedule/service.js";
 
 const Week = dateKeySchema();
-/** 塾長が追加・変更する授業（startAt は ISO の日時） */
+/** 塾長が追加・変更する授業（startAt・endAt は ISO の日時。endAt を省くと1枠分） */
 const Draft = z.object({
   weekStart: Week,
-  startAt: z.string().datetime(),
+  startAt: z.string().datetime({ offset: true }),
+  endAt: z.string().datetime({ offset: true }).optional(),
   studentId: z.string().min(1),
   subjectId: z.string().min(1),
   teacherId: z.string().min(1),
@@ -24,10 +25,11 @@ const WeekBody = z.object({ weekStart: Week });
 
 type IdParams = { Params: { id: string } };
 const invalid = (message: string) => badRequest(message, "INVALID_INPUT");
+const iso = (s: string) => new Date(s).toISOString();
 const draftOf = (value: unknown) => {
   const d = parseInput(Draft, value, { message: "入力が正しくありません", code: "INVALID_INPUT" });
   // 日時の書き方（タイムゾーンの付け方）をそろえる
-  return { ...d, startAt: new Date(d.startAt).toISOString() };
+  return { ...d, startAt: iso(d.startAt), endAt: d.endAt && iso(d.endAt) };
 };
 
 /** 塾長: 自動調整・修正・確定。確定後の追加・変更・取消は、生徒・講師に知らせる */
@@ -59,7 +61,7 @@ export const adminScheduleRoutes =
     // 保存の前の確認（重なり・担当・提出との食い違い）。保存はしない
     app.post("/lessons/check", async (req) => {
       const { excludeId, ...draft } = parseInput(CheckBody, req.body, { message: "入力が正しくありません", code: "INVALID_INPUT" });
-      return checkLesson(ctx.db, { ...draft, startAt: new Date(draft.startAt).toISOString() }, excludeId);
+      return checkLesson(ctx.db, { ...draft, startAt: iso(draft.startAt), endAt: draft.endAt && iso(draft.endAt) }, excludeId);
     });
 
     app.post("/lessons", async (req) => {
@@ -73,6 +75,7 @@ export const adminScheduleRoutes =
       const r = await updateLesson(ctx.db, req.params.id, draftOf(req.body));
       const changed =
         r.before.startAt.getTime() !== r.after.startAt.getTime() ||
+        r.before.endAt.getTime() !== r.after.endAt.getTime() ||
         r.before.studentId !== r.after.studentId ||
         r.before.subjectId !== r.after.subjectId ||
         r.before.teacherId !== r.after.teacherId;

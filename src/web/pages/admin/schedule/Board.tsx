@@ -3,9 +3,10 @@
  * マスを押すと授業の追加、授業を押すと編集
  */
 import { formatDay } from "../../../format";
+import { toJst } from "../../../../shared/time";
 import type { BoardLesson, ScheduleBoard } from "../../../../shared/schedule-types";
 import type { SlotDto } from "../../../../shared/submission-types";
-import { freeStudents, freeTeachers, isActive, needyStudentIds, teachersOfStudent, type Labels } from "./helpers";
+import { freeStudents, freeTeachers, inSlot, isActive, needyStudentIds, offSlotTime, teachersOfStudent, type Labels } from "./helpers";
 import type { Focus, ViewMode } from "./types";
 
 /** 週の予定表。focus で講師・生徒を絞ると、その人の空きに色を付ける */
@@ -30,6 +31,9 @@ export function Board({
   const needy = needyStudentIds(b);
   const focusStudent = focus?.kind === "student" ? b.students.find((s) => s.id === focus.id) : undefined;
   const focusTeachers = focusStudent ? teachersOfStudent(b, focusStudent.id) : new Set<string>();
+  const highlight = (l: BoardLesson) => focusStudent?.id === l.studentId || (focus?.kind === "teacher" && focus.id === l.teacherId);
+  /** どの枠とも重ならない時間帯の授業（設定の時間帯の外に入れたもの）。表の下に並べる */
+  const outside = b.lessons.filter((l) => !b.slots.some((s) => inSlot(b, l, s.startAt)));
 
   /** マスの背景（絞り込み中は、使える時間を色で、使えない時間を薄く） */
   const cellTone = (slot: SlotDto, free: ReturnType<typeof freeTeachers>) => {
@@ -68,7 +72,7 @@ export function Board({
               {days.map((d) => {
                 const slot = byKey.get(`${d} ${t}`);
                 if (!slot) return <td key={d} className="border-b border-l border-slate-100 bg-slate-50" />;
-                const lessons = b.lessons.filter((l) => l.startAt === slot.startAt);
+                const lessons = b.lessons.filter((l) => inSlot(b, l, slot.startAt));
                 const act = lessons.filter(isActive);
                 const free = freeTeachers(b, slot.startAt);
                 const fs = freeStudents(b, slot.startAt);
@@ -89,7 +93,7 @@ export function Board({
                     <div className="flex flex-col gap-1">
                       {mode === "lessons" &&
                         lessons.map((l) => (
-                          <LessonChip key={l.id} l={l} L={L} highlight={focusStudent?.id === l.studentId || (focus?.kind === "teacher" && focus.id === l.teacherId)} onClick={() => onEdit(l)} />
+                          <LessonChip key={l.id} l={l} L={L} time={offSlotTime(b, l)} highlight={highlight(l)} onClick={() => onEdit(l)} />
                         ))}
                       {mode === "lessons" ? (
                         <div className="flex flex-wrap items-center gap-0.5">
@@ -128,12 +132,24 @@ export function Board({
           ))}
         </tbody>
       </table>
+      {outside.length > 0 && (
+        <div className="mt-3">
+          <div className="mb-1 text-xs font-semibold text-slate-500">表の時間帯の外の授業</div>
+          <div className="grid gap-1 sm:grid-cols-3 lg:grid-cols-6">
+            {outside.map((l) => (
+              <LessonChip key={l.id} l={l} L={L} time={`${formatDay(dateKeyOf(l.startAt)).md}（${formatDay(dateKeyOf(l.startAt)).wd}）${offSlotTime(b, l)}`} highlight={highlight(l)} onClick={() => onEdit(l)} />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
+const dateKeyOf = (iso: string) => toJst(new Date(iso)).dateKey;
+
 /** 表の中の授業。左の色は講師、枠は「仮」（点線）・「確定」（緑） */
-function LessonChip({ l, L, highlight, onClick }: { l: BoardLesson; L: Labels; highlight: boolean; onClick: () => void }) {
+function LessonChip({ l, L, time, highlight, onClick }: { l: BoardLesson; L: Labels; time: string | null; highlight: boolean; onClick: () => void }) {
   const on = isActive(l);
   const frame = !on
     ? "bg-slate-50 text-slate-400 line-through"
@@ -145,9 +161,10 @@ function LessonChip({ l, L, highlight, onClick }: { l: BoardLesson; L: Labels; h
       type="button"
       disabled={!on}
       onClick={onClick}
-      title={[`${L.full(l.studentId)} / ${L.full(l.subjectId)} / 講師 ${L.full(l.teacherId)}`, ...l.warnings.map((w) => `⚠ ${w}`)].join("\n")}
+      title={[`${time ? `${time} ` : ""}${L.full(l.studentId)} / ${L.full(l.subjectId)} / 講師 ${L.full(l.teacherId)}`, ...l.warnings.map((w) => `⚠ ${w}`)].join("\n")}
       className={`block w-full rounded-md border-l-4 px-1.5 py-1 text-left ${L.color(l.teacherId).bar} ${frame} ${highlight ? "shadow-md ring-2 ring-sky-500" : ""}`}
     >
+      {time && <div className="truncate text-[10px] font-semibold text-sky-700">{time}</div>}
       <div className="truncate font-semibold">
         {l.warnings.length > 0 && <span className="text-amber-600">⚠ </span>}
         {L.student(l.studentId)}

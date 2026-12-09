@@ -4,16 +4,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api";
-import { formatDateTime, formatWeek } from "../../format";
+import { formatDateTime, formatDay, formatWeek } from "../../format";
 import { ChevronLeftIcon } from "../../icons";
 import { Card, Notice, SmallButton } from "../../ui";
 import type { BoardLesson, LessonCheck, LessonDraft, ScheduleBoard } from "../../../shared/schedule-types";
-import { isActive, makeLabels, STUDENT_STATE_LABEL } from "./schedule/helpers";
+import { addDays, jstDateTime, jstHHMM, MINUTE_MS, parseHHMM, toJst } from "../../../shared/time";
+import { isActive, makeLabels, slotEndOf, STUDENT_STATE_LABEL } from "./schedule/helpers";
 import { AvailabilityGrid, WhoIsFree } from "./schedule/AvailabilityGrid";
 
 /**
  * 塾長: リフレクション（授業）の追加・編集の画面。
  * 左で生徒・教科・講師を選び、右の週の表で「生徒も講師も空いている時間」を見ながら日時を選ぶ。
+ * 時間帯は枠にとらわれず、日付・始まり・終わりを自由に決められる（表のマスを押すと、その枠の時刻が入る）。
  */
 export function LessonEditPage() {
   const { id } = useParams();
@@ -33,6 +35,7 @@ export function LessonEditPage() {
   const lesson = id ? b.lessons.find((l) => l.id === id) : undefined;
   if (id && !lesson) return <Missing week={b.weekStart} text="このリフレクションは見つかりません（消されたか、別の週の授業です）。" />;
   if (lesson && !isActive(lesson)) return <Missing week={b.weekStart} text="欠席・取消のリフレクションは直せません。" />;
+  const slotStart = b.slots.some((s) => s.startAt === params.get("startAt")) ? params.get("startAt")! : "";
   return (
     <Editor
       key={id ?? "new"}
@@ -40,7 +43,8 @@ export function LessonEditPage() {
       lesson={lesson}
       initial={{
         weekStart: b.weekStart,
-        startAt: lesson?.startAt ?? (b.slots.some((s) => s.startAt === params.get("startAt")) ? params.get("startAt")! : ""),
+        startAt: lesson?.startAt ?? slotStart,
+        endAt: lesson?.endAt ?? (slotStart && slotEndOf(b, slotStart)),
         studentId: lesson?.studentId ?? params.get("student") ?? "",
         subjectId: lesson?.subjectId ?? "",
         teacherId: lesson?.teacherId ?? "",
@@ -85,10 +89,23 @@ function Editor({ b, lesson, initial }: { b: ScheduleBoard; lesson?: BoardLesson
   const [saving, setSaving] = useState(false);
   const confirmed = lesson?.status === "CONFIRMED";
   const set = (patch: Partial<LessonDraft>) => setD((prev) => normalize(b, prev, patch));
+  // 日付・始まり・終わりの入力（そろったら startAt・endAt にする）
+  const [t, setT] = useState<TimeFields>(() => fieldsOf(initial.startAt, initial.endAt));
+  const setTime = (patch: Partial<TimeFields>) => {
+    const next = { ...t, ...patch };
+    setT(next);
+    set(isoOf(next));
+  };
+  /** 表のマスを押した: その枠の日付・始まりにする。長さは今の長さのまま（まだ決めていなければ1枠分） */
+  const pickSlot = (startAt: string) => {
+    const length = d.startAt && d.endAt ? Date.parse(d.endAt) - Date.parse(d.startAt) : b.slotMinutes * MINUTE_MS;
+    setTime(fieldsOf(startAt, new Date(Date.parse(startAt) + length).toISOString()));
+  };
+  const minutes = d.startAt && d.endAt ? Math.round((Date.parse(d.endAt) - Date.parse(d.startAt)) / MINUTE_MS) : null;
 
   const subjects = b.subjects.filter((s) => b.assignments.some((a) => a.studentId === d.studentId && a.subjectId === s.id));
   const teachers = b.teachers.filter((t) => b.assignments.some((a) => a.studentId === d.studentId && a.subjectId === d.subjectId && a.teacherId === t.id));
-  const complete = !!(d.startAt && d.studentId && d.subjectId && d.teacherId);
+  const complete = !!(d.startAt && d.endAt && d.studentId && d.subjectId && d.teacherId);
   const student = b.students.find((s) => s.id === d.studentId);
 
   useEffect(() => {
@@ -111,7 +128,7 @@ function Editor({ b, lesson, initial }: { b: ScheduleBoard; lesson?: BoardLesson
     setError(null);
     try {
       const r = lesson ? await api.admin.updateLesson(lesson.id, d) : await api.admin.createLesson(d);
-      const what = `${formatDateTime(d.startAt)} ${L.full(d.studentId)}（${L.full(d.subjectId)}）`;
+      const what = `${formatDateTime(d.startAt)}〜${jstHHMM(d.endAt)} ${L.full(d.studentId)}（${L.full(d.subjectId)}）`;
       back(`${lesson ? "直しました" : "追加しました"}: ${what}${r.warnings.length ? `\n注意: ${r.warnings.join("、")}` : ""}`);
     } catch (e) {
       setError((e as Error).message);
@@ -186,17 +203,31 @@ function Editor({ b, lesson, initial }: { b: ScheduleBoard; lesson?: BoardLesson
                 ))}
               </select>
             </label>
-            <label className="block text-sm">
-              <span className="mb-1 block font-semibold">④ 日時（右の表からも選べます）</span>
-              <select className={select} value={d.startAt} onChange={(e) => set({ startAt: e.target.value })}>
-                <option value="">選んでください</option>
-                {b.slots.map((s) => (
-                  <option key={s.startAt} value={s.startAt}>
-                    {formatDateTime(s.startAt)}
-                  </option>
-                ))}
+            <fieldset className="text-sm">
+              <legend className="mb-1 font-semibold">④ 日時（右の表からも選べます）</legend>
+              <select className={select} value={t.date} onChange={(e) => setTime({ date: e.target.value })} aria-label="日付">
+                <option value="">日付を選んでください</option>
+                {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+                  const dk = addDays(b.weekStart, i);
+                  const { md, wd } = formatDay(dk);
+                  return (
+                    <option key={dk} value={dk}>
+                      {md}（{wd}）
+                    </option>
+                  );
+                })}
               </select>
-            </label>
+              <div className="mt-2 flex items-center gap-2">
+                <input type="time" step={300} className={select} value={t.start} onChange={(e) => setTime({ start: e.target.value })} aria-label="始まり" />
+                <span className="text-slate-500">〜</span>
+                <input type="time" step={300} className={select} value={t.end} onChange={(e) => setTime({ end: e.target.value })} aria-label="終わり" />
+              </div>
+              <span className="mt-1 block text-xs text-slate-500">
+                枠の時間にとらわれず、自由に決められます。
+                {minutes !== null && minutes > 0 && `長さ: ${minutes}分`}
+                {minutes !== null && minutes > 0 && minutes !== b.slotMinutes && `（1枠は${b.slotMinutes}分）`}
+              </span>
+            </fieldset>
 
             {check && check.errors.length > 0 && (
               <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -247,11 +278,31 @@ function Editor({ b, lesson, initial }: { b: ScheduleBoard; lesson?: BoardLesson
                 ? "マスを押すと、その時間を選びます。"
                 : "生徒を選ぶと、その生徒と担当講師が空いている時間が色で出ます。"}
             </p>
-            <AvailabilityGrid b={b} L={L} d={d} lessonId={lesson?.id} onPick={(startAt) => set({ startAt })} />
+            <AvailabilityGrid b={b} L={L} d={d} lessonId={lesson?.id} onPick={pickSlot} />
           </Card>
-          {d.startAt && <WhoIsFree b={b} L={L} startAt={d.startAt} lessonId={lesson?.id} onPickStudent={(studentId) => set({ studentId })} />}
+          {d.startAt && d.endAt && d.endAt > d.startAt && (
+            <WhoIsFree b={b} L={L} startAt={d.startAt} endAt={d.endAt} lessonId={lesson?.id} onPickStudent={(studentId) => set({ studentId })} />
+          )}
         </div>
       </div>
     </div>
   );
+}
+
+/** 日時の入力欄（日付キー・"HH:mm"） */
+interface TimeFields {
+  date: string;
+  start: string;
+  end: string;
+}
+
+function fieldsOf(startAt: string, endAt: string): TimeFields {
+  if (!startAt) return { date: "", start: "", end: "" };
+  return { date: toJst(new Date(startAt)).dateKey, start: jstHHMM(startAt), end: endAt ? jstHHMM(endAt) : "" };
+}
+
+/** 入力がそろっていれば開始・終わりの ISO に（そろっていなければ空） */
+function isoOf(t: TimeFields): { startAt: string; endAt: string } {
+  if (!t.date || parseHHMM(t.start) === null || parseHHMM(t.end) === null) return { startAt: "", endAt: "" };
+  return { startAt: jstDateTime(t.date, t.start).toISOString(), endAt: jstDateTime(t.date, t.end).toISOString() };
 }

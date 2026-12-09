@@ -4,7 +4,8 @@
 import { formatDateTime, formatDay } from "../../../format";
 import { Card } from "../../../ui";
 import type { LessonDraft, ScheduleBoard } from "../../../../shared/schedule-types";
-import { freeStudents, freeTeachers, isActive, type Labels } from "./helpers";
+import { freeStudents, freeTeachers, inSlot, isActive, offSlotTime, slotEndOf, type Labels } from "./helpers";
+import { jstHHMM, overlaps } from "../../../../shared/time";
 
 /** 週の表: 選んだ生徒・講師が空いているかを色で出す */
 export function AvailabilityGrid({
@@ -26,9 +27,10 @@ export function AvailabilityGrid({
   const others = b.lessons.filter((l) => isActive(l) && l.id !== lessonId);
 
   const stateOf = (startAt: string) => {
-    const studentBusy = d.studentId && others.some((l) => l.startAt === startAt && l.studentId === d.studentId);
-    const teacherBusy = d.teacherId && others.some((l) => l.startAt === startAt && l.teacherId === d.teacherId);
-    const full = others.filter((l) => l.startAt === startAt).length >= b.maxParallel;
+    const here = others.filter((l) => inSlot(b, l, startAt));
+    const studentBusy = d.studentId && here.some((l) => l.studentId === d.studentId);
+    const teacherBusy = d.teacherId && here.some((l) => l.teacherId === d.teacherId);
+    const full = here.length >= b.maxParallel;
     const sFree = !!d.studentId && freeStudents(b, startAt, lessonId).some((s) => s.id === d.studentId);
     const tFree = !!d.teacherId && freeTeachers(b, startAt, lessonId, d.studentId || undefined).find((f) => f.teacher.id === d.teacherId);
     if (studentBusy || teacherBusy) return { cls: "bg-slate-200 text-slate-500", text: "授業あり" };
@@ -63,7 +65,8 @@ export function AvailabilityGrid({
                 const slot = byKey.get(`${dk} ${t}`);
                 if (!slot) return <td key={dk} />;
                 const st = stateOf(slot.startAt);
-                const picked = d.startAt === slot.startAt;
+                // 選んだ時間帯と重なる枠に印を付ける（自由な時間帯なら複数の枠にまたがることもある）
+                const picked = !!d.startAt && !!d.endAt && overlaps(d.startAt, d.endAt, slot.startAt, slotEndOf(b, slot.startAt));
                 return (
                   <td key={dk}>
                     <button
@@ -97,22 +100,27 @@ export function WhoIsFree({
   b,
   L,
   startAt,
+  endAt,
   lessonId,
   onPickStudent,
 }: {
   b: ScheduleBoard;
   L: Labels;
   startAt: string;
+  endAt: string;
   lessonId?: string;
   onPickStudent: (id: string) => void;
 }) {
-  const ft = freeTeachers(b, startAt, lessonId);
-  const fs = freeStudents(b, startAt, lessonId);
-  const lessons = b.lessons.filter((l) => isActive(l) && l.startAt === startAt && l.id !== lessonId);
+  const when = { startAt, endAt };
+  const ft = freeTeachers(b, when, lessonId);
+  const fs = freeStudents(b, when, lessonId);
+  const lessons = b.lessons.filter((l) => isActive(l) && overlaps(l.startAt, l.endAt, startAt, endAt) && l.id !== lessonId);
   const needy = new Set(b.shortfall.map((s) => s.studentId));
   return (
     <Card>
-      <h3 className="mb-2 font-bold">{formatDateTime(startAt)} の状況</h3>
+      <h3 className="mb-2 font-bold">
+        {formatDateTime(startAt)}〜{jstHHMM(endAt)} の状況
+      </h3>
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <div className="mb-1 text-xs font-semibold text-slate-500">空いている講師</div>
@@ -161,6 +169,7 @@ export function WhoIsFree({
             <ul className="space-y-1 text-xs">
               {lessons.map((l) => (
                 <li key={l.id} className={`rounded border-l-4 bg-slate-50 px-1.5 py-0.5 ${L.color(l.teacherId).bar}`}>
+                  {offSlotTime(b, l) && <span className="mr-1 font-semibold text-sky-700">{offSlotTime(b, l)}</span>}
                   {L.full(l.studentId)}（{L.full(l.subjectId)}）・{L.teacher(l.teacherId)}
                 </li>
               ))}

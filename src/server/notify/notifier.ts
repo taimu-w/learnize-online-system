@@ -4,6 +4,7 @@
 export interface LessonSnapshot {
   id: string;
   startAt: Date;
+  endAt: Date;
   studentId: string;
   subjectId: string;
   teacherId: string;
@@ -52,6 +53,7 @@ export function recordingNotifier() {
 export const snapshot = (l: LessonSnapshot): LessonSnapshot => ({
   id: l.id,
   startAt: l.startAt,
+  endAt: l.endAt,
   studentId: l.studentId,
   subjectId: l.subjectId,
   teacherId: l.teacherId,

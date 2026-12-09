@@ -9,6 +9,8 @@ export type StudentWeekState = "SUBMITTED" | "OFF" | "OFF_BY_ADMIN" | "NOT_SUBMI
 export interface BoardLesson {
   id: string;
   startAt: string;
+  /** 終わり（枠の時間にとらわれず、塾長が自由に決められる） */
+  endAt: string;
   studentId: string;
   subjectId: string;
   teacherId: string;
@@ -42,6 +44,8 @@ export interface ScheduleBoard {
   weekStart: string;
   status: WeekStatus;
   maxParallel: number;
+  /** 1枠の長さ（分） */
+  slotMinutes: number;
   slots: SlotDto[];
   subjects: { id: string; name: string; autoSchedule: boolean }[];
   teachers: BoardTeacher[];
@@ -56,7 +60,10 @@ export interface ScheduleBoard {
 
 export interface LessonDraft {
   weekStart: string;
+  /** 開始（ISO）。枠の時間でなくてもよい */
   startAt: string;
+  /** 終わり（ISO）。開始と同じ日のうち */
+  endAt: string;
   studentId: string;
   subjectId: string;
   teacherId: string;

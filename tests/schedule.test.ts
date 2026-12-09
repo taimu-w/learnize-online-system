@@ -181,3 +181,67 @@ describe("塾長の日程調整", () => {
     expect(res.statusCode).toBe(401);
   });
 });
+
+describe("授業の時間帯を枠にとらわれず決める", () => {
+  const check = async (o: Record<string, string>) => (await admin("POST", "/api/admin/lessons/check", { ...draft({}), ...o })).json() as LessonCheck;
+
+  it("枠とずれた時間帯でも保存でき、終わりの時刻が残る（枠と違うことは警告）", async () => {
+    const res = await admin("POST", "/api/admin/lessons", { ...draft({}), startAt: at("2026-12-14", "17:10"), endAt: at("2026-12-14", "17:50") });
+    expect(res.statusCode).toBe(200);
+    // 講師・生徒は 17:00 と 17:30 の枠を出している → つないだ範囲に入るので提出外の警告は出ない
+    expect(res.json().warnings).toEqual(["決まった枠（30分）と違う時間帯です"]);
+    const l = (await board()).lessons.find((x) => x.id === res.json().id)!;
+    expect(l.startAt).toBe(at("2026-12-14", "17:10"));
+    expect(l.endAt).toBe(at("2026-12-14", "17:50"));
+  });
+
+  it("終わりを省くと1枠分", async () => {
+    const res = await admin("POST", "/api/admin/lessons", draft({}));
+    const l = (await board()).lessons.find((x) => x.id === res.json().id)!;
+    expect(l.endAt).toBe(MON1730);
+    expect(res.json().warnings).toEqual([]);
+  });
+
+  it("重なりは時間帯で調べる（端が接するだけなら重ならない）", async () => {
+    await admin("POST", "/api/admin/lessons", { ...draft({}), startAt: at("2026-12-14", "17:10"), endAt: at("2026-12-14", "17:50") });
+    const clash = await check({ studentId: ids.s2, startAt: MON1730, endAt: at("2026-12-14", "18:00") });
+    expect(clash.errors).toContain("講師がこの時間に別の授業をしています");
+    const touch = await check({ studentId: ids.s2, startAt: at("2026-12-14", "17:50"), endAt: at("2026-12-14", "18:20") });
+    expect(touch.errors).toEqual([]);
+    // 部屋数も時間帯の重なりで数える
+    await db.appSettings.update({ where: { id: 1 }, data: { maxParallelLessons: 1 } });
+    const room = await check({ studentId: ids.s2, teacherId: ids.t1, startAt: at("2026-12-14", "17:45"), endAt: at("2026-12-14", "18:15") });
+    expect(room.errors).toContain("この時間はすでに1部屋使っています");
+  });
+
+  it("終わりが始まりより前・日をまたぐ・別の週は保存できない。設定の時間帯の外は警告だけ", async () => {
+    expect((await check({ endAt: at("2026-12-14", "16:30") })).errors).toEqual(["終わりの時刻は、始まりの時刻より後にしてください"]);
+    expect((await check({ startAt: at("2026-12-14", "23:30"), endAt: at("2026-12-15", "00:30") })).errors).toEqual(["日をまたぐ授業は入れられません"]);
+    expect((await check({ startAt: at("2026-12-21", "17:00"), endAt: at("2026-12-21", "17:30") })).errors).toEqual(["この週の日付ではありません"]);
+    const late = await check({ startAt: at("2026-12-14", "22:00"), endAt: at("2026-12-14", "23:00") });
+    expect(late.errors).toEqual([]);
+    expect(late.warnings).toEqual(expect.arrayContaining(["決まった枠（30分）と違う時間帯です", "講師が提出していない時間です", "生徒が行ける時間に入っていません"]));
+  });
+
+  it("終わりの時刻だけ変えられる", async () => {
+    const a = (await admin("POST", "/api/admin/lessons", draft({}))).json();
+    const res = await admin("PATCH", `/api/admin/lessons/${a.id}`, { ...draft({}), endAt: at("2026-12-14", "18:00") });
+    expect(res.statusCode).toBe(200);
+    expect((await board()).lessons.find((x) => x.id === a.id)!.endAt).toBe(at("2026-12-14", "18:00"));
+  });
+
+  it("自動調整は、枠とずれた授業が重なる枠をすべてふさぐ", async () => {
+    // 生徒1・講師2の手動の授業を 17:20〜17:40（17:00 と 17:30 の両方の枠にかかる）
+    const m = await admin("POST", "/api/admin/lessons", { ...draft({ subjectId: ids.other, teacherId: ids.t2 }), startAt: at("2026-12-14", "17:20"), endAt: at("2026-12-14", "17:40") });
+    expect(m.statusCode).toBe(200);
+    await admin("POST", "/api/admin/schedule/run", { weekStart: WEEK });
+    const b = await board();
+    const manual = b.lessons.find((l) => l.kind === "MANUAL")!;
+    const clash = b.lessons.filter(
+      (l) => l.id !== manual.id && (l.studentId === ids.s1 || l.teacherId === ids.t2) && l.startAt < manual.endAt && manual.startAt < l.endAt,
+    );
+    expect(clash).toEqual([]);
+    // 生徒1の数学は火17:00に入る
+    expect(b.lessons.some((l) => l.studentId === ids.s1 && l.subjectId === ids.math && l.startAt === TUE17)).toBe(true);
+  });
+});
