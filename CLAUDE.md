@@ -101,6 +101,8 @@ TypeScript / Fastify（サーバー）/ React + Vite + Tailwind CSS（画面）/
 | `src/scheduler/` | 自動調整（画面・DBに依存しない純粋な処理） |
 | `src/web/` | React の画面。`pages/` に画面ごとのファイル、`api.ts` が API の呼び出し、`ui.tsx` が共通の部品 |
 | `src/web/rtc/`・`src/web/room/` | WebRTC（P2P）、ビデオの枠・ホワイトボード・自習室の絵 |
+| `src/web/study/`・`src/web/lesson-room/` | 自習室の中の画面（描く `scene.ts`・動き `motion.ts`・接続 `useStudyRoom.ts`）、ルームの中の画面（接続 `useLessonCall.ts`） |
+| `src/web/chat/`・`src/web/reflections/`・`src/web/pages/admin/schedule/` | チャット・振り返り・予定表の部品（ページのファイルは入口だけ） |
 | `src/generated/prisma/` | Prisma が生成するコード（コミットしない） |
 | `scripts/` | 開発用ダミーデータ、塾長のパスワード再設定 |
 | `tests/` | テスト（テスト用DBを使う） |

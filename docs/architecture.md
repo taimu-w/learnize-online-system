@@ -80,6 +80,16 @@ API（src/server/routes/*.ts, Fastify）   … 入力の確認・権限・応答
 | `homePath(role, adminPath?)` | `web/auth.tsx` | 役割ごとのホーム（ルームから戻る先など） |
 | `ControlButton`・`ReactionPicker` など | `web/room/media-ui.tsx` | ルーム・自習室で共通の部品 |
 
+画面のファイルの分け方:
+
+- `src/web/pages/` には、ルーティングから開く画面（入口）を置く。大きくなる画面は、部品をその機能のフォルダに分ける
+  - 自習室 `web/study/`: `StudySpace.tsx`（中の画面）、`useStudyRoom.ts`（接続）、`scene.ts`（canvas に描く）、`motion.ts`（動き・クリック・声の大きさ）、`PeoplePanel.tsx`
+  - ルーム `web/lesson-room/`: `RoomCall.tsx`（中の画面）、`useLessonCall.ts`（接続・ホワイトボード・チャット）、`Preview.tsx`（入る前の確認）、`EndedScreen.tsx`、`RoomChat.tsx`
+  - チャット `web/chat/`: `RoomList.tsx`・`ChatRoom.tsx`・`MessageBubble.tsx`・`PersonPicker.tsx`・`GroupEditor.tsx`
+  - 振り返り `web/reflections/`: `ReflectionCard.tsx`・`ReflectionForms.tsx`
+  - 予定表 `web/pages/admin/schedule/`: `Board.tsx`（週の表）・`BoardControls.tsx`・`AvailabilityGrid.tsx`（授業の編集の表）・`helpers.ts`（空きの計算）
+- 描く・動かす・計算するだけの処理は、React に依存しない `.ts` に分ける（`scene.ts`・`motion.ts`・`whiteboard-draw.ts`・`helpers.ts`）
+
 ## 通知の流れ（`src/server/notify/`）
 
 ```

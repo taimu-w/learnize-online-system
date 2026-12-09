@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { MathText } from "../MathText";
+import { drawItem, moveItem, newId } from "./whiteboard-draw";
 import { hitItem, WB_COLORS, WB_HEIGHT, WB_MAX_POINTS, WB_WIDTH, type WbBoard, type WbItem, type WbOp, type WbText } from "../../shared/whiteboard";
 
 export type WbTool = "pen" | "marker" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "move";
@@ -22,76 +23,6 @@ const TOOLS: { tool: WbTool; label: string; icon: string }[] = [
 ];
 
 const WIDTHS = [2, 4, 8, 16];
-
-let seq = 0;
-const newId = (prefix: string) => `${prefix.slice(0, 8)}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
-
-function drawItem(ctx: CanvasRenderingContext2D, item: WbItem) {
-  if (item.kind === "text") return; // 文字は HTML で重ねる（数式を KaTeX で出すため）
-  ctx.save();
-  ctx.strokeStyle = item.color;
-  ctx.fillStyle = item.color;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  if (item.kind === "stroke") {
-    const p = item.points;
-    const marker = item.tool === "marker";
-    ctx.globalAlpha = marker ? 0.35 : 1;
-    ctx.lineWidth = marker ? item.width * 2.5 : item.width;
-    if (p.length === 2) {
-      ctx.beginPath();
-      ctx.arc(p[0], p[1], ctx.lineWidth / 2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(p[0], p[1]);
-      // 中点を通る2次曲線でなめらかにする
-      for (let i = 2; i + 3 < p.length; i += 2) {
-        const mx = (p[i] + p[i + 2]) / 2;
-        const my = (p[i + 1] + p[i + 3]) / 2;
-        ctx.quadraticCurveTo(p[i], p[i + 1], mx, my);
-      }
-      ctx.lineTo(p[p.length - 2], p[p.length - 1]);
-      ctx.stroke();
-    }
-  } else {
-    ctx.lineWidth = item.width;
-    const { x1, y1, x2, y2 } = item;
-    ctx.beginPath();
-    if (item.shape === "line" || item.shape === "arrow") {
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-      if (item.shape === "arrow") {
-        const a = Math.atan2(y2 - y1, x2 - x1);
-        const h = Math.max(14, item.width * 4);
-        ctx.beginPath();
-        ctx.moveTo(x2, y2);
-        ctx.lineTo(x2 - h * Math.cos(a - 0.45), y2 - h * Math.sin(a - 0.45));
-        ctx.lineTo(x2 - h * Math.cos(a + 0.45), y2 - h * Math.sin(a + 0.45));
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (item.shape === "rect") {
-      ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
-    } else {
-      ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-}
-
-function moveItem(item: WbItem, dx: number, dy: number): WbItem {
-  switch (item.kind) {
-    case "stroke":
-      return { ...item, points: item.points.map((v, i) => Math.round((v + (i % 2 === 0 ? dx : dy)) * 10) / 10) };
-    case "shape":
-      return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
-    case "text":
-      return { ...item, x: item.x + dx, y: item.y + dy };
-  }
-}
 
 type Undo = { undo: WbOp; label: string };
 

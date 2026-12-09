@@ -1,14 +1,15 @@
 /**
- * 塾長: 授業の追加・変更・取消（ルールに合うかを先に確かめる）
+ * 塾長: 授業の追加・変更・取消（ルールに合うかを先に確かめる）。週の表と空いている人は schedule/AvailabilityGrid.tsx
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api";
-import { formatDateTime, formatDay, formatWeek } from "../../format";
+import { formatDateTime, formatWeek } from "../../format";
 import { ChevronLeftIcon } from "../../icons";
 import { Card, Notice, SmallButton } from "../../ui";
 import type { BoardLesson, LessonCheck, LessonDraft, ScheduleBoard } from "../../../shared/schedule-types";
-import { freeStudents, freeTeachers, isActive, makeLabels, STUDENT_STATE_LABEL, type Labels } from "./schedule-helpers";
+import { isActive, makeLabels, STUDENT_STATE_LABEL } from "./schedule/helpers";
+import { AvailabilityGrid, WhoIsFree } from "./schedule/AvailabilityGrid";
 
 /**
  * 塾長: リフレクション（授業）の追加・編集の画面。
@@ -252,171 +253,5 @@ function Editor({ b, lesson, initial }: { b: ScheduleBoard; lesson?: BoardLesson
         </div>
       </div>
     </div>
-  );
-}
-
-/** 週の表: 選んだ生徒・講師が空いているかを色で出す */
-function AvailabilityGrid({
-  b,
-  L,
-  d,
-  lessonId,
-  onPick,
-}: {
-  b: ScheduleBoard;
-  L: Labels;
-  d: LessonDraft;
-  lessonId?: string;
-  onPick: (startAt: string) => void;
-}) {
-  const days = [...new Set(b.slots.map((s) => s.dateKey))];
-  const times = [...new Set(b.slots.map((s) => s.time))].sort();
-  const byKey = new Map(b.slots.map((s) => [`${s.dateKey} ${s.time}`, s]));
-  const others = b.lessons.filter((l) => isActive(l) && l.id !== lessonId);
-
-  const stateOf = (startAt: string) => {
-    const studentBusy = d.studentId && others.some((l) => l.startAt === startAt && l.studentId === d.studentId);
-    const teacherBusy = d.teacherId && others.some((l) => l.startAt === startAt && l.teacherId === d.teacherId);
-    const full = others.filter((l) => l.startAt === startAt).length >= b.maxParallel;
-    const sFree = !!d.studentId && freeStudents(b, startAt, lessonId).some((s) => s.id === d.studentId);
-    const tFree = !!d.teacherId && freeTeachers(b, startAt, lessonId, d.studentId || undefined).find((f) => f.teacher.id === d.teacherId);
-    if (studentBusy || teacherBusy) return { cls: "bg-slate-200 text-slate-500", text: "授業あり" };
-    if (full) return { cls: "bg-slate-100 text-slate-400", text: "満室" };
-    if (sFree && tFree) return { cls: "bg-emerald-500 text-white", text: tFree.preferred ? "◎ 両方" : "○ 両方" };
-    if (sFree) return { cls: "bg-amber-100 text-amber-800", text: d.teacherId ? "生徒のみ" : "生徒◯" };
-    if (tFree) return { cls: `${L.color(d.teacherId).chip} ring-1`, text: "講師のみ" };
-    return { cls: "bg-white text-slate-300 ring-1 ring-slate-200", text: "−" };
-  };
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[560px] table-fixed border-separate border-spacing-1 text-xs">
-        <thead>
-          <tr>
-            <th className="w-11" />
-            {days.map((dk) => {
-              const { md, wd } = formatDay(dk);
-              return (
-                <th key={dk} className="font-semibold text-slate-600">
-                  {wd} <span className="font-normal text-slate-400">{md}</span>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {times.map((t) => (
-            <tr key={t}>
-              <td className="pr-1 text-right text-slate-500">{t}</td>
-              {days.map((dk) => {
-                const slot = byKey.get(`${dk} ${t}`);
-                if (!slot) return <td key={dk} />;
-                const st = stateOf(slot.startAt);
-                const picked = d.startAt === slot.startAt;
-                return (
-                  <td key={dk}>
-                    <button
-                      type="button"
-                      aria-pressed={picked}
-                      aria-label={`${dk} ${t}`}
-                      onClick={() => onPick(slot.startAt)}
-                      className={`flex h-9 w-full items-center justify-center rounded-md text-[11px] font-semibold ${st.cls} ${picked ? "outline-2 outline-offset-1 outline-sky-600" : "hover:brightness-95"}`}
-                    >
-                      {st.text}
-                    </button>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {d.studentId && (
-        <p className="mt-2 text-xs text-slate-500">
-          <span className="rounded bg-emerald-500 px-1 text-white">○ 両方</span> 生徒も講師も空いている（◎=講師の希望）／
-          <span className="rounded bg-amber-100 px-1 text-amber-800">生徒のみ</span> 講師は空いていない／「授業あり」はその生徒か講師に別の授業がある
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** 選んだ時間に空いている講師・生徒 */
-function WhoIsFree({
-  b,
-  L,
-  startAt,
-  lessonId,
-  onPickStudent,
-}: {
-  b: ScheduleBoard;
-  L: Labels;
-  startAt: string;
-  lessonId?: string;
-  onPickStudent: (id: string) => void;
-}) {
-  const ft = freeTeachers(b, startAt, lessonId);
-  const fs = freeStudents(b, startAt, lessonId);
-  const lessons = b.lessons.filter((l) => isActive(l) && l.startAt === startAt && l.id !== lessonId);
-  const needy = new Set(b.shortfall.map((s) => s.studentId));
-  return (
-    <Card>
-      <h3 className="mb-2 font-bold">{formatDateTime(startAt)} の状況</h3>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div>
-          <div className="mb-1 text-xs font-semibold text-slate-500">空いている講師</div>
-          {ft.length === 0 ? (
-            <p className="text-sm text-slate-400">いません</p>
-          ) : (
-            <ul className="flex flex-wrap gap-1">
-              {ft.map((f) => (
-                <li key={f.teacher.id} className={`rounded px-1.5 py-0.5 text-xs font-semibold ring-1 ${L.color(f.teacher.id).chip}`}>
-                  {L.full(f.teacher.id)}
-                  {f.preferred && " ◎"}
-                  {f.filtered && " ●"}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div>
-          <div className="mb-1 text-xs font-semibold text-slate-500">行ける生徒（押すと選びます）</div>
-          {fs.length === 0 ? (
-            <p className="text-sm text-slate-400">いません</p>
-          ) : (
-            <ul className="flex flex-wrap gap-1">
-              {fs.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() => onPickStudent(s.id)}
-                    className={`rounded px-1.5 py-0.5 text-xs hover:underline ${needy.has(s.id) ? "bg-orange-100 font-semibold text-orange-800" : "bg-slate-100 text-slate-700"}`}
-                    title={needy.has(s.id) ? "希望回数に届いていない生徒" : undefined}
-                  >
-                    {L.full(s.id)}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div>
-          <div className="mb-1 text-xs font-semibold text-slate-500">
-            入っている授業（{lessons.length}/{b.maxParallel}部屋）
-          </div>
-          {lessons.length === 0 ? (
-            <p className="text-sm text-slate-400">ありません</p>
-          ) : (
-            <ul className="space-y-1 text-xs">
-              {lessons.map((l) => (
-                <li key={l.id} className={`rounded border-l-4 bg-slate-50 px-1.5 py-0.5 ${L.color(l.teacherId).bar}`}>
-                  {L.full(l.studentId)}（{L.full(l.subjectId)}）・{L.teacher(l.teacherId)}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </Card>
   );
 }

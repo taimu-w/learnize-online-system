@@ -1,7 +1,7 @@
 /**
  * 予定表（SchedulePage）・授業の編集（LessonEditPage）で使う、表示と空きの計算の補助
  */
-import type { BoardLesson, BoardStudent, BoardTeacher, ScheduleBoard } from "../../../shared/schedule-types";
+import type { BoardLesson, BoardStudent, BoardTeacher, ScheduleBoard } from "../../../../shared/schedule-types";
 
 /** 「仮」か「確定」の授業（欠席・取消は数えない） */
 export const isActive = (l: BoardLesson) => l.status === "TENTATIVE" || l.status === "CONFIRMED";
