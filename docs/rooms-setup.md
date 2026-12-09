@@ -11,7 +11,7 @@
 1. Cloudflare のダッシュボード（R2 と同じアカウントでよい）で **Realtime → TURN Server** を開く（画面の名前は変わることがある）
 2. 「Create TURN key」で TURN キーを作る（名前は例: `learnize`）
 3. 表示される **Turn Token ID** と **API Token** を控える（API Token は1回しか表示されない）
-4. Render の learnize-app → Environment に次の2つを入れて保存する（再デプロイされる）
+4. Render の learnize-online-system → Environment に次の2つを入れて保存する（再デプロイされる）
    - `CLOUDFLARE_TURN_KEY_ID` = Turn Token ID
    - `CLOUDFLARE_TURN_API_TOKEN` = API Token
 5. 塾長の「ルーム・自習室」の画面で「通話の中継（Cloudflare TURN）は設定されていません」が消えれば完了
@@ -40,7 +40,7 @@
 
 1. https://dashboard.daily.co でアカウントを作る（無料のプラン。使う前に、支払いの登録が要るか・無料枠が変わっていないかを料金のページで確かめる）
 2. ダッシュボードの **Developers** で API キーを控える
-3. Render の learnize-app → Environment に `DAILY_API_KEY` = API キー を入れて保存する（再デプロイされる）
+3. Render の learnize-online-system → Environment に `DAILY_API_KEY` = API キー を入れて保存する（再デプロイされる）
 4. 塾長の「特別授業」の画面で「Daily はまだ設定されていません」が消えれば完了
 
 キーはコードやチャットに書かない。サーバーはキーで、特別授業ごとに非公開のルーム（`learnize-授業ID`、予定の終了の3時間後まで）と、入る人ごとの期限つきのトークンを作り、トークンだけを画面に渡す（`src/server/rtc/daily.ts`）。

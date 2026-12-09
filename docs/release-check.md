@@ -2,7 +2,7 @@
 
 最終更新: 2026-12-07
 
-指示書の「リリース前の確認」（`docs/plan.md`）を、公開中のアプリ（https://learnize-app.onrender.com）で1つずつ確かめるための一覧。
+指示書の「リリース前の確認」（`docs/plan.md`）を、公開中のアプリ（https://learnize-online-system.onrender.com）で1つずつ確かめるための一覧。
 結果の欄に ✅（できた）／❌（できなかった。内容をメモ）を書く。❌ が出たら開発者に伝える。
 
 ## 始める前に

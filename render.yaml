@@ -1,10 +1,10 @@
-# Render のブループリント（無料の形）。いま動いている learnize-app と同じ設定。
+# Render のブループリント（無料の形）。いま動いている learnize-online-system と同じ設定。
 # ユーザーの指示（2026-12-07）: 有料のサービスは現時点では使わない。plan を有料に変えたり、databases を足したりしないこと。
 # データベースは Supabase の無料プラン。接続先は Render の画面で DATABASE_URL に入れる。手順は docs/deploy.md
 # 秘密の値（sync: false）は Render の画面で入れる。ここには書かない。
 services:
   - type: web
-    name: learnize-app
+    name: learnize-online-system
     runtime: node
     plan: free
     region: singapore
@@ -63,4 +63,4 @@ services:
       - key: MAIL_FROM_NAME
         value: オンライン学習塾
       - key: APP_URL
-        value: https://learnize-app.onrender.com
+        value: https://learnize-online-system.onrender.com

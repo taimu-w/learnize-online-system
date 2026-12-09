@@ -32,7 +32,7 @@
    - 対象: 手順2のバケットだけ
    - 作ると **Access Key ID** と **Secret Access Key** が出る。Secret は一度しか表示されないので、すぐに次の手順で Render に入れる（チャットやメールに貼らない）
 5. **アカウントID** を控える（R2 の画面の右側、または API の接続先 `https://<アカウントID>.r2.cloudflarestorage.com` の部分）
-6. Render の learnize-app → **Environment** に4つ入れて保存する（再起動される）
+6. Render の learnize-online-system → **Environment** に4つ入れて保存する（再起動される）
 
 | 環境変数 | 値 |
 | --- | --- |

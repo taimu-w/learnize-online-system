@@ -15,7 +15,7 @@ LINE Developers（https://developers.line.biz/console/）で、上で作られ�
 1. 「チャネル基本設定」の **チャネルシークレット** → Render の `LINE_CHANNEL_SECRET`
 2. 「Messaging API設定」の一番下、**チャネルアクセストークン（長期）** を「発行」→ Render の `LINE_CHANNEL_ACCESS_TOKEN`
 3. 同じ「Messaging API設定」で
-   - **Webhook URL**: `https://learnize-app.onrender.com/api/line/webhook` →「更新」
+   - **Webhook URL**: `https://learnize-online-system.onrender.com/api/line/webhook` →「更新」
    - **Webhookの利用**: オン
    - **Webhookの再送**: オン（Render の無料プランはアプリが眠っていることがあり、最初の Webhook に間に合わないことがあるため）
    - 「検証」を押して「成功」と出ればよい（眠っていると失敗することがあるので、アプリを一度開いてからもう一度）
@@ -30,7 +30,7 @@ LINE Developers（https://developers.line.biz/console/）で、上で作られ�
 
 ## 4. アプリに設定する
 
-1. Render の learnize-app → Environment に `LINE_CHANNEL_SECRET` と `LINE_CHANNEL_ACCESS_TOKEN` を入れて保存（自動で再起動する）
+1. Render の learnize-online-system → Environment に `LINE_CHANNEL_SECRET` と `LINE_CHANNEL_ACCESS_TOKEN` を入れて保存（自動で再起動する）
 2. 管理画面の「LINE」タブで、**友だち追加のURL** を保存する（LINE Official Account Manager の「友だち追加ガイド」→ URL。`https://lin.ee/…`）
 3. 同じタブで、塾長自身も連携してみる:「コードを出す」→ スマホの LINE で公式アカウントにコードを送る →「連携しています」になれば準備完了
 4. 生徒・講師には、アプリの「LINE」タブから連携してもらう（未連携の人には今までどおりメール）
