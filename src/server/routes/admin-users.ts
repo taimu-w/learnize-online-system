@@ -20,7 +20,7 @@ const UserBody = z.object({
   isAdmin: z.boolean().optional(),
 });
 
-/** 塾長（管理者権限のある講師）: 生徒・講師の一覧・登録・編集・削除・パスワードリセット・CSV取り込み */
+/** 管理者: 生徒・講師の一覧・登録・編集・削除・パスワードリセット・CSV取り込み */
 export const adminUserRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -34,6 +34,7 @@ export const adminUserRoutes =
         orderBy: [{ role: "asc" }, { loginCode: "asc" }],
       });
       const now = ctx.clock();
+      const headId = (await ctx.db.appSettings.findUnique({ where: { id: 1 } }))?.headAdminId ?? null;
       return users.map((u) => ({
         id: u.id,
         role: u.role as AdminUserRow["role"],
@@ -49,6 +50,7 @@ export const adminUserRoutes =
         registered: u.registeredAt !== null,
         locked: u.lockedUntil !== null && u.lockedUntil > now,
         isAdmin: u.role === "TEACHER" && u.isAdmin,
+        isHead: u.id === headId,
       }));
     });
 
@@ -79,6 +81,9 @@ export const adminUserRoutes =
       // 自分の管理者権限は外せない（管理画面に入れなくなるのを防ぐ）
       if (current.id === req.currentUser!.id && body.data.isAdmin === false) {
         errors.push("自分の管理者権限は外せません。ほかの管理者に頼んでください");
+      }
+      if (body.data.isAdmin === false && (await ctx.db.appSettings.findUnique({ where: { id: 1 } }))?.headAdminId === current.id) {
+        errors.push("塾長（管理者のトップ）の管理者権限は外せません。先に「曜日・時間・締め切り」で塾長をほかの講師に変えてください");
       }
       if (errors.length) return reply.code(400).send({ error: "INVALID_INPUT", message: errors.join("\n") });
       await upsertUser(ctx.db, role, { ...input, isAdmin: body.data.isAdmin });

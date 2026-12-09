@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
-import type { SettingsDto } from "../../../shared/admin-types";
+import type { AdminUserRow, SettingsDto } from "../../../shared/admin-types";
 import { dayOffsetLabel, slotTimesOfDay, WEEKDAY_LABELS } from "../../../shared/time";
 
 type OffsetKey = {
@@ -29,9 +29,14 @@ export function SettingsPage() {
   const [s, setS] = useState<SettingsDto | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [admins, setAdmins] = useState<AdminUserRow[]>([]);
 
   useEffect(() => {
     api.admin.settings().then(setS).catch((e) => setMsg({ text: e.message, err: true }));
+    api.admin
+      .users()
+      .then((us) => setAdmins(us.filter((u) => u.role === "TEACHER" && u.isAdmin)))
+      .catch(() => undefined);
   }, []);
   if (!s) return msg ? <Notice kind="error">{msg.text}</Notice> : null;
 
@@ -142,15 +147,27 @@ export function SettingsPage() {
             分前にもリマインド
           </label>
           <label className="block">
-            <span className="mb-1 block">塾長への通知の宛先（メールアドレス）</span>
-            <TextInput
-              type="email"
-              className="w-80"
-              placeholder="未設定（塾長への通知は送りません）"
-              value={s.adminEmail}
-              onChange={(e) => update("adminEmail", e.target.value)}
-            />
-            <span className="mt-1 block text-xs text-slate-500">確定後の変更・追加などを塾長に知らせる宛先です。空のあいだは送りません。</span>
+            <span className="mb-1 block">塾長（管理者のトップ）</span>
+            <select
+              className="w-80 rounded-lg border border-slate-300 bg-white px-3 py-2"
+              value={s.headAdminId ?? ""}
+              onChange={(e) => update("headAdminId", e.target.value || null)}
+            >
+              <option value="">未設定（塾長への通知は送りません）</option>
+              {admins.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.loginCode} {a.familyName} {a.givenName}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-xs text-slate-500">
+              管理者権限のある講師から選びます。確定後の変更・追加などの「塾長への通知」は、この講師のメールアドレスに送ります。
+              {(() => {
+                const head = admins.find((a) => a.id === s.headAdminId);
+                if (!head) return null;
+                return head.email ? `（宛先: ${head.email}）` : "（この講師のメールアドレスが未登録のため送れません）";
+              })()}
+            </span>
           </label>
         </div>
       </Card>

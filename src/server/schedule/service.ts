@@ -78,7 +78,7 @@ function checkDraft(d: WeekData, draft: LessonDraft, excludeId?: string): Lesson
   // 警告
   const tSub = d.tSubs.find((x) => x.teacherId === draft.teacherId);
   const tSlot = tSub?.submittedAt ? tSub.slots.find((x) => x.startAt.toISOString() === draft.startAt) : undefined;
-  if (d.offIds.has(draft.teacherId)) warnings.push("講師は今週休み（塾長の設定）です");
+  if (d.offIds.has(draft.teacherId)) warnings.push("講師は今週休み（管理者の設定）です");
   if (!tSlot) warnings.push("講師が提出していない時間です");
   else {
     const listed = tSlot.students.some((x) => x.studentId === draft.studentId);
@@ -86,7 +86,7 @@ function checkDraft(d: WeekData, draft: LessonDraft, excludeId?: string): Lesson
       warnings.push("講師の生徒指定（この生徒のみ／この生徒以外）に合いません");
   }
   const sSub = d.sSubs.find((x) => x.studentId === draft.studentId);
-  if (d.offIds.has(draft.studentId)) warnings.push("生徒は今週休み（塾長の設定）です");
+  if (d.offIds.has(draft.studentId)) warnings.push("生徒は今週休み（管理者の設定）です");
   else if (!sSub?.submittedAt) warnings.push("生徒は予定を提出していません");
   else if (sSub.isOff) warnings.push("生徒は「今週は休み」を提出しています");
   else if (!sSub.slots.some((x) => x.startAt.toISOString() === draft.startAt)) warnings.push("生徒が行ける時間に入っていません");

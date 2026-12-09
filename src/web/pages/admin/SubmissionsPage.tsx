@@ -6,7 +6,7 @@ import type { SubmissionStatusView } from "../../../shared/submission-types";
 import { addDays } from "../../../shared/time";
 
 function Status({ submittedAt, off, studentOff }: { submittedAt: string | null; off: boolean; studentOff?: boolean }) {
-  if (off) return <span className="text-slate-400">今週休み（塾長）</span>;
+  if (off) return <span className="text-slate-400">今週休み（管理者）</span>;
   if (!submittedAt) return <span className="font-semibold text-amber-700">未提出</span>;
   return (
     <span className="text-emerald-700">
@@ -47,7 +47,7 @@ export function SubmissionsPage() {
               <th className="py-2">講師</th>
               <th>状態</th>
               <th>枠（うち希望）</th>
-              <th>塾長へのメッセージ</th>
+              <th>管理者へのメッセージ</th>
               <th>生徒へのメッセージ</th>
             </tr>
           </thead>
@@ -87,7 +87,7 @@ export function SubmissionsPage() {
               <th>状態</th>
               <th>行ける枠</th>
               <th>希望回数</th>
-              <th>塾長へのメッセージ</th>
+              <th>管理者へのメッセージ</th>
             </tr>
           </thead>
           <tbody>

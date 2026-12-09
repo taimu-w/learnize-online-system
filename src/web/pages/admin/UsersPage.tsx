@@ -5,7 +5,7 @@ import type { AdminUserRow, UserInput } from "../../../shared/admin-types";
 import { useAuth } from "../../auth";
 
 type Role = AdminUserRow["role"];
-type TextKey = Exclude<keyof UserInput, "isAdmin">;
+type TextKey = Exclude<keyof UserInput, "isAdmin" | "isHead">;
 const EMPTY: UserInput = { loginCode: "", familyName: "", givenName: "", familyNameKana: "", givenNameKana: "", email: "", track: "", school: "", grade: "" };
 
 function UserForm({
@@ -72,14 +72,15 @@ function UserForm({
             type="checkbox"
             className="mt-1"
             checked={v.isAdmin ?? false}
-            disabled={isSelf && (initial.isAdmin ?? false)}
+            disabled={(isSelf || !!initial.isHead) && (initial.isAdmin ?? false)}
             onChange={(e) => setV({ ...v, isAdmin: e.target.checked })}
           />
           <span>
-            管理者権限（塾長）
+            管理者権限
             <span className="block text-xs text-slate-500">
               管理画面（日程調整・確定、生徒・講師の登録、設定など）を使えます。授業やシフトの提出はほかの講師と同じです
               {isSelf && (initial.isAdmin ?? false) ? "。自分の権限は外せません" : ""}
+              {initial.isHead ? "。塾長の権限は、塾長をほかの講師に変えてから外せます" : ""}
             </span>
           </span>
         </label>
@@ -168,7 +169,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
       )}
       {role === "TEACHER" && (
         <p className="mb-3 text-xs text-slate-500">
-          「管理者」の講師は塾長として管理画面も使えます（授業・シフトの提出はほかの講師と同じ）。編集から付け外しできます。
+          「管理者」の講師は管理画面も使えます（授業・シフトの提出はほかの講師と同じ）。編集から付け外しできます。「塾長」は管理者のトップで、「曜日・時間・締め切り」で選びます（塾長への通知の宛先）。
         </p>
       )}
       {editing === "new" && (
@@ -205,6 +206,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
                 <td className="py-2 font-mono">{u.loginCode}</td>
                 <td>
                   {name(u)}
+                  {u.isHead && <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">塾長</span>}
                   {u.isAdmin && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">管理者</span>}
                 </td>
                 <td className="text-slate-500">

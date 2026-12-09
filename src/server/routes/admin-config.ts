@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireAdmin, type AppContext } from "../app.js";
-import { getSettings, SettingsSchema, updateSettings } from "../admin/settings.js";
+import { checkHeadAdmin, getSettings, SettingsSchema, updateSettings } from "../admin/settings.js";
 import { getOrCreateWeek } from "../admin/weeks.js";
 import type { AssignmentsDto, SubjectRow, WeekOffDto } from "../../shared/admin-types.js";
 import { defaultTargetWeek, mondayOf } from "../../shared/time.js";
@@ -100,6 +100,8 @@ export const adminConfigRoutes =
       if (!body.success) {
         return reply.code(400).send(bad([...new Set(body.error.issues.map((i) => i.message))].join("\n")));
       }
+      const headError = await checkHeadAdmin(ctx.db, body.data.headAdminId);
+      if (headError) return reply.code(400).send(bad(headError));
       return updateSettings(ctx.db, body.data);
     });
 

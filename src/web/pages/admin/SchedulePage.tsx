@@ -7,7 +7,7 @@ import type { SlotDto } from "../../../shared/submission-types";
 import { addDays } from "../../../shared/time";
 
 const STATUS_LABEL = { OPEN: "受付中（まだ自動調整していません）", AUTO_SCHEDULED: "仮（自動調整済み・未確定）", CONFIRMED: "確定済み" } as const;
-const STATE_LABEL = { SUBMITTED: "提出済み", OFF: "今週は休み（本人）", OFF_BY_ADMIN: "今週休み（塾長）", NOT_SUBMITTED: "未提出" } as const;
+const STATE_LABEL = { SUBMITTED: "提出済み", OFF: "今週は休み（本人）", OFF_BY_ADMIN: "今週休み（管理者）", NOT_SUBMITTED: "未提出" } as const;
 const active = (l: BoardLesson) => l.status === "TENTATIVE" || l.status === "CONFIRMED";
 
 type Editing = { lesson?: BoardLesson; draft: LessonDraft };
@@ -58,7 +58,7 @@ export function SchedulePage() {
     }
   };
   const confirmAll = async () => {
-    if (!confirm(`${formatWeek(b.weekStart)}を確定しますか？\n\n確定後は講師・生徒の提出の変更が反映されなくなり、塾長だけが授業を変更できます。`)) return;
+    if (!confirm(`${formatWeek(b.weekStart)}を確定しますか？\n\n確定後は講師・生徒の提出の変更が反映されなくなり、管理者だけが授業を変更できます。`)) return;
     setBusy(true);
     try {
       const r = await api.admin.confirmSchedule(b.weekStart);
@@ -178,7 +178,7 @@ export function SchedulePage() {
                   .filter((t) => !t.submitted || t.offByAdmin)
                   .map((t) => (
                     <li key={t.id}>
-                      {t.loginCode} {t.name} — <span className="text-slate-500">{t.offByAdmin ? "今週休み（塾長）" : "未提出"}</span>
+                      {t.loginCode} {t.name} — <span className="text-slate-500">{t.offByAdmin ? "今週休み（管理者）" : "未提出"}</span>
                     </li>
                   ))}
               </ul>
@@ -186,7 +186,7 @@ export function SchedulePage() {
           )}
         </Card>
         <Card>
-          <h3 className="mb-2 font-bold">塾長へのメッセージ</h3>
+          <h3 className="mb-2 font-bold">管理者へのメッセージ</h3>
           {messages.length === 0 ? (
             <p className="text-sm text-slate-500">ありません</p>
           ) : (

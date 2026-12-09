@@ -1,3 +1,4 @@
+import { getHeadAdmin } from "../admin/settings.js";
 import type { Db } from "../db.js";
 import { fullName } from "../submission/context.js";
 import { enqueue, type OutboxItem } from "./outbox.js";
@@ -10,7 +11,7 @@ export const weekLabel = (weekStart: Date) => `${M.fmtDay(weekStart)}からの�
 /**
  * 出来事からメールを作り、送る予定に入れる（送るのは deliverPending）。
  * - 週の確定 → その週に授業がある生徒・講師
- * - 確定後の追加・変更・取消 → 生徒・講師・塾長（Q10回答）。変更で担当が入れ替わったら前の人にも
+ * - 確定後の追加・変更・取消 → 生徒・講師・塾長（Q10回答。塾長＝管理者のトップに設定された講師）。変更で担当が入れ替わったら前の人にも
  * - 欠席連絡 → メールは送らない（Q20回答: 後のリリースでLINEで知らせる）
  */
 export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Date; afterEnqueue?: () => void }): Notifier {
@@ -35,8 +36,9 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
     };
   }
 
+  /** 塾長（管理者のトップに設定された講師）のメール。いなければ空 */
   async function adminEmail() {
-    return (await db.appSettings.findUniqueOrThrow({ where: { id: 1 } })).adminEmail;
+    return (await getHeadAdmin(db))?.email ?? "";
   }
 
   async function handle(e: NotifyEvent): Promise<OutboxItem[]> {

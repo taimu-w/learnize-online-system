@@ -106,7 +106,7 @@ export function StudentSubmitPage() {
             <>
               <Card>
                 <h3 className="mb-2 font-bold">リフレクションの希望回数（週）</h3>
-                {view.subjects.length === 0 && <p className="text-sm text-slate-500">受講している教科がありません。塾長に連絡してください。</p>}
+                {view.subjects.length === 0 && <p className="text-sm text-slate-500">受講している教科がありません。管理者に連絡してください。</p>}
                 <div className="space-y-2">
                   {view.subjects.map((s) => (
                     <label key={s.id} className="flex items-center justify-between">
@@ -167,7 +167,7 @@ export function StudentSubmitPage() {
           )}
 
           <Card>
-            <h3 className="mb-2 font-bold">塾長へのメッセージ（任意）</h3>
+            <h3 className="mb-2 font-bold">管理者へのメッセージ（任意）</h3>
             <textarea
               className="w-full rounded-md border border-slate-300 p-2 text-sm"
               rows={2}

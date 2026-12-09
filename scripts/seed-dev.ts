@@ -1,5 +1,5 @@
 /**
- * 開発用のダミーデータ（講師3人（うち101・102は管理者権限あり＝塾長）、生徒10人、数学・英語）。実名は使わない。
+ * 開発用のダミーデータ（講師3人（うち101・102は管理者、101は塾長）、生徒10人、数学・英語）。実名は使わない。
  * 使い方: npm run db:seed （開発用DBにだけ使う）
  */
 import "dotenv/config";
@@ -50,5 +50,8 @@ for (let i = 1; i <= 3; i++) {
   });
 }
 await ensureDefaults(db);
-console.log("ダミーデータを入れました（生徒 01〜10: みょうじ せいと / 講師 101〜103: みょうじ こうし、101・102 は管理者）");
+// 講師101を塾長（管理者のトップ）にする
+const head = await db.user.findUniqueOrThrow({ where: { loginCode: "101" } });
+await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: head.id } });
+console.log("ダミーデータを入れました（生徒 01〜10: みょうじ せいと / 講師 101〜103: みょうじ こうし、101・102 は管理者、101 は塾長）");
 await db.$disconnect();

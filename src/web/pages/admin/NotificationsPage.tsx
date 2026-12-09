@@ -56,7 +56,7 @@ export function NotificationsPage() {
       {v.mailConfigured && (
         <Card>
           <h3 className="mb-1 font-bold">メールの送信</h3>
-          <p className="mb-3 text-sm text-slate-600">設定ができているか、塾長のメールアドレスにテストメールを送って確かめられます。</p>
+          <p className="mb-3 text-sm text-slate-600">設定ができているか、塾長（管理者のトップ）に選んだ講師のメールアドレスにテストメールを送って確かめられます。</p>
           <SmallButton onClick={sendTest} disabled={sending}>
             {sending ? "送信中…" : "テストメールを送る"}
           </SmallButton>

@@ -17,6 +17,8 @@ export interface AdminUserRow {
   locked: boolean;
   /** 管理者権限（講師だけ。生徒は常に false） */
   isAdmin: boolean;
+  /** 塾長（管理者のトップ）か */
+  isHead: boolean;
 }
 
 /** 手動登録・編集の入力（生徒だけの項目は講師では無視） */
@@ -32,6 +34,8 @@ export interface UserInput {
   grade?: string;
   /** 管理者権限（講師だけ。省略したら変えない。CSV取り込みでは変えない） */
   isAdmin?: boolean;
+  /** 画面の表示用（塾長か）。サーバーは使わない */
+  isHead?: boolean;
 }
 
 export type CsvKind = "students" | "teachers";
@@ -82,8 +86,8 @@ export interface SettingsDto {
   maxWeeklyPerSubject: number;
   morningReminderTime: string;
   lessonReminderMinutesBefore: number;
-  /** 塾長への通知の宛先（空なら送らない） */
-  adminEmail: string;
+  /** 塾長（管理者のトップ）の講師のID。塾長への通知はこの講師のメールに送る。null なら送らない */
+  headAdminId: string | null;
 }
 
 export interface AssignmentsDto {

@@ -1,4 +1,4 @@
-/** 役割。ログインコードの桁数で判別する（生徒2桁、講師3桁、初期設定用の管理アカウント4桁）。塾長は管理者権限のある講師（User.isAdmin） */
+/** 役割。ログインコードの桁数で判別する（生徒2桁、講師3桁、管理アカウント4桁）。管理者は管理者権限のある講師（User.isAdmin）、塾長はそのトップ（AppSettings.headAdminId） */
 export type Role = "STUDENT" | "TEACHER" | "ADMIN";
 
 export const ROLE_LABEL: Record<Role, string> = {

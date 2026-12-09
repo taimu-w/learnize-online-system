@@ -63,7 +63,7 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       {lessons.length === 0 ? (
         <Card>
-          <p className="text-sm text-slate-500">確定した授業はまだありません。塾長が日程を確定すると、ここに出ます。</p>
+          <p className="text-sm text-slate-500">確定した授業はまだありません。日程が確定すると、ここに出ます。</p>
         </Card>
       ) : (
         [...byDay].map(([day, ls]) => (

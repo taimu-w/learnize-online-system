@@ -73,7 +73,9 @@ describe("メール: 確定と確定後の変更", () => {
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: WEEK });
     await db.notificationLog.deleteMany();
     const s = (await admin("GET", "/api/admin/settings")).json();
-    await admin("PUT", "/api/admin/settings", { ...s, adminEmail: "owner@example.com" });
+    // 塾長（管理者のトップ）の講師のメールに送る
+    const owner = await db.user.create({ data: { role: "TEACHER", loginCode: "109", isAdmin: true, familyName: "塾長", givenName: "役", email: "owner@example.com" } });
+    expect((await admin("PUT", "/api/admin/settings", { ...s, headAdminId: owner.id })).statusCode).toBe(200);
     await admin("PATCH", `/api/admin/lessons/${ids.l1}`, {
       weekStart: WEEK,
       startAt: at("2026-12-14", "18:00").toISOString(),
@@ -172,18 +174,23 @@ describe("メール: 定時の通知", () => {
   });
 });
 
+async function setHead(email: string) {
+  const boss = await db.user.create({ data: { role: "TEACHER", loginCode: "108", isAdmin: true, familyName: "塾長", givenName: "役", email } });
+  await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: boss.id } });
+}
+
 describe("テストメール", () => {
   it("塾長のメールアドレスにすぐ送る。未設定や失敗は理由を返す", async () => {
     const mailer = memoryMailer();
     const app2 = await buildApp({ db, clock, mailer });
     const admin2 = await adminClient(app2);
 
-    // 塾長のメールアドレスが空
+    // 塾長が未設定
     let res = await admin2("POST", "/api/admin/notifications/test", {});
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe("NO_ADMIN_EMAIL");
 
-    await db.appSettings.updateMany({ data: { adminEmail: "boss@example.com" } });
+    await setHead("boss@example.com");
     res = await admin2("POST", "/api/admin/notifications/test", {});
     expect(res.statusCode).toBe(200);
     expect(mailer.sent).toHaveLength(1);
@@ -198,7 +205,7 @@ describe("テストメール", () => {
   });
 
   it("メールが未設定なら送らない", async () => {
-    await db.appSettings.updateMany({ data: { adminEmail: "boss@example.com" } });
+    await setHead("boss@example.com");
     const res = await admin("POST", "/api/admin/notifications/test", {});
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe("MAIL_NOT_CONFIGURED");

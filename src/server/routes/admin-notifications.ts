@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { requireAdmin, type AppContext } from "../app.js";
 import { fullName } from "../submission/context.js";
 import type { NotificationsView } from "../../shared/notification-types.js";
-import { getSettings } from "../admin/settings.js";
+import { getHeadAdmin } from "../admin/settings.js";
 
 /** 塾長: 通知の記録と定時の処理の結果 */
 export const adminNotificationRoutes =
@@ -37,11 +37,12 @@ export const adminNotificationRoutes =
       if (!ctx.mailer.configured) {
         return reply.code(400).send({ error: "MAIL_NOT_CONFIGURED", message: "メールの送信が設定されていません" });
       }
-      const { adminEmail } = await getSettings(ctx.db);
+      const adminEmail = (await getHeadAdmin(ctx.db))?.email ?? "";
       if (!adminEmail) {
-        return reply
-          .code(400)
-          .send({ error: "NO_ADMIN_EMAIL", message: "「曜日・時間・締め切り」の画面で、塾長のメールアドレスを先に設定してください" });
+        return reply.code(400).send({
+          error: "NO_ADMIN_EMAIL",
+          message: "「曜日・時間・締め切り」の画面で塾長（管理者のトップ）の講師を選び、その講師のメールアドレスを登録してください",
+        });
       }
       try {
         await ctx.mailer.send({

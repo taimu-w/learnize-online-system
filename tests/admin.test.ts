@@ -244,16 +244,21 @@ describe("設定", () => {
       maxWeeklyPerSubject: 3,
       morningReminderTime: "08:00",
       lessonReminderMinutesBefore: 30,
-      adminEmail: "",
+      headAdminId: null,
     });
   });
 
-  it("塾長への通知の宛先を設定・変更できる（空も可）", async () => {
+  it("塾長（管理者のトップ）は管理者権限のある講師だけ選べる（未設定も可）", async () => {
     const s = (await req("GET", "/api/admin/settings")).json();
-    const ok = await req("PUT", "/api/admin/settings", { ...s, adminEmail: "owner@example.com" });
-    expect(ok.json().adminEmail).toBe("owner@example.com");
-    expect((await req("PUT", "/api/admin/settings", { ...s, adminEmail: "not-an-email" })).statusCode).toBe(400);
-    expect((await req("PUT", "/api/admin/settings", { ...s, adminEmail: "" })).json().adminEmail).toBe("");
+    // 管理者でない講師・生徒は選べない
+    expect((await req("PUT", "/api/admin/settings", { ...s, headAdminId: ids.teacher.id })).statusCode).toBe(400);
+    expect((await req("PUT", "/api/admin/settings", { ...s, headAdminId: ids.student.id })).statusCode).toBe(400);
+    await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
+    const ok = await req("PUT", "/api/admin/settings", { ...s, headAdminId: ids.teacher.id });
+    expect(ok.json().headAdminId).toBe(ids.teacher.id);
+    const rows = (await req("GET", "/api/admin/users")).json();
+    expect(rows.find((r: { id: string }) => r.id === ids.teacher.id)).toMatchObject({ isAdmin: true, isHead: true });
+    expect((await req("PUT", "/api/admin/settings", { ...s, headAdminId: null })).json().headAdminId).toBeNull();
     const late = await req("PUT", "/api/admin/settings", { ...s, morningReminderTime: "17:30" });
     expect(late.statusCode).toBe(400);
     expect(late.json().message).toContain("朝のリマインド");
@@ -367,5 +372,15 @@ describe("管理者権限のある講師（塾長）", () => {
 
     expect((await req("PATCH", self, { ...teacherBody, isAdmin: false })).statusCode).toBe(200);
     expect((await t("GET", "/api/admin/users")).statusCode).toBe(403);
+  });
+
+  it("塾長の管理者権限は外せない。塾長の講師を削除すると塾長は未設定になる", async () => {
+    await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
+    await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: ids.teacher.id } });
+    const res = await req("PATCH", `/api/admin/users/${ids.teacher.id}`, { ...teacherBody, isAdmin: false });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain("塾長");
+    expect((await req("DELETE", `/api/admin/users/${ids.teacher.id}`)).statusCode).toBe(200);
+    expect((await db.appSettings.findUniqueOrThrow({ where: { id: 1 } })).headAdminId).toBeNull();
   });
 });

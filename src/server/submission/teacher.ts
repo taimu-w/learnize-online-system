@@ -18,9 +18,9 @@ const WEEK_OPTIONS = 4;
  * - 提出済みなら、締め切りまで編集できる
  */
 function editState(now: Date, deadline: Date, submittedAt: Date | null, off: boolean) {
-  if (off) return { canEdit: false, lockedReason: "塾長がこの週を「今週休み」に設定しています。変更が必要なら塾長に連絡してください。" };
+  if (off) return { canEdit: false, lockedReason: "管理者がこの週を「今週休み」に設定しています。変更が必要なら管理者に連絡してください。" };
   if (submittedAt && now >= deadline) {
-    return { canEdit: false, lockedReason: "締め切りを過ぎたため、提出済みのシフトは変更できません。変更が必要なら塾長に連絡してください。" };
+    return { canEdit: false, lockedReason: "締め切りを過ぎたため、提出済みのシフトは変更できません。変更が必要なら管理者に連絡してください。" };
   }
   return { canEdit: true, lockedReason: null };
 }
