@@ -2,27 +2,31 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import type { AdminUserRow, UserInput } from "../../../shared/admin-types";
+import { useAuth } from "../../auth";
 
 type Role = AdminUserRow["role"];
+type TextKey = Exclude<keyof UserInput, "isAdmin">;
 const EMPTY: UserInput = { loginCode: "", familyName: "", givenName: "", familyNameKana: "", givenNameKana: "", email: "", track: "", school: "", grade: "" };
 
 function UserForm({
   role,
   initial,
   isNew,
+  isSelf = false,
   onSubmit,
   onCancel,
 }: {
   role: Role;
   initial: UserInput;
   isNew: boolean;
+  isSelf?: boolean;
   onSubmit: (input: UserInput) => Promise<void>;
   onCancel: () => void;
 }) {
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof UserInput) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
-  const fields: [keyof UserInput, string][] = [
+  const set = (k: TextKey) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
+  const fields: [TextKey, string][] = [
     ["loginCode", `ID（${role === "STUDENT" ? "2" : "3"}桁）`],
     ["familyName", "姓"],
     ["givenName", "名"],
@@ -34,7 +38,7 @@ function UserForm({
           ["track", "文理選択"],
           ["school", "学校"],
           ["grade", "学年（例: 高校1年、既卒生）"],
-        ] as [keyof UserInput, string][])
+        ] as [TextKey, string][])
       : []),
   ];
   async function submit(e: FormEvent) {
@@ -62,6 +66,24 @@ function UserForm({
           </label>
         ))}
       </div>
+      {role === "TEACHER" && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={v.isAdmin ?? false}
+            disabled={isSelf && (initial.isAdmin ?? false)}
+            onChange={(e) => setV({ ...v, isAdmin: e.target.checked })}
+          />
+          <span>
+            管理者権限（塾長）
+            <span className="block text-xs text-slate-500">
+              管理画面（日程調整・確定、生徒・講師の登録、設定など）を使えます。授業やシフトの提出はほかの講師と同じです
+              {isSelf && (initial.isAdmin ?? false) ? "。自分の権限は外せません" : ""}
+            </span>
+          </span>
+        </label>
+      )}
       <div className="flex gap-2">
         <SmallButton type="submit" disabled={busy}>
           {isNew ? "登録する" : "保存する"}
@@ -83,6 +105,7 @@ function nextCode(role: Role, users: AdminUserRow[]): string {
 }
 
 function Section({ role, users, reload, notify }: { role: Role; users: AdminUserRow[]; reload: () => void; notify: (m: string, err?: boolean) => void }) {
+  const { me } = useAuth();
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const label = role === "STUDENT" ? "生徒" : "講師";
   const name = (u: AdminUserRow) => `${u.familyName} ${u.givenName}`;
@@ -101,7 +124,12 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
 
   async function reset(u: AdminUserRow) {
     if (!confirm(`${name(u)}（${u.loginCode}）のパスワードをリセットしますか？\n本人はひらがなの名前の照合からやり直します。`)) return;
-    await api.admin.resetPassword(u.id);
+    try {
+      await api.admin.resetPassword(u.id);
+    } catch (e) {
+      notify((e as Error).message, true);
+      return;
+    }
     notify(`${name(u)} のパスワードをリセットしました`);
     reload();
   }
@@ -113,7 +141,12 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
       )
     )
       return;
-    await api.admin.deleteUser(u.id);
+    try {
+      await api.admin.deleteUser(u.id);
+    } catch (e) {
+      notify((e as Error).message, true);
+      return;
+    }
     notify(`${name(u)} を削除しました`);
     reload();
   }
@@ -131,6 +164,11 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
       {role === "STUDENT" && (
         <p className="mb-3 text-xs text-slate-500">
           新しく入塾した生徒は「＋ 生徒を1人登録」から登録します（CSV取り込みは旧システムからの移行用です）。IDには今の最大の番号の次が入ります（変えても構いません）。
+        </p>
+      )}
+      {role === "TEACHER" && (
+        <p className="mb-3 text-xs text-slate-500">
+          「管理者」の講師は塾長として管理画面も使えます（授業・シフトの提出はほかの講師と同じ）。編集から付け外しできます。
         </p>
       )}
       {editing === "new" && (
@@ -159,13 +197,16 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
             editing === u.id ? (
               <tr key={u.id}>
                 <td colSpan={7} className="py-2">
-                  <UserForm role={role} initial={u} isNew={false} onSubmit={(v) => save(u, v)} onCancel={() => setEditing(null)} />
+                  <UserForm role={role} initial={u} isNew={false} isSelf={u.id === me?.id} onSubmit={(v) => save(u, v)} onCancel={() => setEditing(null)} />
                 </td>
               </tr>
             ) : (
               <tr key={u.id} className="border-b border-slate-100 last:border-0">
                 <td className="py-2 font-mono">{u.loginCode}</td>
-                <td>{name(u)}</td>
+                <td>
+                  {name(u)}
+                  {u.isAdmin && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">管理者</span>}
+                </td>
                 <td className="text-slate-500">
                   {u.familyNameKana} {u.givenNameKana}
                 </td>
@@ -180,12 +221,16 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
                   <button className="text-sky-700 underline" onClick={() => setEditing(u.id)}>
                     編集
                   </button>
-                  <button className="text-sky-700 underline" onClick={() => reset(u)}>
-                    パスワードをリセット
-                  </button>
-                  <button className="text-red-600 underline" onClick={() => remove(u)}>
-                    削除
-                  </button>
+                  {u.id !== me?.id && (
+                    <>
+                      <button className="text-sky-700 underline" onClick={() => reset(u)}>
+                        パスワードをリセット
+                      </button>
+                      <button className="text-red-600 underline" onClick={() => remove(u)}>
+                        削除
+                      </button>
+                    </>
+                  )}
                 </td>
               </tr>
             ),

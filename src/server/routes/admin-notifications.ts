@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, type AppContext } from "../app.js";
 import { fullName } from "../submission/context.js";
 import type { NotificationsView } from "../../shared/notification-types.js";
 import { getSettings } from "../admin/settings.js";
@@ -8,7 +8,7 @@ import { getSettings } from "../admin/settings.js";
 export const adminNotificationRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    app.addHook("preHandler", requireRole("ADMIN"));
+    app.addHook("preHandler", requireAdmin());
     app.get("/notifications", async (): Promise<NotificationsView> => {
       const [rows, grade] = await Promise.all([
         ctx.db.notificationLog.findMany({ orderBy: { createdAt: "desc" }, take: 300, include: { user: true } }),

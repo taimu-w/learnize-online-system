@@ -4,6 +4,8 @@ import type { Role } from "./roles.js";
 export interface MeResponse {
   id: string;
   role: Role;
+  /** 管理画面を使えるか（管理者権限のある講師、または初期設定用の管理アカウント） */
+  isAdmin: boolean;
   loginCode: string;
   familyName: string;
   givenName: string;

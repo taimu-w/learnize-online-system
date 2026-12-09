@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, type AppContext } from "../app.js";
 import { resolveWeek } from "../submission/context.js";
 import { snapshot } from "../notify/notifier.js";
 import {
@@ -28,7 +28,7 @@ const WeekBody = z.object({ weekStart: Week });
 export const adminScheduleRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    app.addHook("preHandler", requireRole("ADMIN"));
+    app.addHook("preHandler", requireAdmin());
     const bad = (reply: FastifyReply, message: string) => reply.code(400).send({ error: "INVALID_INPUT", message });
     const handle = async (reply: FastifyReply, fn: () => Promise<unknown>) => {
       try {

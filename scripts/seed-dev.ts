@@ -1,5 +1,5 @@
 /**
- * 開発用のダミーデータ（講師3人、生徒10人、数学・英語）。実名は使わない。
+ * 開発用のダミーデータ（講師3人（うち101・102は管理者権限あり＝塾長）、生徒10人、数学・英語）。実名は使わない。
  * 使い方: npm run db:seed （開発用DBにだけ使う）
  */
 import "dotenv/config";
@@ -36,9 +36,10 @@ for (let i = 1; i <= 3; i++) {
   const code = String(100 + i);
   await db.user.upsert({
     where: { loginCode: code },
-    update: {},
+    update: { isAdmin: i <= 2 },
     create: {
       role: "TEACHER",
+      isAdmin: i <= 2,
       loginCode: code,
       familyName: "講師",
       givenName: String(i),
@@ -49,5 +50,5 @@ for (let i = 1; i <= 3; i++) {
   });
 }
 await ensureDefaults(db);
-console.log("ダミーデータを入れました（生徒 01〜10: みょうじ せいと / 講師 101〜103: みょうじ こうし）");
+console.log("ダミーデータを入れました（生徒 01〜10: みょうじ せいと / 講師 101〜103: みょうじ こうし、101・102 は管理者）");
 await db.$disconnect();

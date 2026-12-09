@@ -1,10 +1,10 @@
-/** 役割。ログインコードの桁数で判別する（生徒2桁、講師3桁、塾長4桁） */
+/** 役割。ログインコードの桁数で判別する（生徒2桁、講師3桁、初期設定用の管理アカウント4桁）。塾長は管理者権限のある講師（User.isAdmin） */
 export type Role = "STUDENT" | "TEACHER" | "ADMIN";
 
 export const ROLE_LABEL: Record<Role, string> = {
   STUDENT: "生徒",
   TEACHER: "講師",
-  ADMIN: "塾長",
+  ADMIN: "管理アカウント",
 };
 
 /** ログインコードから役割を判別する。数字以外や桁数が合わないときは null */

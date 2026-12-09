@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { adminClient, resetData, setupTestApp } from "./helpers.js";
+import { adminClient, resetData, setupTestApp, userClient } from "./helpers.js";
 
 const { db, app } = await setupTestApp();
 let ids: Awaited<ReturnType<typeof resetData>>;
@@ -305,5 +305,67 @@ describe("権限", () => {
     }
     const imp = await app.inject({ method: "POST", url: "/api/admin/import/students", payload: { csv: "a", commit: true }, headers: { cookie } });
     expect(imp.statusCode).toBe(403);
+  });
+});
+
+describe("管理者権限のある講師（塾長）", () => {
+  const teacherBody = { familyName: "佐藤", givenName: "一郎", familyNameKana: "さとう", givenNameKana: "いちろう", email: "teacher101@example.com" };
+
+  it("管理者権限のない講師は管理画面のAPIを使えない", async () => {
+    const t = await userClient(app, "101", "さとう", "いちろう");
+    expect((await t("GET", "/api/admin/users")).statusCode).toBe(403);
+    expect((await t("GET", "/api/auth/me")).json()).toMatchObject({ role: "TEACHER", isAdmin: false });
+  });
+
+  it("管理者権限を付けた講師は、管理画面のAPIも講師の画面も使える", async () => {
+    expect((await req("PATCH", `/api/admin/users/${ids.teacher.id}`, { ...teacherBody, isAdmin: true })).statusCode).toBe(200);
+    const rows = (await req("GET", "/api/admin/users")).json();
+    expect(rows.find((r: { id: string }) => r.id === ids.teacher.id).isAdmin).toBe(true);
+
+    const t = await userClient(app, "101", "さとう", "いちろう");
+    expect((await t("GET", "/api/auth/me")).json()).toMatchObject({ role: "TEACHER", isAdmin: true });
+    expect((await t("GET", "/api/admin/users")).statusCode).toBe(200);
+    expect((await t("GET", "/api/admin/settings")).statusCode).toBe(200);
+    expect((await t("GET", "/api/teacher/lessons")).statusCode).toBe(200);
+    // 生徒の画面は使えない
+    expect((await t("GET", "/api/student/lessons")).statusCode).toBe(403);
+  });
+
+  it("新しい講師を管理者として登録できる。編集で isAdmin を省くと権限は変わらない", async () => {
+    const res = await req("POST", "/api/admin/users", {
+      role: "TEACHER", loginCode: "102", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t102@example.com", isAdmin: true,
+    });
+    expect(res.statusCode).toBe(201);
+    const id = res.json().id;
+    expect((await db.user.findUniqueOrThrow({ where: { id } })).isAdmin).toBe(true);
+    await req("PATCH", `/api/admin/users/${id}`, { familyName: "鈴木", givenName: "次郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t102@example.com" });
+    expect((await db.user.findUniqueOrThrow({ where: { id } })).isAdmin).toBe(true);
+  });
+
+  it("CSVを取り込み直しても管理者権限は変わらない", async () => {
+    await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
+    const csv = "ID,メール,姓,名,みょうじ,なまえ\n101,teacher101@example.com,佐藤,一郎,さとう,いちろう\n";
+    expect((await req("POST", "/api/admin/import/teachers", { csv, commit: true })).json().applied).toBe(true);
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.teacher.id } })).isAdmin).toBe(true);
+  });
+
+  it("生徒には管理者権限を付けられない", async () => {
+    await req("PATCH", `/api/admin/users/${ids.student.id}`, {
+      familyName: "山田", givenName: "花子", familyNameKana: "やまだ", givenNameKana: "はなこ", email: "student01@example.com", isAdmin: true,
+    });
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.student.id } })).isAdmin).toBe(false);
+  });
+
+  it("自分の管理者権限は外せず、自分自身の削除・パスワードリセットもできない。ほかの管理者からは外せる", async () => {
+    await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
+    const t = await userClient(app, "101", "さとう", "いちろう");
+    const self = `/api/admin/users/${ids.teacher.id}`;
+    expect((await t("PATCH", self, { ...teacherBody, isAdmin: false })).statusCode).toBe(400);
+    expect((await t("DELETE", self)).statusCode).toBe(400);
+    expect((await t("POST", `${self}/reset-password`, {})).statusCode).toBe(400);
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.teacher.id } })).isAdmin).toBe(true);
+
+    expect((await req("PATCH", self, { ...teacherBody, isAdmin: false })).statusCode).toBe(200);
+    expect((await t("GET", "/api/admin/users")).statusCode).toBe(403);
   });
 });

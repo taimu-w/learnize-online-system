@@ -15,6 +15,8 @@ export interface AdminUserRow {
   grade: string;
   registered: boolean;
   locked: boolean;
+  /** 管理者権限（講師だけ。生徒は常に false） */
+  isAdmin: boolean;
 }
 
 /** 手動登録・編集の入力（生徒だけの項目は講師では無視） */
@@ -28,6 +30,8 @@ export interface UserInput {
   track?: string;
   school?: string;
   grade?: string;
+  /** 管理者権限（講師だけ。省略したら変えない。CSV取り込みでは変えない） */
+  isAdmin?: boolean;
 }
 
 export type CsvKind = "students" | "teachers";

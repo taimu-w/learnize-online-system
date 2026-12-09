@@ -43,6 +43,8 @@ export async function upsertUser(db: Db, role: "STUDENT" | "TEACHER", input: Use
     familyNameKana: input.familyNameKana,
     givenNameKana: input.givenNameKana,
     email: input.email || null,
+    // 管理者権限は講師だけ。指定がなければ変えない
+    ...(role === "TEACHER" && input.isAdmin !== undefined ? { isAdmin: input.isAdmin } : {}),
   };
   const profile = { track: input.track ?? "", school: input.school ?? "", grade: input.grade ?? "" };
   return db.user.upsert({

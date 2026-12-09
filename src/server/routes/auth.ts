@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
-import type { AppContext } from "../app.js";
+import { canAdmin, type AppContext } from "../app.js";
 import { login, registerFirstTime, type AuthResult } from "../auth/service.js";
 import { deleteSession, SESSION_COOKIE, SESSION_TTL_MS } from "../auth/session.js";
 import type { ApiError, MeResponse } from "../../shared/api.js";
@@ -10,6 +10,7 @@ export function toMe(user: User): MeResponse {
   return {
     id: user.id,
     role: user.role,
+    isAdmin: canAdmin(user),
     loginCode: user.loginCode,
     familyName: user.familyName,
     givenName: user.givenName,

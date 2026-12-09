@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, type AppContext } from "../app.js";
 import { getSettings, SettingsSchema, updateSettings } from "../admin/settings.js";
 import { getOrCreateWeek } from "../admin/weeks.js";
 import type { AssignmentsDto, SubjectRow, WeekOffDto } from "../../shared/admin-types.js";
@@ -13,7 +13,7 @@ const WeekParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const adminConfigRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    app.addHook("preHandler", requireRole("ADMIN"));
+    app.addHook("preHandler", requireAdmin());
     const bad = (message: string) => ({ error: "INVALID_INPUT", message });
 
     // ── 教科 ──

@@ -79,6 +79,6 @@ export async function userClient(app: InjectApp, code: string, familyNameKana: s
   });
   if (res.statusCode !== 200) throw new Error(`登録できません: ${res.body}`);
   const sid = res.cookies.find((c) => c.name === "sid")!.value;
-  return (method: "GET" | "PUT" | "POST", url: string, payload?: object) =>
+  return (method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE", url: string, payload?: object) =>
     app.inject({ method, url, payload, headers: { cookie: `sid=${sid}` } });
 }

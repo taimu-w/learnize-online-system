@@ -58,6 +58,23 @@ export function requireRole(...roles: Role[]) {
   };
 }
 
+/** 管理画面を使えるか: 初期設定用の管理アカウント、または管理者権限のある講師 */
+export function canAdmin(user: { role: Role; isAdmin: boolean }): boolean {
+  return user.role === "ADMIN" || (user.role === "TEACHER" && user.isAdmin);
+}
+
+/** 管理画面のAPI用。ログインしていなければ 401、管理者権限がなければ 403 */
+export function requireAdmin() {
+  return async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!req.currentUser) {
+      return reply.code(401).send({ error: "UNAUTHORIZED", message: "ログインしてください" });
+    }
+    if (!canAdmin(req.currentUser)) {
+      return reply.code(403).send({ error: "FORBIDDEN", message: "この操作はできません" });
+    }
+  };
+}
+
 export async function buildApp(opts: AppOptions) {
   const ctx: AppContext = {
     db: opts.db,

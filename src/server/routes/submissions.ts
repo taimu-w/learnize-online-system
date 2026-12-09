@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, requireRole, type AppContext } from "../app.js";
 import { resolveWeek, weekContext, fullName } from "../submission/context.js";
 import { getTeacherSubmission, saveTeacherSubmission, SubmissionError, teacherWeekAllowed } from "../submission/teacher.js";
 import { getStudentSubmission, saveStudentSubmission } from "../submission/student.js";
@@ -92,7 +92,7 @@ export const studentRoutes =
 export const adminSubmissionRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    app.addHook("preHandler", requireRole("ADMIN"));
+    app.addHook("preHandler", requireAdmin());
 
     app.get("/submissions", async (req, reply): Promise<SubmissionStatusView | void> => {
       const weekStart = resolveWeek((req.query as { week?: string }).week, ctx.clock());

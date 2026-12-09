@@ -16,8 +16,8 @@ datasource db {
 
 enum Role {
   STUDENT // 生徒（コード2桁）
-  TEACHER // 講師（コード3桁）
-  ADMIN // 塾長（コード4桁）
+  TEACHER // 講師（コード3桁）。isAdmin が true なら管理画面も使える（塾長）
+  ADMIN // 初期設定用の管理アカウント（コード4桁、環境変数で作る。授業はしない）
 }
 
 /// 生徒・講師・塾長の共通部分（ログイン情報と名前）
@@ -39,6 +39,8 @@ model User {
   familyNameKana String  @default("") // ふりがな（みょうじ）
   givenNameKana  String  @default("") // ふりがな（なまえ）
   email          String? // 通知メールの宛先
+  /// 管理者権限（講師だけ）。true の講師は塾長として管理画面を使え、授業・シフト提出も普通の講師と同じにできる
+  isAdmin        Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -30,6 +30,15 @@ function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   return <HomeLayout>{children}</HomeLayout>;
 }
 
+/** 管理画面: 管理者権限のある講師、または初期設定用の管理アカウント */
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { me, loading } = useAuth();
+  if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;
+  if (!me) return <Navigate to="/login" replace />;
+  if (!me.isAdmin) return <Navigate to={homePath(me.role)} replace />;
+  return <HomeLayout wide>{children}</HomeLayout>;
+}
+
 function Root() {
   const { me, loading } = useAuth();
   if (loading) return null;
@@ -48,7 +57,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/student/submit" element={<RequireRole role="STUDENT"><StudentSubmitPage /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="TEACHER"><MyLessonsPage role="TEACHER" /></RequireRole>} />
           <Route path="/teacher/shift" element={<RequireRole role="TEACHER"><TeacherShiftPage /></RequireRole>} />
-          <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
+          <Route path="/admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
             <Route index element={<UsersPage />} />
             <Route path="import" element={<ImportPage />} />
             <Route path="assignments" element={<AssignmentsPage />} />
