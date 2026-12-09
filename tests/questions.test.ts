@@ -19,16 +19,16 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-14T19:00:00+09:00"));
   const base = await resetData(db);
   await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "202", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
   });
   const te2 = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com", birthDate: TEST_BIRTH },
+    data: { role: "TEACHER", loginCode: "12", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com", birthDate: TEST_BIRTH },
   });
   ids = { t1: base.teacher.id, t2: te2.id };
-  s1 = await userClient(app, "01");
-  s2 = await userClient(app, "02");
-  t1 = await userClient(app, "101");
-  t2 = await userClient(app, "102");
+  s1 = await userClient(app, "201");
+  s2 = await userClient(app, "202");
+  t1 = await userClient(app, "11");
+  t2 = await userClient(app, "12");
   admin = await adminClient(app);
 });
 

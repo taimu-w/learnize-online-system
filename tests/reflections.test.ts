@@ -24,10 +24,10 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-14T19:00:00+09:00")); // 月曜の授業の後
   const base = await resetData(db);
   const st2 = await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "202", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
   });
   const te2 = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com", birthDate: TEST_BIRTH },
+    data: { role: "TEACHER", loginCode: "12", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com", birthDate: TEST_BIRTH },
   });
   const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
   const mk = (startAt: Date, studentId: string, teacherId: string, status: "CONFIRMED" | "ABSENT" = "CONFIRMED") =>
@@ -39,10 +39,10 @@ beforeEach(async () => {
   const l3 = await mk(MON18, st2.id, te2.id); // 生徒2・講師2（終わった）
   const l4 = await mk(FRI18, st2.id, te2.id, "ABSENT");
   ids = { l1: l1.id, l2: l2.id, l3: l3.id, l4: l4.id, s1: base.student.id, s2: st2.id, math: math.id };
-  s1 = await userClient(app, "01");
-  s2 = await userClient(app, "02");
-  t1 = await userClient(app, "101");
-  t2 = await userClient(app, "102");
+  s1 = await userClient(app, "201");
+  s2 = await userClient(app, "202");
+  t1 = await userClient(app, "11");
+  t2 = await userClient(app, "12");
   admin = await adminClient(app);
 });
 
@@ -83,7 +83,7 @@ describe("振り返りの記入", () => {
     const get = async (q: string) => (await t2("GET", `/api/reflections${q}`)).json() as { items: { lessonId: string; teacher: { report: string | null } | null; canWriteTeacher: boolean }[] };
     // 権限がなければ admin=1 でも講師として見る（ほかの講師の授業報告は見えない）
     expect((await get("?admin=1")).items.find((i) => i.lessonId === ids.l1)?.teacher?.report ?? null).toBeNull();
-    await db.user.update({ where: { loginCode: "102" }, data: { isAdmin: true } });
+    await db.user.update({ where: { loginCode: "12" }, data: { isAdmin: true } });
     expect((await get("?admin=1")).items.find((i) => i.lessonId === ids.l1)!.teacher!.report).toBe("報告1");
     expect((await get("")).items.find((i) => i.lessonId === ids.l1)?.teacher?.report ?? null).toBeNull();
     // 自分の授業は講師の画面で書ける
@@ -192,8 +192,8 @@ describe("振り返りの一覧の続き（もっと見る）", () => {
   it("同じ時刻に始まる授業がページの境目にかかっても、抜けずにすべて出る", async () => {
     // いまある終わった授業: 月曜18時の2件（l1・l3）。その前に1日1件ずつ27件、さらにその前に同じ時刻の2件を足す（合計31件）
     const math = ids.math;
-    const t = await db.user.findUniqueOrThrow({ where: { loginCode: "101" } });
-    const t2u = await db.user.findUniqueOrThrow({ where: { loginCode: "102" } });
+    const t = await db.user.findUniqueOrThrow({ where: { loginCode: "11" } });
+    const t2u = await db.user.findUniqueOrThrow({ where: { loginCode: "12" } });
     const mk = (startAt: Date, studentId: string, teacherId: string) =>
       db.lesson.create({ data: { startAt, endAt: new Date(startAt.getTime() + 30 * 60_000), studentId, subjectId: math, teacherId, status: "CONFIRMED" } });
     for (let i = 1; i <= 27; i++) await mk(new Date(MON18.getTime() - i * 86_400_000), ids.s1, t.id);

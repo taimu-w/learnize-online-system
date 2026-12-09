@@ -25,12 +25,12 @@ const logs = () => db.notificationLog.findMany({ orderBy: { createdAt: "asc" } }
 
 beforeEach(async () => {
   clock.set(new Date("2026-12-14T07:30:00+09:00"));
-  const base = await resetData(db); // 生徒01 山田花子 / 講師101 佐藤一郎
+  const base = await resetData(db); // 生徒201 山田花子 / 講師11 佐藤一郎
   const t2 = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t2@example.com" },
+    data: { role: "TEACHER", loginCode: "12", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t2@example.com" },
   });
   const s2 = await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "田中", givenName: "三子", familyNameKana: "たなか", givenNameKana: "みつこ", email: "s2@example.com", student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "202", familyName: "田中", givenName: "三子", familyNameKana: "たなか", givenNameKana: "みつこ", email: "s2@example.com", student: { create: {} } },
   });
   const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
   await db.assignment.createMany({
@@ -53,13 +53,13 @@ describe("メール: 確定と確定後の変更", () => {
   it("確定すると、授業がある生徒・講師に1通ずつ。生徒には講師名を出さない", async () => {
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: WEEK });
     const l = await logs();
-    expect(l.map((x) => x.toEmail).sort()).toEqual(["s2@example.com", "student01@example.com", "teacher101@example.com"]);
-    const s1 = l.find((x) => x.toEmail === "student01@example.com")!;
+    expect(l.map((x) => x.toEmail).sort()).toEqual(["s2@example.com", "student201@example.com", "teacher11@example.com"]);
+    const s1 = l.find((x) => x.toEmail === "student201@example.com")!;
     expect(s1.subject).toBe("【日程確定】12/14（月）からの週の授業");
     expect(s1.body).toContain("12/14（月）17:00〜17:30 数学");
     expect(s1.body).not.toContain("佐藤");
     expect(s1.body).toContain("https://app.example.com");
-    const t1 = l.find((x) => x.toEmail === "teacher101@example.com")!;
+    const t1 = l.find((x) => x.toEmail === "teacher11@example.com")!;
     expect(t1.body).toContain("（山田 花子）");
     expect(t1.body).toContain("（田中 三子）");
 
@@ -74,7 +74,7 @@ describe("メール: 確定と確定後の変更", () => {
     await db.notificationLog.deleteMany();
     const s = (await admin("GET", "/api/admin/settings")).json();
     // 塾長（管理者のトップ）の講師のメールに送る
-    const owner = await db.user.create({ data: { role: "TEACHER", loginCode: "109", isAdmin: true, familyName: "塾長", givenName: "役", email: "owner@example.com" } });
+    const owner = await db.user.create({ data: { role: "TEACHER", loginCode: "19", isAdmin: true, familyName: "塾長", givenName: "役", email: "owner@example.com" } });
     expect((await admin("PUT", "/api/admin/settings", { ...s, headAdminId: owner.id })).statusCode).toBe(200);
     await admin("PATCH", `/api/admin/lessons/${ids.l1}`, {
       weekStart: WEEK,
@@ -84,13 +84,13 @@ describe("メール: 確定と確定後の変更", () => {
       teacherId: ids.t2,
     });
     const l = await logs();
-    expect(l.map((x) => x.toEmail).sort()).toEqual(["owner@example.com", "student01@example.com", "t2@example.com", "teacher101@example.com"]);
-    const s1 = l.find((x) => x.toEmail === "student01@example.com")!;
+    expect(l.map((x) => x.toEmail).sort()).toEqual(["owner@example.com", "student201@example.com", "t2@example.com", "teacher11@example.com"]);
+    const s1 = l.find((x) => x.toEmail === "student201@example.com")!;
     expect(s1.subject).toBe("【授業の変更】12/14（月）18:00");
     expect(s1.body).toContain("変更前: 12/14（月）17:00〜17:30 数学");
     expect(s1.body).toContain("変更後: 12/14（月）18:00〜18:30 数学");
     expect(s1.body).not.toMatch(/佐藤|鈴木/);
-    expect(l.find((x) => x.toEmail === "teacher101@example.com")!.body).toContain("なくなりました");
+    expect(l.find((x) => x.toEmail === "teacher11@example.com")!.body).toContain("なくなりました");
     expect(l.find((x) => x.toEmail === "owner@example.com")!.body).toContain("講師: 鈴木 二郎");
 
     await db.notificationLog.deleteMany();
@@ -102,7 +102,7 @@ describe("メール: 確定と確定後の変更", () => {
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: WEEK });
     await db.notificationLog.deleteMany();
     await admin("DELETE", `/api/admin/lessons/${ids.l2}`);
-    expect((await logs()).map((x) => x.toEmail).sort()).toEqual(["s2@example.com", "teacher101@example.com"]);
+    expect((await logs()).map((x) => x.toEmail).sort()).toEqual(["s2@example.com", "teacher11@example.com"]);
   });
 
   it("Gmail 未設定なら送らずに記録。失敗は3回まで試す", async () => {
@@ -130,7 +130,7 @@ describe("メール: 定時の通知", () => {
     expect(await run("2026-12-19T09:59:00+09:00")).toBe(0);
     await run("2026-12-19T10:00:00+09:00");
     await run("2026-12-19T10:05:00+09:00");
-    expect(await kinds()).toEqual(["TEACHER_REMINDER:teacher101@example.com"]);
+    expect(await kinds()).toEqual(["TEACHER_REMINDER:teacher11@example.com"]);
     expect((await logs())[0]!.body).toContain("12/19（土）15:00までに");
     await db.notificationLog.deleteMany();
     expect(await run("2026-12-19T15:00:00+09:00")).toBe(0); // 締め切り後は送らない
@@ -140,10 +140,10 @@ describe("メール: 定時の通知", () => {
     const next = await getOrCreateWeek(db, "2026-12-21");
     await db.studentSubmission.create({ data: { weekId: next.id, studentId: ids.s2, submittedAt: new Date(), isOff: true } });
     await run("2026-12-20T15:00:00+09:00");
-    expect(await kinds()).toEqual(["STUDENT_REMINDER:student01@example.com"]);
+    expect(await kinds()).toEqual(["STUDENT_REMINDER:student201@example.com"]);
     await db.weekOff.create({ data: { weekId: next.id, userId: ids.s1 } });
     await run("2026-12-21T07:00:00+09:00");
-    expect(await kinds()).toEqual(["STUDENT_REMINDER:student01@example.com"]); // 休みにしたので未提出連絡は無し
+    expect(await kinds()).toEqual(["STUDENT_REMINDER:student201@example.com"]); // 休みにしたので未提出連絡は無し
     await db.weekOff.deleteMany();
     await run("2026-12-21T07:01:00+09:00");
     const l = await logs();
@@ -158,8 +158,8 @@ describe("メール: 定時の通知", () => {
     await db.lesson.updateMany({ data: { status: "CONFIRMED" } });
     expect(await run("2026-12-14T07:59:00+09:00")).toBe(0);
     await run("2026-12-14T08:00:00+09:00");
-    expect(await kinds()).toEqual(["MORNING_REMINDER:student01@example.com", "MORNING_REMINDER:teacher101@example.com"]);
-    const sm = (await logs()).find((x) => x.toEmail === "student01@example.com")!;
+    expect(await kinds()).toEqual(["MORNING_REMINDER:student201@example.com", "MORNING_REMINDER:teacher11@example.com"]);
+    const sm = (await logs()).find((x) => x.toEmail === "student201@example.com")!;
     expect(sm.body).toContain("17:00の授業 → 16:00まで");
     await run("2026-12-14T16:29:00+09:00");
     expect((await logs()).filter((x) => x.kind === "BEFORE_LESSON")).toHaveLength(0);
@@ -175,7 +175,7 @@ describe("メール: 定時の通知", () => {
 });
 
 async function setHead(email: string) {
-  const boss = await db.user.create({ data: { role: "TEACHER", loginCode: "108", isAdmin: true, familyName: "塾長", givenName: "役", email, birthDate: TEST_BIRTH } });
+  const boss = await db.user.create({ data: { role: "TEACHER", loginCode: "18", isAdmin: true, familyName: "塾長", givenName: "役", email, birthDate: TEST_BIRTH } });
   await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: boss.id } });
 }
 
@@ -203,7 +203,7 @@ describe("テストメール", () => {
     expect(res.json().message).toContain("送れませんでした");
 
     // テストメールはシステム管理者（4桁）だけ。塾長（管理者権限を持つ講師）は通知の記録は見られるが送れない
-    const head = await userClient(app2, "108");
+    const head = await userClient(app2, "18");
     expect((await head("GET", "/api/admin/notifications")).statusCode).toBe(200);
     expect((await head("POST", "/api/admin/notifications/test", {})).statusCode).toBe(403);
     await app2.close();
@@ -220,8 +220,8 @@ describe("テストメール", () => {
 describe("メール: 質問機能", () => {
   it("質問 → 管理者、割り当て・差し戻し → 講師、回答 → 管理者、承認 → 生徒。生徒あてには講師名を出さない", async () => {
     await setHead("boss@example.com");
-    const s1 = await userClient(app, "01");
-    const t1 = await userClient(app, "101");
+    const s1 = await userClient(app, "201");
+    const t1 = await userClient(app, "11");
     const id = ((await s1("POST", "/api/student/questions", { body: "$x^2=4$ の解き方" })).json() as { id: string }).id;
     await admin("POST", `/api/admin/questions/${id}/assign`, { teacherId: ids.t1 });
     await admin("POST", `/api/admin/questions/${id}/assign`, { teacherId: ids.t1 }); // 同じ講師なら送らない
@@ -233,11 +233,11 @@ describe("メール: 質問機能", () => {
     const l = await logs();
     expect(l.map((x) => [x.kind, x.toEmail, x.channel])).toEqual([
       ["QUESTION_SUBMITTED", "boss@example.com", "EMAIL"],
-      ["QUESTION_ASSIGNED", "teacher101@example.com", "EMAIL"],
+      ["QUESTION_ASSIGNED", "teacher11@example.com", "EMAIL"],
       ["ANSWER_SUBMITTED", "boss@example.com", "EMAIL"],
-      ["ANSWER_RETURNED", "teacher101@example.com", "EMAIL"],
+      ["ANSWER_RETURNED", "teacher11@example.com", "EMAIL"],
       ["ANSWER_SUBMITTED", "boss@example.com", "EMAIL"],
-      ["ANSWER_APPROVED", "student01@example.com", "EMAIL"],
+      ["ANSWER_APPROVED", "student201@example.com", "EMAIL"],
     ]);
     expect(l[1]!.subject).toBe("【質問】回答をお願いします（12/17（木）まで）");
     expect(l[1]!.body).toContain("山田 花子さんの質問");

@@ -193,7 +193,7 @@ beforeEach(async () => {
   clock.set(new Date(START.getTime() - 3 * MIN));
   const base = await resetData(db);
   const s2 = await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", birthDate: TEST_BIRTH, student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "202", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", birthDate: TEST_BIRTH, student: { create: {} } },
   });
   const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
   const lesson = await db.lesson.create({
@@ -237,12 +237,12 @@ describe("リフレクションのルーム", () => {
       data: { startAt: at("2026-12-15", "17:30"), endAt: START, studentId: ids.s2, subjectId: math.id, teacherId: ids.t1, status: "CONFIRMED" },
     });
     clock.set(at("2026-12-15", "17:50"));
-    const t = await track("101");
+    const t = await track("11");
     t.send({ t: "join", channel: `lesson:${s2lesson.id}` });
     await t.next("joined");
     clock.set(at("2026-12-15", "18:05"));
 
-    const s = await track("01");
+    const s = await track("201");
     s.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await s.next("joined");
     const f = await s.next("flow");
@@ -252,7 +252,7 @@ describe("リフレクションのルーム", () => {
     expect(tf.flow.nextWaiting).toMatchObject({ subjectName: "数学", startAt: START.toISOString() });
 
     // 入る前の画面にも出る
-    const v = (await app.inject({ method: "GET", url: `/api/rooms/lessons/${ids.lesson}`, headers: { cookie: `sid=${await sid("01")}` } })).json() as LessonRoomView;
+    const v = (await app.inject({ method: "GET", url: `/api/rooms/lessons/${ids.lesson}`, headers: { cookie: `sid=${await sid("201")}` } })).json() as LessonRoomView;
     expect(v.flow.teacherElsewhere).not.toBeNull();
 
     // 講師が 18:12 に移ってくる → 開始は 18:12
@@ -267,45 +267,45 @@ describe("リフレクションのルーム", () => {
   it("入る前の画面: 担当の生徒・講師・管理者は見られる。ほかの生徒は 403", async () => {
     const get = async (code: string) =>
       app.inject({ method: "GET", url: `/api/rooms/lessons/${ids.lesson}`, headers: { cookie: `sid=${await sid(code)}` } });
-    const r = await get("01");
+    const r = await get("201");
     expect(r.statusCode).toBe(200);
     const v = r.json() as LessonRoomView;
     expect(v.state).toBe("open");
     expect(v.blockedReason).toBeNull();
-    expect((await get("101")).statusCode).toBe(200);
+    expect((await get("11")).statusCode).toBe(200);
     expect((await get(ADMIN.code)).statusCode).toBe(200);
-    expect((await get("02")).statusCode).toBe(403);
+    expect((await get("202")).statusCode).toBe(403);
   });
 
   it("開始5分前より前は入れない", async () => {
     clock.set(new Date(START.getTime() - 10 * MIN));
-    const s = await track("01");
+    const s = await track("201");
     s.send({ t: "join", channel: `lesson:${ids.lesson}` });
     const e = await s.next("error");
     expect(e.message).toContain("17:55");
   });
 
   it("担当でない生徒は入れない", async () => {
-    const s = await track("02");
+    const s = await track("202");
     s.send({ t: "join", channel: `lesson:${ids.lesson}` });
     expect((await s.next("error")).code).toBe("FORBIDDEN");
   });
 
   it("欠席の授業には入れない", async () => {
     await db.lesson.update({ where: { id: ids.lesson }, data: { status: "ABSENT" } });
-    const s = await track("01");
+    const s = await track("201");
     s.send({ t: "join", channel: `lesson:${ids.lesson}` });
     expect((await s.next("error")).message).toContain("欠席");
   });
 
   it("講師と生徒が入ると、お互いが見え、合図が届く。入退室を記録する", async () => {
-    const t = await track("101");
+    const t = await track("11");
     t.send({ t: "join", channel: `lesson:${ids.lesson}`, media: { mic: true, cam: true, screen: null } });
     const tj = await t.next("joined");
     expect(tj.peers).toEqual([]);
     expect(tj.lesson?.subjectName).toBe("数学");
 
-    const s = await track("01");
+    const s = await track("201");
     s.send({ t: "join", channel: `lesson:${ids.lesson}` });
     const sj = await s.next("joined");
     expect(sj.peers.map((p) => p.role)).toEqual(["TEACHER"]);
@@ -334,10 +334,10 @@ describe("リフレクションのルーム", () => {
   });
 
   it("画面共有は講師だけ", async () => {
-    const t = await track("101");
+    const t = await track("11");
     t.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await t.next("joined");
-    const s = await track("01");
+    const s = await track("201");
     s.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await s.next("joined");
     await t.next("peer-join");
@@ -351,7 +351,7 @@ describe("リフレクションのルーム", () => {
   });
 
   it("ホワイトボードとチャットを中継し、後から入った人にも今のボードを渡す", async () => {
-    const t = await track("101");
+    const t = await track("11");
     t.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await t.next("joined");
     const op: WbOp = { op: "add", item: { id: "x1", page: 0, kind: "text", x: 10, y: 10, text: "$x^2$", color: "#0f172a", size: 40 } };
@@ -359,7 +359,7 @@ describe("リフレクションのルーム", () => {
     t.send({ t: "chat", body: "こんにちは" });
     await t.next("chat");
 
-    const s = await track("01");
+    const s = await track("201");
     s.send({ t: "join", channel: `lesson:${ids.lesson}` });
     const j = await s.next("joined");
     expect(j.board?.items.map((i) => i.id)).toEqual(["x1"]);
@@ -378,7 +378,7 @@ describe("リフレクションのルーム", () => {
   });
 
   it("管理者が入ると、講師と生徒に管理者として見える", async () => {
-    const t = await track("101");
+    const t = await track("11");
     t.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await t.next("joined");
     const a = await track(ADMIN.code);
@@ -389,17 +389,17 @@ describe("リフレクションのルーム", () => {
 
   it("管理者権限を持つ講師: 自分の授業では講師、ほかの講師の授業では管理者（見守り）として入る", async () => {
     const t2 = await db.user.create({
-      data: { role: "TEACHER", loginCode: "102", isAdmin: true, familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", birthDate: TEST_BIRTH },
+      data: { role: "TEACHER", loginCode: "12", isAdmin: true, familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", birthDate: TEST_BIRTH },
     });
     const view = async (code: string, lessonId: string) =>
       (await app.inject({ method: "GET", url: `/api/rooms/lessons/${lessonId}`, headers: { cookie: `sid=${await sid(code)}` } })).json() as LessonRoomView;
-    // ほかの講師（101）の授業
-    expect((await view("102", ids.lesson)).myRole).toBe("ADMIN");
-    expect((await view("101", ids.lesson)).myRole).toBe("TEACHER");
-    const t = await track("101");
+    // ほかの講師（11）の授業
+    expect((await view("12", ids.lesson)).myRole).toBe("ADMIN");
+    expect((await view("11", ids.lesson)).myRole).toBe("TEACHER");
+    const t = await track("11");
     t.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await t.next("joined");
-    const a = await track("102");
+    const a = await track("12");
     a.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await a.next("joined");
     const peer = (await t.next("peer-join")).peer;
@@ -411,7 +411,7 @@ describe("リフレクションのルーム", () => {
     // 自分の授業では講師
     const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
     const own = await db.lesson.create({ data: { startAt: START, endAt: END, studentId: ids.s2, subjectId: math.id, teacherId: t2.id, status: "CONFIRMED" } });
-    expect((await view("102", own.id)).myRole).toBe("TEACHER");
+    expect((await view("12", own.id)).myRole).toBe("TEACHER");
     a.send({ t: "join", channel: `lesson:${own.id}` });
     await a.next("joined", (m) => m.channel === `lesson:${own.id}`);
     const v2 = await db.lessonRoomVisit.findMany({ where: { lessonId: own.id, userId: t2.id } });
@@ -419,15 +419,15 @@ describe("リフレクションのルーム", () => {
 
     // 管理者権限のない講師は、ほかの講師の授業には入れない
     await db.user.update({ where: { id: t2.id }, data: { isAdmin: false } });
-    const r = await app.inject({ method: "GET", url: `/api/rooms/lessons/${ids.lesson}`, headers: { cookie: `sid=${await sid("102")}` } });
+    const r = await app.inject({ method: "GET", url: `/api/rooms/lessons/${ids.lesson}`, headers: { cookie: `sid=${await sid("12")}` } });
     expect(r.statusCode).toBe(403);
   });
 
   it("同じ人が別の画面で入ると、前の画面は出される", async () => {
-    const t1 = await track("101");
+    const t1 = await track("11");
     t1.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await t1.next("joined");
-    const t2 = await track("101");
+    const t2 = await track("11");
     t2.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await t2.next("joined");
     expect((await t1.next("closed")).reason).toContain("別の画面");
@@ -438,10 +438,10 @@ describe("リフレクションのルーム", () => {
     const other = await db.lesson.create({
       data: { startAt: START, endAt: END, studentId: ids.s2, subjectId: (await db.subject.findFirstOrThrow()).id, teacherId: ids.t1, status: "CONFIRMED" },
     });
-    const s1 = await track("01");
+    const s1 = await track("201");
     s1.send({ t: "join", channel: `lesson:${ids.lesson}` });
     await s1.next("joined");
-    const s2 = await track("02");
+    const s2 = await track("202");
     s2.send({ t: "join", channel: `lesson:${other.id}` });
     const j2 = await s2.next("joined");
     s1.send({ t: "signal", to: j2.self, data: { kind: "candidate", candidate: null } });
@@ -460,7 +460,7 @@ describe("リフレクションのルーム", () => {
 describe("自習室", () => {
   it("閉まっている時間は入れない（管理者は入れる）", async () => {
     clock.set(at("2026-12-15", "10:00"));
-    const s = await track("01");
+    const s = await track("201");
     s.send({ t: "join", channel: "study" });
     expect((await s.next("error")).message).toContain("閉まっています");
     const a = await track(ADMIN.code);
@@ -470,10 +470,10 @@ describe("自習室", () => {
 
   it("近づくと同じグループになり、合図が届く。離れると届かない", async () => {
     clock.set(at("2026-12-15", "16:00"));
-    const a = await track("01");
+    const a = await track("201");
     a.send({ t: "join", channel: "study" });
     const aj = await a.next("joined");
-    const b = await track("02");
+    const b = await track("202");
     b.send({ t: "join", channel: "study" });
     const bj = await b.next("joined");
 
@@ -496,7 +496,7 @@ describe("自習室", () => {
 
   it("入る前の画面に、開く時間と今日のルームの扉が出る", async () => {
     clock.set(new Date(START.getTime() - 3 * MIN));
-    const v = (await app.inject({ method: "GET", url: "/api/study", headers: { cookie: `sid=${await sid("01")}` } })).json() as StudySpaceView;
+    const v = (await app.inject({ method: "GET", url: "/api/study", headers: { cookie: `sid=${await sid("201")}` } })).json() as StudySpaceView;
     expect(v.open).toBe(true);
     expect(v.doors).toHaveLength(1);
     expect(v.doors[0].lessonId).toBe(ids.lesson);
@@ -521,12 +521,12 @@ describe("自習室", () => {
     });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().studyRoomHours).toEqual([{ weekday: 2, open: "16:00", close: "21:00" }]);
-    const st = await app.inject({ method: "PUT", url: "/api/admin/space-settings", headers: { cookie: `sid=${await sid("01")}` }, payload: cur });
+    const st = await app.inject({ method: "PUT", url: "/api/admin/space-settings", headers: { cookie: `sid=${await sid("201")}` }, payload: cur });
     expect(st.statusCode).toBe(403);
   });
 
   it("アバター: 保存していなければ人ごとに決まったおまかせ。見た目を保存できる。決まった値しか選べない", async () => {
-    const c = `sid=${await sid("01")}`;
+    const c = `sid=${await sid("201")}`;
     const before = (await app.inject({ method: "GET", url: "/api/me/avatar", headers: { cookie: c } })).json();
     const again = (await app.inject({ method: "GET", url: "/api/me/avatar", headers: { cookie: c } })).json();
     expect(again).toEqual(before);
@@ -547,13 +547,13 @@ describe("自習室の会議室", () => {
 
   it("自習室が開いている間はだれでも作れる。閉まっている時間は作れない（管理者は作れる）", async () => {
     clock.set(at("2026-12-15", "10:00"));
-    expect((await create("01")).statusCode).toBe(409);
+    expect((await create("201")).statusCode).toBe(409);
     expect((await create(ADMIN.code, "準備")).statusCode).toBe(200);
     clock.set(OPEN());
-    const r = await create("01");
+    const r = await create("201");
     expect(r.statusCode).toBe(200);
     expect(r.json().name).toContain("の会議室");
-    const v = (await app.inject({ method: "GET", url: "/api/study", headers: { cookie: `sid=${await sid("02")}` } })).json() as StudySpaceView;
+    const v = (await app.inject({ method: "GET", url: "/api/study", headers: { cookie: `sid=${await sid("202")}` } })).json() as StudySpaceView;
     expect(v.meetings).toHaveLength(2);
     expect(v.meetingMinutes).toBe(30);
     expect(v.meetingMaxPeople).toBe(3);
@@ -561,14 +561,14 @@ describe("自習室の会議室", () => {
 
   it("3人まで入れる。合図・ホワイトボードが届き、だれでも画面共有ができる", async () => {
     clock.set(OPEN());
-    const m = (await create("01", "英語の音読")).json() as { id: string };
+    const m = (await create("201", "英語の音読")).json() as { id: string };
     const ch = `meeting:${m.id}` as const;
-    const a = await track("01");
+    const a = await track("201");
     a.send({ t: "join", channel: ch, media: { mic: true, cam: true, screen: null } });
     const aj = await a.next("joined");
     expect(aj.meeting).toMatchObject({ name: "英語の音読", maxPeople: 3, minutes: 30 });
     expect(aj.meeting!.myEndsAt).toBe(new Date(OPEN().getTime() + 30 * MIN).toISOString());
-    const b = await track("02");
+    const b = await track("202");
     b.send({ t: "join", channel: ch });
     const bj = await b.next("joined");
     expect(bj.peers.map((p) => p.id)).toEqual([aj.self]);
@@ -580,7 +580,7 @@ describe("自習室の会議室", () => {
     b.send({ t: "wb", op: { op: "remove", ids: ["x1"] } });
     await a.next("wb");
 
-    const t = await track("101");
+    const t = await track("11");
     t.send({ t: "join", channel: ch });
     await t.next("joined");
     // 4人目は入れない
@@ -594,13 +594,13 @@ describe("自習室の会議室", () => {
 
   it("1人1回30分まで。時間になると出され、同じ会議室には入り直せない（ほかの人はそのまま）", async () => {
     clock.set(OPEN());
-    const m = (await create("01")).json() as { id: string };
+    const m = (await create("201")).json() as { id: string };
     const ch = `meeting:${m.id}` as const;
-    const a = await track("01");
+    const a = await track("201");
     a.send({ t: "join", channel: ch });
     await a.next("joined");
     clock.set(new Date(OPEN().getTime() + 10 * MIN));
-    const b = await track("02");
+    const b = await track("202");
     b.send({ t: "join", channel: ch });
     await b.next("joined");
     // 入り直しても、最初に入った時刻から数える
@@ -620,8 +620,8 @@ describe("自習室の会議室", () => {
 
   it("だれもいなくなって2分たつと片付ける", async () => {
     clock.set(OPEN());
-    const m = (await create("01")).json() as { id: string };
-    const a = await track("01");
+    const m = (await create("201")).json() as { id: string };
+    const a = await track("201");
     a.send({ t: "join", channel: `meeting:${m.id}` });
     await a.next("joined");
     a.send({ t: "leave" });
@@ -634,7 +634,7 @@ describe("自習室の会議室", () => {
     expect(app.hub.meetings()).toHaveLength(0);
     a.send({ t: "join", channel: `meeting:${m.id}` });
     expect((await a.next("error")).message).toContain("もうありません");
-    const view = await app.inject({ method: "GET", url: `/api/study/meetings/${m.id}`, headers: { cookie: `sid=${await sid("01")}` } });
+    const view = await app.inject({ method: "GET", url: `/api/study/meetings/${m.id}`, headers: { cookie: `sid=${await sid("201")}` } });
     expect(view.statusCode).toBe(404);
   });
 });
@@ -642,18 +642,18 @@ describe("自習室の会議室", () => {
 describe("外部サービス（中継の量）", () => {
   it("画面が送った中継の量を場所ごとに足す。見られるのは管理者権限を持つ講師以上", async () => {
     clock.set(at("2026-12-15", "16:00"));
-    const m = (await app.inject({ method: "POST", url: "/api/study/meetings", headers: { cookie: `sid=${await sid("01")}` }, payload: {} })).json() as { id: string };
-    const a = await track("01");
+    const m = (await app.inject({ method: "POST", url: "/api/study/meetings", headers: { cookie: `sid=${await sid("201")}` }, payload: {} })).json() as { id: string };
+    const a = await track("201");
     a.send({ t: "join", channel: `meeting:${m.id}` });
     await a.next("joined");
     a.send({ t: "relay", seconds: 30, bytes: 1_000_000 });
     a.send({ t: "relay", seconds: 30, bytes: 2_000_000 });
-    const s = await track("02");
+    const s = await track("202");
     s.send({ t: "join", channel: "study" });
     await s.next("joined");
     s.send({ t: "relay", seconds: 60, bytes: 500_000 });
     // 入っていない接続の報告は数えない
-    const x = await track("101");
+    const x = await track("11");
     x.send({ t: "relay", seconds: 60, bytes: 9_000_000 });
     for (let i = 0; i < 40; i++) {
       const rows = await db.relayUsage.findMany();
@@ -677,10 +677,10 @@ describe("外部サービス（中継の量）", () => {
     expect(prev.turn.bytes).toBe(0);
 
     // 生徒・管理者権限の無い講師は見られない。管理者権限を持つ講師は見られる
-    expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("01")}` } })).statusCode).toBe(403);
-    expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("101")}` } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("201")}` } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("11")}` } })).statusCode).toBe(403);
     await db.user.update({ where: { id: ids.t1 }, data: { isAdmin: true } });
-    expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("101")}` } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/api/admin/external", headers: { cookie: `sid=${await sid("11")}` } })).statusCode).toBe(200);
   });
 });
 

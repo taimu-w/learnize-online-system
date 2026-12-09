@@ -19,7 +19,7 @@ beforeEach(async () => {
   await db.studentProfile.update({ where: { userId: ids.student.id }, data: { school: "架空高校", track: "理系" } });
   mailer.sent.length = 0;
   mailer.fail.clear();
-  student = await userClient(app, "01");
+  student = await userClient(app, "201");
 });
 afterAll(async () => {
   await app.close();
@@ -36,19 +36,19 @@ describe("マイページ（自分の情報）", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       role: "STUDENT",
-      loginCode: "01",
+      loginCode: "201",
       familyName: "山田",
       birthDate: "2010-04-15",
-      email: "student01@example.com",
+      email: "student201@example.com",
       student: { school: "架空高校", grade: "高校1年", track: "理系", firstChoiceSchool: "", secondChoiceSchool: "", club: "", goal: "" },
       pendingEmail: null,
     });
   });
 
   it("講師も見られる（生徒だけの項目は無し）", async () => {
-    const teacher = await userClient(app, "101");
+    const teacher = await userClient(app, "11");
     const res = await teacher("GET", "/api/me/profile");
-    expect(res.json()).toMatchObject({ role: "TEACHER", loginCode: "101", email: "teacher101@example.com", student: null });
+    expect(res.json()).toMatchObject({ role: "TEACHER", loginCode: "11", email: "teacher11@example.com", student: null });
   });
 
   it("ログインしていなければ見られない", async () => {
@@ -74,19 +74,19 @@ describe("マイページで自分の情報を変える", () => {
     expect(p.birthDate).toBe("2010-05-20");
     expect(p.student).toEqual(fields);
     // 名前やメールアドレスは変わらない
-    expect(p).toMatchObject({ familyName: "山田", email: "student01@example.com" });
+    expect(p).toMatchObject({ familyName: "山田", email: "student201@example.com" });
   });
 
   it("生年月日を変えると、次のログインから新しい生年月日を使う", async () => {
     await student("PATCH", "/api/me/profile", { birthDate: "20100520" });
-    const old = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "01", birthDate: "20100415" } });
+    const old = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "201", birthDate: "20100415" } });
     expect(old.statusCode).toBe(401);
-    const fresh = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "01", birthDate: "20100520" } });
+    const fresh = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "201", birthDate: "20100520" } });
     expect(fresh.statusCode).toBe(200);
   });
 
   it("講師は生年月日を変えられる（生徒の項目は送っても無視）", async () => {
-    const teacher = await userClient(app, "101");
+    const teacher = await userClient(app, "11");
     expect((await teacher("PATCH", "/api/me/profile", { birthDate: "19900303", student: fields })).statusCode).toBe(200);
     const p = (await teacher("GET", "/api/me/profile")).json();
     expect(p.birthDate).toBe("1990-03-03");
@@ -107,13 +107,13 @@ describe("マイページで自分の情報を変える", () => {
     await student("PATCH", "/api/me/profile", { birthDate: "20100415", student: fields });
     const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "9999", password: "admin-pass" } });
     const cookie = `sid=${login.cookies.find((c) => c.name === "sid")!.value}`;
-    const csv = "ID,姓,名,みょうじ,なまえ,メール,文理,学校,学年,生年月日\n01,山田,花子,やまだ,はなこ,student01@example.com,理系,架空高校,高校3年,\n";
+    const csv = "ID,姓,名,みょうじ,なまえ,メール,文理,学校,学年,生年月日\n201,山田,花子,やまだ,はなこ,student201@example.com,理系,架空高校,高校3年,\n";
     const imp = await app.inject({ method: "POST", url: "/api/admin/import/students", payload: { csv, commit: true }, headers: { cookie } });
     expect(imp.json().applied).toBe(true);
     const prof = await db.studentProfile.findUniqueOrThrow({ where: { userId: ids.student.id } });
     expect(prof).toMatchObject({ grade: "高校3年", firstChoiceSchool: "架空大学 文学部", club: "サッカー部", goal: fields.goal });
     const list = (await app.inject({ method: "GET", url: "/api/admin/users", headers: { cookie } })).json();
-    expect(list.find((u: { loginCode: string }) => u.loginCode === "01")).toMatchObject({ secondChoiceSchool: "見本大学", club: "サッカー部" });
+    expect(list.find((u: { loginCode: string }) => u.loginCode === "201")).toMatchObject({ secondChoiceSchool: "見本大学", club: "サッカー部" });
   });
 });
 
@@ -125,7 +125,7 @@ describe("メールアドレスの変更（確認コード）", () => {
     expect(mailer.sent[0]!.to).toBe("new01@example.com");
 
     let user = await db.user.findUniqueOrThrow({ where: { id: ids.student.id } });
-    expect(user.email).toBe("student01@example.com");
+    expect(user.email).toBe("student201@example.com");
     expect((await student("GET", "/api/me/profile")).json().pendingEmail.email).toBe("new01@example.com");
     // コードは通知の記録に残さない
     expect(await db.notificationLog.count()).toBe(0);
@@ -137,12 +137,12 @@ describe("メールアドレスの変更（確認コード）", () => {
     expect((await student("GET", "/api/me/profile")).json().pendingEmail).toBeNull();
 
     const notice = await db.notificationLog.findFirstOrThrow({ where: { kind: "EMAIL_CHANGED" } });
-    expect(notice.toEmail).toBe("student01@example.com");
+    expect(notice.toEmail).toBe("student201@example.com");
     expect(notice.body).toContain("new01@example.com");
   });
 
   it("講師も同じように変更できる", async () => {
-    const teacher = await userClient(app, "101");
+    const teacher = await userClient(app, "11");
     await teacher("POST", "/api/me/email/start", { email: "t-new@example.com" });
     expect((await teacher("POST", "/api/me/email/verify", { code: lastCode() })).statusCode).toBe(200);
     expect((await db.user.findUniqueOrThrow({ where: { id: ids.teacher.id } })).email).toBe("t-new@example.com");
@@ -158,7 +158,7 @@ describe("メールアドレスの変更（確認コード）", () => {
     }
     expect((await student("POST", "/api/me/email/verify", { code: wrong })).json().error).toBe("TOO_MANY_ATTEMPTS");
     expect((await student("POST", "/api/me/email/verify", { code })).statusCode).toBe(400);
-    expect((await db.user.findUniqueOrThrow({ where: { id: ids.student.id } })).email).toBe("student01@example.com");
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.student.id } })).email).toBe("student201@example.com");
   });
 
   it("30分を過ぎたコードは使えない", async () => {
@@ -167,7 +167,7 @@ describe("メールアドレスの変更（確認コード）", () => {
     clock.advance(30 * 60_000 + 1);
     const r = await student("POST", "/api/me/email/verify", { code });
     expect(r.json().error).toBe("EXPIRED");
-    expect((await db.user.findUniqueOrThrow({ where: { id: ids.student.id } })).email).toBe("student01@example.com");
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.student.id } })).email).toBe("student201@example.com");
   });
 
   it("送り直しは1分あける。送り直すと前のコードは使えない", async () => {
@@ -184,7 +184,7 @@ describe("メールアドレスの変更（確認コード）", () => {
   });
 
   it("ほかの人のコードでは変えられない（コードは本人ごと）", async () => {
-    const teacher = await userClient(app, "101");
+    const teacher = await userClient(app, "11");
     await student("POST", "/api/me/email/start", { email: "new01@example.com" });
     const code = lastCode();
     expect((await teacher("POST", "/api/me/email/verify", { code })).json().error).toBe("NO_PENDING");
@@ -199,7 +199,7 @@ describe("メールアドレスの変更（確認コード）", () => {
 
   it("形の正しくないアドレス・今と同じアドレスは受け付けない", async () => {
     expect((await student("POST", "/api/me/email/start", { email: "bad" })).json().error).toBe("INVALID_EMAIL");
-    expect((await student("POST", "/api/me/email/start", { email: "Student01@example.com" })).json().error).toBe("SAME_EMAIL");
+    expect((await student("POST", "/api/me/email/start", { email: "Student201@example.com" })).json().error).toBe("SAME_EMAIL");
     expect(mailer.sent).toHaveLength(0);
   });
 
@@ -211,7 +211,7 @@ describe("メールアドレスの変更（確認コード）", () => {
   });
 
   it("Gmail が未設定なら変更できない（届くか確かめられないため）", async () => {
-    const s = await userClient(appNoMail, "01");
+    const s = await userClient(appNoMail, "201");
     const r = await s("POST", "/api/me/email/start", { email: "new01@example.com" });
     expect(r.statusCode).toBe(503);
     expect(r.json().error).toBe("MAIL_NOT_CONFIGURED");
@@ -237,7 +237,7 @@ describe("初回ログインのメールアドレスの登録", () => {
 
   it("メールを送れない（Gmail 未設定）ときは、確かめられないので needsEmail にしない", async () => {
     await db.user.update({ where: { id: ids.student.id }, data: { email: null } });
-    const s = await userClient(appNoMail, "01");
+    const s = await userClient(appNoMail, "201");
     expect((await s("GET", "/api/auth/me")).json().needsEmail).toBe(false);
   });
 

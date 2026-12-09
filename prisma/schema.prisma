@@ -15,8 +15,8 @@ datasource db {
 // ───────── 利用者 ─────────
 
 enum Role {
-  STUDENT // 生徒（コード2桁）
-  TEACHER // 講師（コード3桁）。isAdmin が true なら管理者（管理画面も使える）
+  STUDENT // 生徒（コード3桁）
+  TEACHER // 講師（コード2桁）。isAdmin が true なら管理者（管理画面も使える）
   ADMIN // 管理アカウント（コード4桁、環境変数で作る。授業はしない）
 }
 

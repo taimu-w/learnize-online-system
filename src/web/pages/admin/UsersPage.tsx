@@ -31,7 +31,7 @@ function UserForm({
   const [busy, setBusy] = useState(false);
   const set = (k: TextKey) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   const fields: [TextKey, string][] = [
-    ["loginCode", `ID（${role === "STUDENT" ? "2" : "3"}桁）`],
+    ["loginCode", `ID（${role === "STUDENT" ? "3" : "2"}桁）`],
     ["familyName", "姓"],
     ["givenName", "名"],
     ["familyNameKana", "ふりがな（みょうじ）"],
@@ -119,8 +119,8 @@ function UserForm({
 
 /** 新しく登録するときのIDの候補（いま使われている最大のIDの次） */
 function nextCode(role: Role, users: AdminUserRow[]): string {
-  const digits = role === "STUDENT" ? 2 : 3;
-  const max = Math.max(role === "STUDENT" ? 0 : 100, ...users.map((u) => Number(u.loginCode)));
+  const digits = role === "STUDENT" ? 3 : 2;
+  const max = Math.max(0, ...users.map((u) => Number(u.loginCode)));
   const next = max + 1;
   return String(next).length > digits ? "" : String(next).padStart(digits, "0");
 }

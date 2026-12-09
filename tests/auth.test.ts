@@ -20,16 +20,16 @@ function cookieOf(res: { cookies: { name: string; value: string }[] }) {
   return c ? `sid=${c.value}` : "";
 }
 
-const loginStudent = (birthDate = "20100415") => post("/api/auth/login", { code: "01", birthDate });
+const loginStudent = (birthDate = "20100415") => post("/api/auth/login", { code: "201", birthDate });
 const adminCookie = async () => cookieOf(await post("/api/auth/login", { code: ADMIN.code, password: ADMIN.password }));
 
 describe("生徒・講師は生年月日でログインする", () => {
   it("生徒はコード＋生年月日でログインでき、はじめてのログインの日時が残る", async () => {
     const res = await loginStudent();
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ role: "STUDENT", loginCode: "01" });
+    expect(res.json()).toMatchObject({ role: "STUDENT", loginCode: "201" });
     const me = await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: cookieOf(res) } });
-    expect(me.json().loginCode).toBe("01");
+    expect(me.json().loginCode).toBe("201");
     const user = await db.user.findUniqueOrThrow({ where: { id: ids.student.id } });
     expect(user.registeredAt).not.toBeNull();
   });
@@ -39,7 +39,7 @@ describe("生徒・講師は生年月日でログインする", () => {
   });
 
   it("講師も3桁のコード＋生年月日でログインできる", async () => {
-    const res = await post("/api/auth/login", { code: "101", birthDate: TEST_BIRTH_YMD });
+    const res = await post("/api/auth/login", { code: "11", birthDate: TEST_BIRTH_YMD });
     expect(res.json().role).toBe("TEACHER");
   });
 
@@ -65,7 +65,7 @@ describe("生徒・講師は生年月日でログインする", () => {
 
   it("生徒・講師はパスワードではログインできない", async () => {
     await db.user.update({ where: { id: ids.student.id }, data: { passwordHash: "x" } });
-    const res = await post("/api/auth/login", { code: "01", password: "x" });
+    const res = await post("/api/auth/login", { code: "201", password: "x" });
     expect(res.statusCode).toBe(400);
   });
 
@@ -73,7 +73,7 @@ describe("生徒・講師は生年月日でログインする", () => {
 
 describe("初回登録（ひらがなの名前で本人確認し、生年月日を登録する）", () => {
   const register = (over: object = {}) =>
-    post("/api/auth/register", { code: "01", familyNameKana: "やまだ", givenNameKana: "はなこ", birthDate: "20100501", ...over });
+    post("/api/auth/register", { code: "201", familyNameKana: "やまだ", givenNameKana: "はなこ", birthDate: "20100501", ...over });
 
   beforeEach(async () => {
     await db.user.updateMany({ where: { role: { not: "ADMIN" } }, data: { birthDate: null } });
@@ -82,9 +82,9 @@ describe("初回登録（ひらがなの名前で本人確認し、生年月日�
   it("ひらがなが合えば生年月日を登録してログインでき、次からはその生年月日でログインできる", async () => {
     const res = await register();
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ role: "STUDENT", loginCode: "01" });
+    expect(res.json()).toMatchObject({ role: "STUDENT", loginCode: "201" });
     const me = await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: cookieOf(res) } });
-    expect(me.json().loginCode).toBe("01");
+    expect(me.json().loginCode).toBe("201");
     const user = await db.user.findUniqueOrThrow({ where: { id: ids.student.id } });
     expect(user.birthDate?.toISOString().slice(0, 10)).toBe("2010-05-01");
     expect(user.registeredAt).not.toBeNull();
@@ -118,7 +118,7 @@ describe("初回登録（ひらがなの名前で本人確認し、生年月日�
   });
 
   it("講師も3桁のコードで初回登録できる", async () => {
-    const res = await post("/api/auth/register", { code: "101", familyNameKana: "さとう", givenNameKana: "いちろう", birthDate: "19900101" });
+    const res = await post("/api/auth/register", { code: "11", familyNameKana: "さとう", givenNameKana: "いちろう", birthDate: "19900101" });
     expect(res.json().role).toBe("TEACHER");
   });
 
@@ -149,7 +149,7 @@ describe("管理者はパスワードでログインする", () => {
 
 describe("ログイン（共通）", () => {
   it("存在しないコード・桁数違いはログインできない", async () => {
-    expect((await post("/api/auth/login", { code: "02", birthDate: TEST_BIRTH_YMD })).statusCode).toBe(401);
+    expect((await post("/api/auth/login", { code: "202", birthDate: TEST_BIRTH_YMD })).statusCode).toBe(401);
     expect((await post("/api/auth/login", { code: "12345", birthDate: TEST_BIRTH_YMD })).statusCode).toBe(400);
   });
 

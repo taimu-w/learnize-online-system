@@ -55,18 +55,18 @@ beforeEach(async () => {
   store.files.clear();
   const base = await resetData(db);
   await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "202", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
   });
   const te2 = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com", birthDate: TEST_BIRTH },
+    data: { role: "TEACHER", loginCode: "12", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com", birthDate: TEST_BIRTH },
   });
   ids = { t1: base.teacher.id, t2: te2.id };
-  s1 = await userClient(app, "01");
-  s2 = await userClient(app, "02");
-  t1 = await userClient(app, "101");
-  t2 = await userClient(app, "102");
+  s1 = await userClient(app, "201");
+  s2 = await userClient(app, "202");
+  t1 = await userClient(app, "11");
+  t2 = await userClient(app, "12");
   admin = await adminClient(app);
-  cookies = { s1: await login("01"), s2: await login("02"), t1: await login("101"), t2: await login("102") };
+  cookies = { s1: await login("201"), s2: await login("202"), t1: await login("11"), t2: await login("12") };
 });
 
 describe("ファイルの種類と大きさ", () => {
@@ -115,7 +115,7 @@ describe("ファイルの種類と大きさ", () => {
 
   it("保存先が無ければ 503。管理者もチャット用に置ける", async () => {
     const plain = await setupTestApp();
-    const sid = (await plain.app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "01", birthDate: "2010-04-15" } })).cookies.find((c) => c.name === "sid")!.value;
+    const sid = (await plain.app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "201", birthDate: "2010-04-15" } })).cookies.find((c) => c.name === "sid")!.value;
     const m = multipart("a.png", PNG());
     expect((await plain.app.inject({ method: "POST", url: "/api/attachments", payload: m.payload, headers: { ...m.headers, cookie: `sid=${sid}` } })).statusCode).toBe(503);
     const cfg = await plain.app.inject({ method: "GET", url: "/api/attachments/config", headers: { cookie: `sid=${sid}` } });
@@ -188,7 +188,7 @@ describe("保存期間が過ぎたら消す", () => {
   it("生徒を消しても、R2 のファイルは残さずに消す", async () => {
     const a = await uploadOk("s1");
     await s1("POST", "/api/student/questions", { body: "a", attachmentIds: [a.id] });
-    await db.user.delete({ where: { loginCode: "01" } });
+    await db.user.delete({ where: { loginCode: "201" } });
     clock.advance(DAY + 60_000);
     await purgeAttachments(db, store, clock());
     expect(store.files.size).toBe(0);

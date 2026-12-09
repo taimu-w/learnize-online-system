@@ -20,9 +20,9 @@ const block = (d: number, from: number, to: number) => Array.from({ length: to -
 
 // 講師: まとまった時間でシフトを出す想定
 const teachers: SchedulerTeacher[] = [
-  { id: "101", blocks: [[0, 0, 5], [2, 2, 8], [4, 0, 4]], pref: ["2-4", "2-5", "2-6"] },
-  { id: "102", blocks: [[1, 0, 8], [3, 0, 6], [5, 0, 4]], pref: ["1-0", "1-1", "1-2", "1-3"] },
-  { id: "103", blocks: [[0, 3, 8], [2, 0, 4], [4, 3, 8], [5, 2, 8]], pref: [] as string[] },
+  { id: "11", blocks: [[0, 0, 5], [2, 2, 8], [4, 0, 4]], pref: ["2-4", "2-5", "2-6"] },
+  { id: "12", blocks: [[1, 0, 8], [3, 0, 6], [5, 0, 4]], pref: ["1-0", "1-1", "1-2", "1-3"] },
+  { id: "13", blocks: [[0, 3, 8], [2, 0, 4], [4, 3, 8], [5, 2, 8]], pref: [] as string[] },
 ].map((t) => ({
   id: t.id,
   slots: t.blocks.flatMap(([d, a, b]) => block(d!, a!, b!)).map((slotId) => ({
@@ -32,22 +32,22 @@ const teachers: SchedulerTeacher[] = [
     studentIds: [],
   })),
 }));
-// 講師103 は 土曜は生徒08 のみ
-for (const ts of teachers[2]!.slots) if (ts.slotId.startsWith("5-")) Object.assign(ts, { studentFilter: "ONLY", studentIds: ["08"] });
+// 講師13 は 土曜は生徒208 のみ
+for (const ts of teachers[2]!.slots) if (ts.slotId.startsWith("5-")) Object.assign(ts, { studentFilter: "ONLY", studentIds: ["208"] });
 
 // 生徒: 担当（数学・英語）と希望回数
 const plan: [string, string[], string[], number, number][] = [
   // id, 数学の担当, 英語の担当, 数学の回数, 英語の回数
-  ["01", ["101"], ["102"], 2, 1],
-  ["02", ["101", "103"], ["102"], 1, 1],
-  ["03", ["103"], [], 3, 0],
-  ["04", ["101"], ["102", "103"], 1, 2],
-  ["05", ["103"], ["102"], 1, 1],
-  ["06", ["101"], ["102"], 2, 0],
-  ["07", ["103"], ["103"], 1, 1],
-  ["08", ["101", "103"], ["102"], 2, 2],
-  ["09", ["101"], [], 1, 0],
-  ["10", ["103"], ["102"], 1, 1],
+  ["201", ["11"], ["12"], 2, 1],
+  ["202", ["11", "13"], ["12"], 1, 1],
+  ["203", ["13"], [], 3, 0],
+  ["204", ["11"], ["12", "13"], 1, 2],
+  ["205", ["13"], ["12"], 1, 1],
+  ["206", ["11"], ["12"], 2, 0],
+  ["207", ["13"], ["13"], 1, 1],
+  ["208", ["11", "13"], ["12"], 2, 2],
+  ["209", ["11"], [], 1, 0],
+  ["210", ["13"], ["12"], 1, 1],
 ];
 const students: SchedulerStudent[] = plan.map(([id, m, e, cm, ce]) => ({
   id,
@@ -65,7 +65,7 @@ const ms = Date.now() - started;
 
 const out: string[] = [];
 out.push(`# 自動調整のデモ（ダミーデータ、乱数の種 ${seed}）`, "");
-out.push("`npm run scheduler:demo` で作り直せます。講師 101〜103、生徒 01〜10 は架空です。", "");
+out.push("`npm run scheduler:demo` で作り直せます。講師 11〜13、生徒 201〜210 は架空です。", "");
 out.push("## 結果（マスの中: 生徒ID 教科 / 講師ID。〇=講師が出した枠、◎=講師の希望）", "");
 out.push(`| 時間 | ${DAYS.join(" | ")} |`, `| --- | ${DAYS.map(() => "---").join(" | ")} |`);
 for (let i = 0; i < TIMES.length; i++) {

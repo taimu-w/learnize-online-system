@@ -19,9 +19,9 @@ import { normalizeStudentField } from "../../shared/profile-types.js";
 export function validateUserInput(role: "STUDENT" | "TEACHER", input: UserInput, { requireEmail = true } = {}) {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const digits = role === "STUDENT" ? 2 : 3;
+  const digits = role === "STUDENT" ? 3 : 2;
   if (!new RegExp(`^[0-9]{${digits}}$`).test(input.loginCode)) {
-    errors.push(`IDは${digits}桁の数字にしてください（例: ${role === "STUDENT" ? "01" : "101"}）`);
+    errors.push(`IDは${digits}桁の数字にしてください（例: ${role === "STUDENT" ? "201" : "11"}）`);
   }
   if (!input.familyName) errors.push("名前（姓）が空です");
   if (!input.givenName) errors.push("名前（名）が空です");

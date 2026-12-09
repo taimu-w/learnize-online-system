@@ -24,17 +24,17 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-14T18:00:00+09:00"));
   const base = await resetData(db);
   const s2 = await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "202", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", birthDate: TEST_BIRTH, student: { create: {} } },
   });
   const adminUser = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
   ids = { s1: base.student.id, s2: s2.id, t1: base.teacher.id, admin: adminUser.id };
-  student = (await userClient(app, "01")) as Client;
-  teacher = (await userClient(app, "101")) as Client;
-  student2 = (await userClient(app, "02")) as Client;
+  student = (await userClient(app, "201")) as Client;
+  teacher = (await userClient(app, "11")) as Client;
+  student2 = (await userClient(app, "202")) as Client;
   admin = await adminClient(app);
   store.files.clear();
   sids = {};
-  for (const code of ["01", "101", "02"]) {
+  for (const code of ["201", "11", "202"]) {
     const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code, birthDate: "2010-04-15" } });
     sids[code] = res.cookies.find((c) => c.name === "sid")!.value;
   }
@@ -295,15 +295,15 @@ const see = (who: string, id: string) => app.inject({ method: "GET", url: `/api/
 describe("チャットの添付", () => {
   it("画像だけでも送れ、参加者と管理者だけが見られる。使用量は質問の添付と共通", async () => {
     const room = await openDirect(student, ids.t1);
-    const a = await upload("01");
+    const a = await upload("201");
     tick();
     const res = await student("POST", `/api/chat/rooms/${room}/messages`, { body: "", attachmentIds: [a.id] });
     expect(res.statusCode, res.body).toBe(200);
     const v = await view(teacher, room);
     expect(v.messages[0].attachments.map((x) => x.id)).toEqual([a.id]);
-    expect((await see("101", a.id)).statusCode).toBe(302);
+    expect((await see("11", a.id)).statusCode).toBe(302);
     expect((await see("admin", a.id)).statusCode).toBe(302);
-    expect((await see("02", a.id)).statusCode).toBe(404);
+    expect((await see("202", a.id)).statusCode).toBe(404);
     const list = (await teacher("GET", "/api/chat/rooms")).json() as ChatRoomsView;
     expect(list.rooms[0].lastMessage?.body).toBe("（画像・PDF）");
     const usage = (await admin("GET", "/api/admin/attachments/usage")).json() as AttachmentUsage;
@@ -315,12 +315,12 @@ describe("チャットの添付", () => {
     const room = (await admin("POST", "/api/chat/groups", { name: "A", memberIds: [ids.admin, ids.s1] })).json().roomId;
     const a = await upload("admin");
     expect((await admin("POST", `/api/chat/rooms/${room}/messages`, { body: "資料です", attachmentIds: [a.id] })).statusCode).toBe(200);
-    expect((await see("01", a.id)).statusCode).toBe(302);
+    expect((await see("201", a.id)).statusCode).toBe(302);
   });
 
   it("ほかの人の添付・使い済みの添付は付けられない。文字も添付も無ければ送れない", async () => {
     const room = await openDirect(student, ids.t1);
-    const a = await upload("101");
+    const a = await upload("11");
     expect((await student("POST", `/api/chat/rooms/${room}/messages`, { body: "x", attachmentIds: [a.id] })).statusCode).toBe(400);
     expect((await teacher("POST", `/api/chat/rooms/${room}/messages`, { body: "x", attachmentIds: [a.id] })).statusCode).toBe(200);
     expect((await teacher("POST", `/api/chat/rooms/${room}/messages`, { body: "y", attachmentIds: [a.id] })).statusCode).toBe(400);
@@ -329,10 +329,10 @@ describe("チャットの添付", () => {
 
   it("削除した発言の添付は、管理者と本人だけが見られる", async () => {
     const room = await openDirect(student, ids.t1);
-    const a = await upload("01");
+    const a = await upload("201");
     const m = (await student("POST", `/api/chat/rooms/${room}/messages`, { body: "x", attachmentIds: [a.id] })).json().id;
     await student("DELETE", `/api/chat/messages/${m}`);
-    expect((await see("101", a.id)).statusCode).toBe(404);
+    expect((await see("11", a.id)).statusCode).toBe(404);
     expect((await see("admin", a.id)).statusCode).toBe(302);
     expect((await view(teacher, room)).messages[0].attachments).toEqual([]);
     expect((await view(admin, room)).messages[0].attachments).toHaveLength(1);
@@ -340,7 +340,7 @@ describe("チャットの添付", () => {
 
   it("保存期間を過ぎたら消える（質問の添付と同じ処理）", async () => {
     const room = await openDirect(student, ids.t1);
-    const a = await upload("01");
+    const a = await upload("201");
     await student("POST", `/api/chat/rooms/${room}/messages`, { body: "x", attachmentIds: [a.id] });
     clock.advance(8 * 24 * HOUR);
     expect(await purgeAttachments(db, store, clock())).toBe(1);
@@ -350,7 +350,7 @@ describe("チャットの添付", () => {
 
   it("グループを消すと、付けていた添付は1日後に消える", async () => {
     const room = (await admin("POST", "/api/chat/groups", { name: "A", memberIds: [ids.admin, ids.s1] })).json().roomId;
-    const a = await upload("01");
+    const a = await upload("201");
     await student("POST", `/api/chat/rooms/${room}/messages`, { body: "x", attachmentIds: [a.id] });
     await admin("DELETE", `/api/chat/groups/${room}`);
     clock.advance(25 * HOUR);
@@ -374,7 +374,7 @@ describe("既読が付かないときのお知らせ", () => {
     clock.advance(1 * HOUR);
     expect(await enqueueChatUnread(db, clock())).toBe(1);
     let l = await logs();
-    expect(l[0]).toMatchObject({ kind: "CHAT_UNREAD_EMAIL", channel: "EMAIL", userId: ids.t1, toEmail: "teacher101@example.com" });
+    expect(l[0]).toMatchObject({ kind: "CHAT_UNREAD_EMAIL", channel: "EMAIL", userId: ids.t1, toEmail: "teacher11@example.com" });
     expect(l[0].body).toContain("山田 花子さんとのチャット");
     expect(l[0].body).toContain("2件");
     clock.advance(1 * HOUR);
@@ -403,7 +403,7 @@ describe("既読が付かないときのお知らせ", () => {
     const room = await openDirect(student, ids.t1);
     const m = await post(student, room, "x");
     await student("DELETE", `/api/chat/messages/${m}`);
-    const boss = await db.user.create({ data: { role: "TEACHER", loginCode: "108", isAdmin: true, familyName: "塾長", givenName: "役", email: "boss@example.com" } });
+    const boss = await db.user.create({ data: { role: "TEACHER", loginCode: "18", isAdmin: true, familyName: "塾長", givenName: "役", email: "boss@example.com" } });
     await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: boss.id } });
     const g = (await admin("POST", "/api/chat/groups", { name: "連絡", memberIds: [ids.admin, ids.s1] })).json().roomId;
     await post(student, g, "管理者へ");

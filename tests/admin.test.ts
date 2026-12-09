@@ -15,8 +15,8 @@ afterAll(async () => {
 });
 
 const STUDENT_CSV = `ID,姓,名,みょうじ,なまえ,メール,文理,学校,学年,生年月日
-01,山田,花子,やまだ,はなこ,new01@example.com,文系,A高校,高校2年,
-02,鈴木,次郎,すずき,じろう,s02@example.com,理系,B高校,高校1年,2009/5/3
+201,山田,花子,やまだ,はなこ,new01@example.com,文系,A高校,高校2年,
+202,鈴木,次郎,すずき,じろう,s02@example.com,理系,B高校,高校1年,2009/5/3
 `;
 
 describe("CSV取り込み（生徒）", () => {
@@ -33,12 +33,12 @@ describe("CSV取り込み（生徒）", () => {
     await db.user.update({ where: { id: ids.student.id }, data: { passwordHash: "x", registeredAt: new Date() } });
     const res = await req("POST", "/api/admin/import/students", { csv: STUDENT_CSV, commit: true });
     expect(res.json()).toMatchObject({ applied: true, created: 1, updated: 1 });
-    const s1 = await db.user.findUniqueOrThrow({ where: { loginCode: "01" }, include: { student: true } });
+    const s1 = await db.user.findUniqueOrThrow({ where: { loginCode: "201" }, include: { student: true } });
     expect(s1.email).toBe("new01@example.com");
     expect(s1.student).toMatchObject({ track: "文系", school: "A高校", grade: "高校2年" });
     expect(s1.registeredAt).not.toBeNull();
     expect(s1.passwordHash).toBe("x");
-    const s2 = await db.user.findUniqueOrThrow({ where: { loginCode: "02" }, include: { student: true } });
+    const s2 = await db.user.findUniqueOrThrow({ where: { loginCode: "202" }, include: { student: true } });
     expect(s2).toMatchObject({ role: "STUDENT", familyName: "鈴木", givenNameKana: "じろう", registeredAt: null });
     expect(s1.birthDate?.toISOString().slice(0, 10)).toBe("2010-04-15");
     expect(s2.birthDate?.toISOString().slice(0, 10)).toBe("2009-05-03");
@@ -46,7 +46,7 @@ describe("CSV取り込み（生徒）", () => {
 
   it("生年月日は空でもよい（本人が初回登録で入れる）。読めない生年月日はエラー", async () => {
     const res = await req("POST", "/api/admin/import/students", {
-      csv: `${STUDENT_CSV}03,佐々木,三郎,ささき,さぶろう,s03@example.com,,,,2009/2/30\n`,
+      csv: `${STUDENT_CSV}203,佐々木,三郎,ささき,さぶろう,s03@example.com,,,,2009/2/30\n`,
       commit: false,
     });
     const rows = res.json().rows as { input: { loginCode: string; birthDate: string }; errors: string[]; warnings: string[] }[];
@@ -59,11 +59,11 @@ describe("CSV取り込み（生徒）", () => {
 
   it("講師のCSVは最後の列（G）が生年月日", async () => {
     const res = await req("POST", "/api/admin/import/teachers", {
-      csv: "ID,メール,姓,名,みょうじ,なまえ,生年月日\n105,t105@example.com,高橋,五郎,たかはし,ごろう,19900102\n",
+      csv: "ID,メール,姓,名,みょうじ,なまえ,生年月日\n15,t15@example.com,高橋,五郎,たかはし,ごろう,19900102\n",
       commit: true,
     });
     expect(res.json().applied).toBe(true);
-    const t = await db.user.findUniqueOrThrow({ where: { loginCode: "105" } });
+    const t = await db.user.findUniqueOrThrow({ where: { loginCode: "15" } });
     expect(t.birthDate?.toISOString().slice(0, 10)).toBe("1990-01-02");
   });
 
@@ -73,13 +73,13 @@ describe("CSV取り込み（生徒）", () => {
   });
 
   it("エラーが1行でもあれば、全体を取り込まない", async () => {
-    const csv = `${STUDENT_CSV}3,佐藤,三郎,さとう,さぶろう,bad-email,,,\n02,重複,太郎,じゅうふく,たろう,d@example.com,,,\n`;
+    const csv = `${STUDENT_CSV}3,佐藤,三郎,さとう,さぶろう,bad-email,,,\n202,重複,太郎,じゅうふく,たろう,d@example.com,,,\n`;
     const res = await req("POST", "/api/admin/import/students", { csv, commit: true });
     const body = res.json();
     expect(body.applied).toBe(false);
     expect(body.errorCount).toBe(2);
     const bad = body.rows.find((r: { line: number }) => r.line === 4);
-    expect(bad.errors.join()).toContain("2桁");
+    expect(bad.errors.join()).toContain("3桁");
     expect(bad.errors.join()).toContain("メールアドレス");
     expect(body.rows.find((r: { line: number }) => r.line === 5).errors.join()).toContain("3 行目と重なっています");
     expect(await db.user.count({ where: { role: "STUDENT" } })).toBe(1);
@@ -87,7 +87,7 @@ describe("CSV取り込み（生徒）", () => {
 
   it("メールが空の行は取り込めない", async () => {
     const res = await req("POST", "/api/admin/import/students", {
-      csv: "見出し\n03,田中,四郎,たなか,しろう,,,,\n",
+      csv: "見出し\n203,田中,四郎,たなか,しろう,,,,\n",
       commit: true,
     });
     const body = res.json();
@@ -103,15 +103,15 @@ describe("CSV取り込み（生徒）", () => {
 
 describe("CSV取り込み（講師）", () => {
   it("講師の列の順（ID, メール, 姓, 名, みょうじ, なまえ）で読む", async () => {
-    const csv = "ID,メール,姓,名,みょうじ,なまえ\n102,t102@example.com,高橋,五郎,たかはし,ごろう\n";
+    const csv = "ID,メール,姓,名,みょうじ,なまえ\n12,t12@example.com,高橋,五郎,たかはし,ごろう\n";
     const res = await req("POST", "/api/admin/import/teachers", { csv, commit: true });
     expect(res.json().applied).toBe(true);
-    const t = await db.user.findUniqueOrThrow({ where: { loginCode: "102" } });
-    expect(t).toMatchObject({ role: "TEACHER", email: "t102@example.com", familyName: "高橋", givenNameKana: "ごろう" });
+    const t = await db.user.findUniqueOrThrow({ where: { loginCode: "12" } });
+    expect(t).toMatchObject({ role: "TEACHER", email: "t12@example.com", familyName: "高橋", givenNameKana: "ごろう" });
   });
 
-  it("2桁のIDは講師として取り込めない", async () => {
-    const res = await req("POST", "/api/admin/import/teachers", { csv: "h\n01,a@b.cd,a,b,c,d\n", commit: true });
+  it("3桁のIDは講師として取り込めない", async () => {
+    const res = await req("POST", "/api/admin/import/teachers", { csv: "h\n201,a@b.cd,a,b,c,d\n", commit: true });
     expect(res.json().errorCount).toBe(1);
   });
 });
@@ -121,12 +121,12 @@ describe("生徒・講師の登録・編集・削除", () => {
 
   it("手動で登録できる（名前・ふりがな・IDだけ）。使われているIDは登録できない", async () => {
     // 生年月日・メールアドレス・学年などを送っても、追加では使わない（本人が初回ログインで登録する）
-    expect((await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "05", grade: "高校3年", ...base })).statusCode).toBe(201);
-    const dup = await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "05", ...base });
+    expect((await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "205", grade: "高校3年", ...base })).statusCode).toBe(201);
+    const dup = await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "205", ...base });
     expect(dup.statusCode).toBe(400);
     expect(dup.json().message).toContain("すでに使われています");
     const list = (await req("GET", "/api/admin/users")).json();
-    expect(list.find((u: { loginCode: string }) => u.loginCode === "05")).toMatchObject({
+    expect(list.find((u: { loginCode: string }) => u.loginCode === "205")).toMatchObject({
       familyName: "伊藤",
       givenNameKana: "むつこ",
       grade: "",
@@ -137,29 +137,29 @@ describe("生徒・講師の登録・編集・削除", () => {
   });
 
   it("手動の追加は、ふりがなが空だと登録できない", async () => {
-    const res = await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "08", ...base, givenNameKana: "" });
+    const res = await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "208", ...base, givenNameKana: "" });
     expect(res.statusCode).toBe(400);
     expect(res.json().message).toContain("ふりがな");
   });
 
   it("画面から登録するとき、生年月日は空でもよい（本人が初回登録で入れる）", async () => {
-    const res = await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "07", ...base, birthDate: "" });
+    const res = await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "207", ...base, birthDate: "" });
     expect(res.statusCode).toBe(201);
-    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "07", birthDate: "20090707" } });
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "207", birthDate: "20090707" } });
     expect(login.json().error).toBe("NEEDS_REGISTRATION");
     const reg = await app.inject({
       method: "POST",
       url: "/api/auth/register",
-      payload: { code: "07", familyNameKana: "いとう", givenNameKana: "むつこ", birthDate: "20090707" },
+      payload: { code: "207", familyNameKana: "いとう", givenNameKana: "むつこ", birthDate: "20090707" },
     });
     expect(reg.statusCode).toBe(200);
   });
 
   it("編集してもIDとログインの状態は変わらない。生年月日を直せる", async () => {
-    const res = await req("PATCH", `/api/admin/users/${ids.student.id}`, { ...base, grade: "既卒生", loginCode: "99" });
+    const res = await req("PATCH", `/api/admin/users/${ids.student.id}`, { ...base, grade: "既卒生", loginCode: "299" });
     expect(res.statusCode).toBe(200);
     const s = await db.user.findUniqueOrThrow({ where: { id: ids.student.id }, include: { student: true } });
-    expect(s.loginCode).toBe("01");
+    expect(s.loginCode).toBe("201");
     expect(s.familyName).toBe("伊藤");
     expect(s.student?.grade).toBe("既卒生");
     expect(s.birthDate?.toISOString().slice(0, 10)).toBe("2009-07-07");
@@ -194,16 +194,16 @@ describe("生徒・講師の登録・編集・削除", () => {
   });
 
   it("旧システムにいない新しい生徒も、画面から個別に登録して、初回登録のあとログインできる", async () => {
-    expect((await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "42", ...base })).statusCode).toBe(201);
-    const first = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "42", birthDate: "20090707" } });
+    expect((await req("POST", "/api/admin/users", { role: "STUDENT", loginCode: "242", ...base })).statusCode).toBe(201);
+    const first = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "242", birthDate: "20090707" } });
     expect(first.json().error).toBe("NEEDS_REGISTRATION");
     const reg = await app.inject({
       method: "POST",
       url: "/api/auth/register",
-      payload: { code: "42", familyNameKana: "いとう", givenNameKana: "むつこ", birthDate: "20090707" },
+      payload: { code: "242", familyNameKana: "いとう", givenNameKana: "むつこ", birthDate: "20090707" },
     });
     expect(reg.statusCode).toBe(200);
-    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "42", birthDate: "20090707" } });
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "242", birthDate: "20090707" } });
     expect(login.statusCode).toBe(200);
   });
 
@@ -215,9 +215,9 @@ describe("生徒・講師の登録・編集・削除", () => {
 
   it("CSV取り込みはシステム管理者だけ。管理者権限を持つ講師は 403（手動の追加はできる）", async () => {
     await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
-    const t = await userClient(app, "101");
+    const t = await userClient(app, "11");
     expect((await t("POST", "/api/admin/import/students", { csv: STUDENT_CSV, commit: false })).statusCode).toBe(403);
-    expect((await t("POST", "/api/admin/users", { role: "STUDENT", loginCode: "43", ...base })).statusCode).toBe(201);
+    expect((await t("POST", "/api/admin/users", { role: "STUDENT", loginCode: "243", ...base })).statusCode).toBe(201);
   });
 
   it("講師を削除すると、担当・授業の記録も消える", async () => {
@@ -254,7 +254,7 @@ describe("教科と担当", () => {
   });
 
   it("生徒・教科ごとに担当講師を複数設定でき、空にすると受講なし", async () => {
-    const t2 = await db.user.create({ data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "2" } });
+    const t2 = await db.user.create({ data: { role: "TEACHER", loginCode: "12", familyName: "講師", givenName: "2" } });
     const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
     const url = `/api/admin/assignments/${ids.student.id}/${math.id}`;
     expect((await req("PUT", url, { teacherIds: [ids.teacher.id, t2.id] })).statusCode).toBe(200);
@@ -416,7 +416,7 @@ describe("今週休み", () => {
 
 describe("権限", () => {
   it("管理者以外は管理APIを使えない", async () => {
-    const reg = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "101", birthDate: "2010-04-15" } });
+    const reg = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "11", birthDate: "2010-04-15" } });
     const cookie = `sid=${reg.cookies.find((c) => c.name === "sid")!.value}`;
     for (const url of ["/api/admin/users", "/api/admin/settings", "/api/admin/assignments", "/api/admin/week-offs"]) {
       expect((await app.inject({ method: "GET", url, headers: { cookie } })).statusCode).toBe(403);
@@ -427,10 +427,10 @@ describe("権限", () => {
 });
 
 describe("管理者権限のある講師（管理者）", () => {
-  const teacherBody = { familyName: "佐藤", givenName: "一郎", familyNameKana: "さとう", givenNameKana: "いちろう", email: "teacher101@example.com" };
+  const teacherBody = { familyName: "佐藤", givenName: "一郎", familyNameKana: "さとう", givenNameKana: "いちろう", email: "teacher11@example.com" };
 
   it("管理者権限のない講師は管理画面のAPIを使えない", async () => {
-    const t = await userClient(app, "101");
+    const t = await userClient(app, "11");
     expect((await t("GET", "/api/admin/users")).statusCode).toBe(403);
     expect((await t("GET", "/api/auth/me")).json()).toMatchObject({ role: "TEACHER", isAdmin: false });
   });
@@ -440,7 +440,7 @@ describe("管理者権限のある講師（管理者）", () => {
     const rows = (await req("GET", "/api/admin/users")).json();
     expect(rows.find((r: { id: string }) => r.id === ids.teacher.id).isAdmin).toBe(true);
 
-    const t = await userClient(app, "101");
+    const t = await userClient(app, "11");
     expect((await t("GET", "/api/auth/me")).json()).toMatchObject({ role: "TEACHER", isAdmin: true });
     expect((await t("GET", "/api/admin/users")).statusCode).toBe(200);
     expect((await t("GET", "/api/admin/settings")).statusCode).toBe(200);
@@ -451,32 +451,32 @@ describe("管理者権限のある講師（管理者）", () => {
 
   it("新しい講師を管理者として登録できる。編集で isAdmin を省くと権限は変わらない", async () => {
     const res = await req("POST", "/api/admin/users", {
-      role: "TEACHER", loginCode: "102", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t102@example.com", isAdmin: true,
+      role: "TEACHER", loginCode: "12", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t12@example.com", isAdmin: true,
     });
     expect(res.statusCode).toBe(201);
     const id = res.json().id;
     expect((await db.user.findUniqueOrThrow({ where: { id } })).isAdmin).toBe(true);
-    await req("PATCH", `/api/admin/users/${id}`, { familyName: "鈴木", givenName: "次郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t102@example.com" });
+    await req("PATCH", `/api/admin/users/${id}`, { familyName: "鈴木", givenName: "次郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t12@example.com" });
     expect((await db.user.findUniqueOrThrow({ where: { id } })).isAdmin).toBe(true);
   });
 
   it("CSVを取り込み直しても管理者権限は変わらない", async () => {
     await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
-    const csv = "ID,メール,姓,名,みょうじ,なまえ\n101,teacher101@example.com,佐藤,一郎,さとう,いちろう\n";
+    const csv = "ID,メール,姓,名,みょうじ,なまえ\n11,teacher11@example.com,佐藤,一郎,さとう,いちろう\n";
     expect((await req("POST", "/api/admin/import/teachers", { csv, commit: true })).json().applied).toBe(true);
     expect((await db.user.findUniqueOrThrow({ where: { id: ids.teacher.id } })).isAdmin).toBe(true);
   });
 
   it("生徒には管理者権限を付けられない", async () => {
     await req("PATCH", `/api/admin/users/${ids.student.id}`, {
-      familyName: "山田", givenName: "花子", familyNameKana: "やまだ", givenNameKana: "はなこ", email: "student01@example.com", isAdmin: true,
+      familyName: "山田", givenName: "花子", familyNameKana: "やまだ", givenNameKana: "はなこ", email: "student201@example.com", isAdmin: true,
     });
     expect((await db.user.findUniqueOrThrow({ where: { id: ids.student.id } })).isAdmin).toBe(false);
   });
 
   it("自分の管理者権限は外せず、自分自身の削除もできない。ほかの管理者からは外せる", async () => {
     await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
-    const t = await userClient(app, "101");
+    const t = await userClient(app, "11");
     const self = `/api/admin/users/${ids.teacher.id}`;
     expect((await t("PATCH", self, { ...teacherBody, isAdmin: false })).statusCode).toBe(400);
     expect((await t("DELETE", self)).statusCode).toBe(400);

@@ -10,8 +10,8 @@ afterAll(async () => {
 
 describe("学年の更新（定時の処理）", () => {
   beforeEach(async () => {
-    await resetData(db); // 生徒01 は 高校1年
-    for (const [code, grade] of [["02", "高校3年"], ["03", "既卒生"], ["04", "小学6年"]] as const) {
+    await resetData(db); // 生徒201 は 高校1年
+    for (const [code, grade] of [["202", "高校3年"], ["203", "既卒生"], ["204", "小学6年"]] as const) {
       await db.user.create({
         data: { role: "STUDENT", loginCode: code, familyName: "生徒", givenName: code, familyNameKana: "せいと", givenNameKana: `あ${code}`, email: `s${code}@example.com`, student: { create: { grade } } },
       });
@@ -23,12 +23,12 @@ describe("学年の更新（定時の処理）", () => {
   it("4月1日に1回だけ上げる。形が違う学年は変えずに記録する", async () => {
     expect(await runDueJobs(db, new Date("2027-03-31T23:59:00+09:00"))).toEqual([]);
     expect(await runDueJobs(db, new Date("2027-04-01T00:00:00+09:00"))).toEqual(["grade-promotion:2027"]);
-    expect(await grades()).toEqual({ "01": "高校2年", "02": "既卒生", "03": "既卒生", "04": "小学6年" });
+    expect(await grades()).toEqual({ "201": "高校2年", "202": "既卒生", "203": "既卒生", "204": "小学6年" });
     // 同じ年にもう一度は動かない
     expect(await runDueJobs(db, new Date("2027-04-01T00:01:00+09:00"))).toEqual([]);
-    expect((await grades())["01"]).toBe("高校2年");
+    expect((await grades())["201"]).toBe("高校2年");
     const run = await db.jobRun.findUniqueOrThrow({ where: { key: "grade-promotion:2027" } });
-    expect(JSON.parse(run.summary!)).toMatchObject({ promoted: 2, unknown: [{ loginCode: "04", grade: "小学6年" }] });
+    expect(JSON.parse(run.summary!)).toMatchObject({ promoted: 2, unknown: [{ loginCode: "204", grade: "小学6年" }] });
   });
 
   it("サーバーが止まっていても4月中なら後から1回実行する。4月以外は実行しない", async () => {

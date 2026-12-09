@@ -8,8 +8,8 @@ import type { CsvImportResult, CsvKind } from "../../../shared/admin-types";
 import { formatBirthDate } from "../../../shared/birthdate";
 
 const COLUMNS: Record<CsvKind, string> = {
-  students: "A: ID（2桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年 / J: 生年月日（任意）",
-  teachers: "A: ID（3桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ） / G: 生年月日（任意）",
+  students: "A: ID（3桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年 / J: 生年月日（任意）",
+  teachers: "A: ID（2桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ） / G: 生年月日（任意）",
 };
 
 export function ImportPage() {

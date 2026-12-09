@@ -59,8 +59,8 @@ beforeEach(async () => {
   ids.today = (await mk(at("2026-12-14", "17:00"))).id;
   ids.tomorrow = (await mk(at("2026-12-15", "17:00"))).id;
   admin = await adminClient(app);
-  student = await userClient(app, "01");
-  teacher = await userClient(app, "101");
+  student = await userClient(app, "201");
+  teacher = await userClient(app, "11");
 });
 
 describe("LINE 連携", () => {
@@ -113,7 +113,7 @@ describe("LINE 連携", () => {
     expect((await db.user.findUniqueOrThrow({ where: { id: ids.s1 } })).lineUserId).toBeNull();
     expect((await db.user.findUniqueOrThrow({ where: { id: ids.t1 } })).lineUserId).toBe("U-same");
     const v = (await admin("GET", "/api/admin/line")).json();
-    expect(v.users.map((u: { loginCode: string; linked: boolean }) => `${u.loginCode}:${u.linked}`)).toEqual(["01:false", "101:true"]);
+    expect(v.users.map((u: { loginCode: string; linked: boolean }) => `${u.loginCode}:${u.linked}`)).toEqual(["201:false", "11:true"]);
     await admin("DELETE", `/api/admin/line/${ids.t1}`);
     expect((await db.user.findUniqueOrThrow({ where: { id: ids.t1 } })).lineUserId).toBeNull();
   });
@@ -124,7 +124,7 @@ describe("LINE 通知の振り分け", () => {
     await link(student, "U-student");
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: "2026-12-14" });
     const l = await logs();
-    expect(l.map((x) => `${x.channel}:${x.toEmail}`).sort()).toEqual(["EMAIL:teacher101@example.com", "LINE:student01@example.com"]);
+    expect(l.map((x) => `${x.channel}:${x.toEmail}`).sort()).toEqual(["EMAIL:teacher11@example.com", "LINE:student201@example.com"]);
     const mailer = memoryMailer();
     expect(await deliverPending(db, mailer, clock(), line)).toBe(2);
     expect(line.pushed).toHaveLength(1);
@@ -132,7 +132,7 @@ describe("LINE 通知の振り分け", () => {
     expect(line.pushed[0]!.text.startsWith("【日程確定】12/14（月）からの週の授業\n\n山田 花子さん")).toBe(true);
     expect(line.pushed[0]!.text).toContain("※このメッセージは");
     expect(line.pushed[0]!.retryKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(mailer.sent.map((m) => m.to)).toEqual(["teacher101@example.com"]);
+    expect(mailer.sent.map((m) => m.to)).toEqual(["teacher11@example.com"]);
   });
 
   it("確定後の変更: 当日の授業は LINE、翌日以降はメール", async () => {
@@ -165,7 +165,7 @@ describe("LINE 通知の振り分け", () => {
     await db.notificationLog.deleteMany();
     await student("POST", `/api/student/lessons/${ids.tomorrow}/absence`, {});
     const l = await logs();
-    expect(l.map((x) => `${x.channel}:${x.toEmail}`)).toEqual(["EMAIL:teacher101@example.com"]);
+    expect(l.map((x) => `${x.channel}:${x.toEmail}`)).toEqual(["EMAIL:teacher11@example.com"]);
     expect(l[0]!.body).not.toContain("直前の欠席");
   });
 
@@ -199,7 +199,7 @@ describe("LINE 通知の振り分け", () => {
     await deliverPending(db, mailer, clock(), line);
     l = await logs();
     expect(l.find((x) => x.userId === ids.t1)).toMatchObject({ channel: "EMAIL", status: "SENT" });
-    expect(mailer.sent.map((m) => m.to).sort()).toEqual(["student01@example.com", "teacher101@example.com"]);
+    expect(mailer.sent.map((m) => m.to).sort()).toEqual(["student201@example.com", "teacher11@example.com"]);
   });
 });
 
@@ -222,7 +222,7 @@ describe("通知の受け取り方（本人が決める）", () => {
     expect((await save(student, { WEEK_CONFIRMED: { email: true, line: true } })).statusCode).toBe(200);
     await save(teacher, { WEEK_CONFIRMED: { email: false, line: false } });
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: "2026-12-14" });
-    expect((await logs()).map((x) => `${x.channel}:${x.toEmail}`).sort()).toEqual(["EMAIL:student01@example.com", "LINE:student01@example.com"]);
+    expect((await logs()).map((x) => `${x.channel}:${x.toEmail}`).sort()).toEqual(["EMAIL:student201@example.com", "LINE:student201@example.com"]);
     const mailer = memoryMailer();
     expect(await deliverPending(db, mailer, clock(), line)).toBe(2);
     expect(line.pushed).toHaveLength(1);
@@ -233,7 +233,7 @@ describe("通知の受け取り方（本人が決める）", () => {
     await db.notificationLog.deleteMany();
     await db.week.update({ where: { id: ids.week }, data: { status: "OPEN" } });
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: "2026-12-14" });
-    expect((await logs()).filter((x) => x.toEmail === "teacher101@example.com").map((x) => x.channel)).toEqual(["EMAIL"]);
+    expect((await logs()).filter((x) => x.toEmail === "teacher11@example.com").map((x) => x.channel)).toEqual(["EMAIL"]);
   });
 
   it("メールの通知は LINE に変えられない。LINE の通知はメールに変えられ、OFF にもできる。はじめの設定に戻せる", async () => {

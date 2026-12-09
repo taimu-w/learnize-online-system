@@ -42,12 +42,12 @@ export async function resetData(db: Db) {
   const student = await db.user.create({
     data: {
       role: "STUDENT",
-      loginCode: "01",
+      loginCode: "201",
       familyName: "山田",
       givenName: "花子",
       familyNameKana: "やまだ",
       givenNameKana: "はなこ",
-      email: "student01@example.com",
+      email: "student201@example.com",
       birthDate: TEST_BIRTH,
       student: { create: { grade: "高校1年" } },
     },
@@ -55,12 +55,12 @@ export async function resetData(db: Db) {
   const teacher = await db.user.create({
     data: {
       role: "TEACHER",
-      loginCode: "101",
+      loginCode: "11",
       familyName: "佐藤",
       givenName: "一郎",
       familyNameKana: "さとう",
       givenNameKana: "いちろう",
-      email: "teacher101@example.com",
+      email: "teacher11@example.com",
       birthDate: TEST_BIRTH,
     },
   });

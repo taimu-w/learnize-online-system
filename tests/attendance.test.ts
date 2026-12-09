@@ -38,14 +38,14 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-14T09:00:00+09:00"));
   const base = await resetData(db);
   const t2 = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t2@example.com", birthDate: TEST_BIRTH },
+    data: { role: "TEACHER", loginCode: "12", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t2@example.com", birthDate: TEST_BIRTH },
   });
   const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
   const week = await getOrCreateWeek(db, "2026-12-14");
   ids = { s1: base.student.id, t1: base.teacher.id, t2: t2.id, math: math.id, week: week.id };
   admin = await adminClient(app);
-  teacher = await userClient(app, "101");
-  teacher2 = await userClient(app, "102");
+  teacher = await userClient(app, "11");
+  teacher2 = await userClient(app, "12");
 });
 
 describe("勤怠の計算（仕様書のルール）", () => {
@@ -78,7 +78,7 @@ describe("勤怠の画面とAPI", () => {
     await mk(at("2026-11-30", "17:00")); // 先月
     const v = (await teacher("GET", "/api/teacher/attendance?month=2026-12")).json() as AttendanceView;
     expect(v.rows.map((r) => r.rule)).toEqual(["DONE", "LATE_ABSENCE"]);
-    expect(v.totals).toEqual([expect.objectContaining({ teacherCode: "101", lessonCount: 2, minutes: 60 })]);
+    expect(v.totals).toEqual([expect.objectContaining({ teacherCode: "11", lessonCount: 2, minutes: 60 })]);
     expect((await teacher("GET", "/api/admin/attendance?from=2026-12-01&to=2026-12-31")).statusCode).toBe(403);
   });
 
@@ -109,8 +109,8 @@ describe("勤怠の画面とAPI", () => {
     expect((await put({ minutes: 60, reason: "通信不良で延長" })).statusCode).toBe(200);
     let v = (await admin("GET", "/api/admin/attendance?from=2026-12-01&to=2026-12-31")).json() as AttendanceView;
     expect(v.rows[0]).toMatchObject({ minutes: 60, autoMinutes: 30, adminMinutes: 60, adminReason: "通信不良で延長" });
-    expect(v.totals.find((t) => t.teacherCode === "101")).toMatchObject({ minutes: 60, adminEditCount: 1 });
-    expect(v.totals.find((t) => t.teacherCode === "102")).toMatchObject({ minutes: 0, lessonCount: 0 });
+    expect(v.totals.find((t) => t.teacherCode === "11")).toMatchObject({ minutes: 60, adminEditCount: 1 });
+    expect(v.totals.find((t) => t.teacherCode === "12")).toMatchObject({ minutes: 0, lessonCount: 0 });
     expect((await teacher("PUT", `/api/teacher/reflections/${l.id}`, { understanding: null, comment: "", handover: "", report: "", extensionMinutes: 15 })).json().message).toContain("管理者が勤怠を直した");
     expect((await put({ minutes: null })).statusCode).toBe(200);
     v = (await admin("GET", "/api/admin/attendance?from=2026-12-01&to=2026-12-31")).json() as AttendanceView;
@@ -126,12 +126,12 @@ describe("勤怠の画面とAPI", () => {
     expect(detail.body.startsWith("﻿日付,開始,予定終了,実際の開始,開始の遅れ（分）,実際の終了,延長の記録,講師コード")).toBe(true);
     const lines = detail.body.trim().split("\r\n");
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toContain("2026-12-12,17:00,17:30,,,,,101,佐藤 一郎,01,山田 花子,数学,リフレクション,欠席,欠席（減らす）,30,0,0,,0,");
-    expect(lines[2]).toContain("2026-12-13,20:00,20:30,,,20:40,講師の入力,101");
+    expect(lines[1]).toContain("2026-12-12,17:00,17:30,,,,,11,佐藤 一郎,201,山田 花子,数学,リフレクション,欠席,欠席（減らす）,30,0,0,,0,");
+    expect(lines[2]).toContain("2026-12-13,20:00,20:30,,,20:40,講師の入力,11");
     expect(lines[2]).toContain(",30,10,40,,40,");
     const sum = await admin("GET", "/api/admin/attendance.csv?from=2026-12-01&to=2026-12-31&type=summary");
-    expect(sum.body).toContain("2026-12-01〜2026-12-31,101,佐藤 一郎,1,40,0:40,10,0");
-    expect(sum.body).toContain(",102,鈴木 二郎,0,0,0:00,0,0");
+    expect(sum.body).toContain("2026-12-01〜2026-12-31,11,佐藤 一郎,1,40,0:40,10,0");
+    expect(sum.body).toContain(",12,鈴木 二郎,0,0,0:00,0,0");
   });
 });
 

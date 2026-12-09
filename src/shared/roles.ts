@@ -1,5 +1,5 @@
 /**
- * 役割。ログインコードの桁数で判別する（生徒2桁、講師3桁、システム管理者4桁）。
+ * 役割。ログインコードの桁数で判別する（生徒3桁、講師2桁、システム管理者4桁）。
  * 管理者は「管理者権限を持つ講師」（User.isAdmin）で、役割は TEACHER のまま。塾長は管理者のトップ（AppSettings.headAdminId）。
  * ADMIN は4桁のシステム管理者（授業をしない）と、ルームを見守る管理者の講師の「その場での立場」に使う
  */
@@ -16,9 +16,9 @@ export function roleFromLoginCode(code: string): Role | null {
   if (!/^[0-9]+$/.test(code)) return null;
   switch (code.length) {
     case 2:
-      return "STUDENT";
-    case 3:
       return "TEACHER";
+    case 3:
+      return "STUDENT";
     case 4:
       return "ADMIN";
     default:
