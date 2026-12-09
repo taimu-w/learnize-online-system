@@ -15,8 +15,8 @@ datasource db {
 // ───────── 利用者 ─────────
 
 enum Role {
-  STUDENT // 生徒（コード2桁）
-  TEACHER // 講師（コード3桁）
+  STUDENT // 生徒（コード3桁）
+  TEACHER // 講師（コード2桁）
   ADMIN // 塾長（コード4桁）
 }
 

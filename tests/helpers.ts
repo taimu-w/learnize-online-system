@@ -37,7 +37,7 @@ export async function resetData(db: Db) {
   const student = await db.user.create({
     data: {
       role: "STUDENT",
-      loginCode: "01",
+      loginCode: "101",
       familyName: "山田",
       givenName: "花子",
       familyNameKana: "やまだ",
@@ -49,7 +49,7 @@ export async function resetData(db: Db) {
   const teacher = await db.user.create({
     data: {
       role: "TEACHER",
-      loginCode: "101",
+      loginCode: "01",
       familyName: "佐藤",
       givenName: "一郎",
       familyNameKana: "さとう",

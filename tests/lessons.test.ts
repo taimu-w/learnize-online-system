@@ -24,7 +24,7 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-14T08:00:00+09:00"));
   const base = await resetData(db);
   const s2 = await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "102", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", student: { create: {} } },
   });
   const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
   await db.assignment.createMany({
@@ -45,9 +45,9 @@ beforeEach(async () => {
   ids.l2 = l2.id;
   notifier.events.length = 0;
   admin = await adminClient(app);
-  student = await userClient(app, "01", "やまだ", "はなこ");
-  teacher = await userClient(app, "101", "さとう", "いちろう");
-  other = await userClient(app, "02", "せいと", "に");
+  student = await userClient(app, "101", "やまだ", "はなこ");
+  teacher = await userClient(app, "01", "さとう", "いちろう");
+  other = await userClient(app, "102", "せいと", "に");
 });
 
 const myLessons = async (c: Client, who: "student" | "teacher") => ((await c("GET", `/api/${who}/lessons`)).json() as MyLessonsView).lessons;

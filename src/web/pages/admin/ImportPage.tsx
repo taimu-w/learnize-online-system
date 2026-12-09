@@ -4,8 +4,8 @@ import { Card, Notice, SmallButton } from "../../ui";
 import type { CsvImportResult, CsvKind } from "../../../shared/admin-types";
 
 const COLUMNS: Record<CsvKind, string> = {
-  students: "A: ID（2桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年",
-  teachers: "A: ID（3桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ）",
+  students: "A: ID（3桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年",
+  teachers: "A: ID（2桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ）",
 };
 
 export function ImportPage() {

@@ -15,7 +15,7 @@ await ensureAdmin(db, env);
 
 const kana = ["あおい", "いつき", "うみ", "えま", "おと", "かい", "きこ", "くう", "けい", "こはる"];
 for (let i = 1; i <= 10; i++) {
-  const code = String(i).padStart(2, "0");
+  const code = String(100 + i);
   await db.user.upsert({
     where: { loginCode: code },
     update: {},
@@ -33,7 +33,7 @@ for (let i = 1; i <= 10; i++) {
 }
 const tkana = ["いち", "に", "さん"];
 for (let i = 1; i <= 3; i++) {
-  const code = String(100 + i);
+  const code = String(i).padStart(2, "0");
   await db.user.upsert({
     where: { loginCode: code },
     update: {},
@@ -49,5 +49,5 @@ for (let i = 1; i <= 3; i++) {
   });
 }
 await ensureDefaults(db);
-console.log("ダミーデータを入れました（生徒 01〜10: みょうじ せいと / 講師 101〜103: みょうじ こうし）");
+console.log("ダミーデータを入れました（生徒 101〜110: みょうじ せいと / 講師 01〜03: みょうじ こうし）");
 await db.$disconnect();

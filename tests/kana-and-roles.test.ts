@@ -4,8 +4,8 @@ import { roleFromLoginCode } from "../src/shared/roles.js";
 
 describe("ログインコードの桁数で役割を判別する", () => {
   it.each([
-    ["01", "STUDENT"],
-    ["123", "TEACHER"],
+    ["101", "STUDENT"],
+    ["12", "TEACHER"],
     ["0001", "ADMIN"],
     ["1", null],
     ["12345", null],

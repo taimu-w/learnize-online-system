@@ -27,21 +27,21 @@ const slotAt = (d: number, i: number) => slots.filter((s) => s.dateKey === days[
 
 // 担当（scripts/scheduler-demo.ts と同じ組み合わせ）: 生徒, 数学の講師, 英語の講師, 数学の回数, 英語の回数
 const plan: [string, string[], string[], number, number][] = [
-  ["01", ["101"], ["102"], 2, 1],
-  ["02", ["101", "103"], ["102"], 1, 1],
-  ["03", ["103"], [], 3, 0],
-  ["04", ["101"], ["102", "103"], 1, 2],
-  ["05", ["103"], ["102"], 1, 1],
-  ["06", ["101"], ["102"], 2, 0],
-  ["07", ["103"], ["103"], 1, 1],
-  ["08", ["101", "103"], ["102"], 2, 2],
-  ["09", ["101"], [], 1, 0],
-  ["10", ["103"], ["102"], 1, 1],
+  ["101", ["01"], ["02"], 2, 1],
+  ["102", ["01", "03"], ["02"], 1, 1],
+  ["103", ["03"], [], 3, 0],
+  ["104", ["01"], ["02", "03"], 1, 2],
+  ["105", ["03"], ["02"], 1, 1],
+  ["106", ["01"], ["02"], 2, 0],
+  ["107", ["03"], ["03"], 1, 1],
+  ["108", ["01", "03"], ["02"], 2, 2],
+  ["109", ["01"], [], 1, 0],
+  ["10", ["03"], ["02"], 1, 1],
 ];
 const teacherBlocks: Record<string, { blocks: [number, number, number][]; pref: [number, number][] }> = {
-  "101": { blocks: [[0, 0, 5], [2, 2, 8], [4, 0, 4]], pref: [[2, 4], [2, 5], [2, 6]] },
-  "102": { blocks: [[1, 0, 8], [3, 0, 6], [5, 0, 4]], pref: [[1, 0], [1, 1], [1, 2], [1, 3]] },
-  "103": { blocks: [[0, 3, 8], [2, 0, 4], [4, 3, 8], [5, 2, 8]], pref: [] },
+  "01": { blocks: [[0, 0, 5], [2, 2, 8], [4, 0, 4]], pref: [[2, 4], [2, 5], [2, 6]] },
+  "02": { blocks: [[1, 0, 8], [3, 0, 6], [5, 0, 4]], pref: [[1, 0], [1, 1], [1, 2], [1, 3]] },
+  "03": { blocks: [[0, 3, 8], [2, 0, 4], [4, 3, 8], [5, 2, 8]], pref: [] },
 };
 
 let seed = 7;
@@ -62,7 +62,7 @@ for (const [code, m, e] of plan) {
     for (const t of ts) await db.assignment.create({ data: { studentId: s.id, subjectId: subject.id, teacherId: (await user(t)).id } });
 }
 
-const s08 = await user("08");
+const s08 = await user("108");
 for (const [code, { blocks, pref }] of Object.entries(teacherBlocks)) {
   const t = await user(code);
   const list = blocks.flatMap(([d, a, b]) => Array.from({ length: b - a + 1 }, (_, k) => [d, a + k] as const));
@@ -71,7 +71,7 @@ for (const [code, { blocks, pref }] of Object.entries(teacherBlocks)) {
       weekId: week.id,
       teacherId: t.id,
       submittedAt: new Date(),
-      messageToAdmin: code === "102" ? "木曜は20:00までにしてください" : "",
+      messageToAdmin: code === "02" ? "木曜は20:00までにしてください" : "",
       slots: {
         create: list
           .filter(([d, i]) => slotAt(d, i))
@@ -79,7 +79,7 @@ for (const [code, { blocks, pref }] of Object.entries(teacherBlocks)) {
             startAt: slotAt(d, i)!,
             preference: pref.some(([pd, pi]) => pd === d && pi === i) ? ("PREFERRED" as const) : ("AVAILABLE" as const),
             // 講師103 の土曜は生徒08のみ
-            ...(code === "103" && d === 5 ? { studentFilter: "ONLY" as const, students: { create: [{ studentId: s08.id }] } } : {}),
+            ...(code === "03" && d === 5 ? { studentFilter: "ONLY" as const, students: { create: [{ studentId: s08.id }] } } : {}),
           })),
       },
     },
@@ -94,7 +94,7 @@ for (const [code, , , cm, ce] of plan) {
       weekId: week.id,
       studentId: s.id,
       submittedAt: new Date(),
-      messageToAdmin: code === "03" ? "数学を多めにお願いします" : "",
+      messageToAdmin: code === "103" ? "数学を多めにお願いします" : "",
       slots: { create: mine.map((x) => ({ startAt: x.startAt })) },
       requests: { create: [{ subjectId: math.id, count: cm }, { subjectId: eng.id, count: ce }] },
     },

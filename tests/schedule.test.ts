@@ -23,10 +23,10 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-14T08:00:00+09:00"));
   const base = await resetData(db);
   const s2 = await db.user.create({
-    data: { role: "STUDENT", loginCode: "02", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", student: { create: {} } },
+    data: { role: "STUDENT", loginCode: "102", familyName: "生徒", givenName: "二", familyNameKana: "せいと", givenNameKana: "に", email: "s2@example.com", student: { create: {} } },
   });
   const t2 = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com" },
+    data: { role: "TEACHER", loginCode: "02", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com" },
   });
   const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
   const eng = await db.subject.findUniqueOrThrow({ where: { name: "英語" } });

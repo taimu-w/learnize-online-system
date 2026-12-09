@@ -34,12 +34,12 @@ describe("提出内容から自動調整の入力を作る", () => {
   beforeEach(async () => {
     const base = await resetData(db);
     const t2 = await db.user.create({
-      data: { role: "TEACHER", loginCode: "102", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com" },
+      data: { role: "TEACHER", loginCode: "02", familyName: "講師", givenName: "二", familyNameKana: "こうし", givenNameKana: "に", email: "t2@example.com" },
     });
-    const s2 = await makeStudent("02");
-    const s3 = await makeStudent("03");
-    const s4 = await makeStudent("04");
-    const s5 = await makeStudent("05");
+    const s2 = await makeStudent("102");
+    const s3 = await makeStudent("103");
+    const s4 = await makeStudent("104");
+    const s5 = await makeStudent("105");
     const math = await db.subject.findUniqueOrThrow({ where: { name: "数学" } });
     const eng = await db.subject.findUniqueOrThrow({ where: { name: "英語" } });
     ids = { s1: base.student.id, s2: s2.id, s3: s3.id, s4: s4.id, s5: s5.id, t1: base.teacher.id, t2: t2.id, math: math.id, eng: eng.id };
