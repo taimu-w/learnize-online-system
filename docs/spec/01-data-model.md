@@ -34,7 +34,7 @@
 | ログイン状態 | `Session` |
 | 教科 | `Subject`（`autoSchedule` で自動調整の対象か） |
 | 担当 | `Assignment` |
-| 設定 | `AppSettings`（1行。日時は「対象週の月曜からの日数＋時刻」で持つ） |
+| 設定 | `AppSettings`（1行。日時は「対象週の月曜からの日数＋時刻」で持つ）。授業の時間帯は「いつもの時間帯」（`dayStartTime`〜`dayEndTime`）と、曜日ごとの時間帯 `weekdayTimeRanges`（JSON。`{"6": [{"start":"10:00","end":"12:00"}, …]}`、いつもと違う曜日だけ）で持つ。枠は `src/shared/time.ts` の `slotsOfWeek` で作る |
 | 週 | `Week` |
 | 講師の提出 | `TeacherSubmission`、`TeacherSlot`、`TeacherSlotStudent`（生徒指定）、`TeacherMessage`、`TeacherMessageTarget` |
 | 生徒の提出 | `StudentSubmission`、`StudentSlot`、`StudentSubjectRequest`（希望回数） |

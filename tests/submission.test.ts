@@ -91,6 +91,20 @@ describe("講師のシフト提出", () => {
     expect(v.submittedAt).toBeNull();
   });
 
+  it("曜日ごとの時間帯（土曜だけ午前も）の枠が出て、午前の枠も提出できる", async () => {
+    await db.appSettings.update({
+      where: { id: 1 },
+      data: { weekdayTimeRanges: { "6": [{ start: "10:00", end: "12:00" }, { start: "17:00", end: "21:30" }] } },
+    });
+    const SAT_10 = at("2026-12-19", "10:00");
+    const v = (await t1("GET", "/api/teacher/submission")).json();
+    expect(v.slots).toHaveLength(54 + 4);
+    expect(v.slots.some((s: { startAt: string }) => s.startAt === SAT_10)).toBe(true);
+    expect((await t1("PUT", "/api/teacher/submission", teacherBody([slot(SAT_10)]))).statusCode).toBe(200);
+    // 平日の午前は枠ではないので出せない
+    expect((await t1("PUT", "/api/teacher/submission", teacherBody([slot(at("2026-12-18", "10:00"))]))).statusCode).not.toBe(200);
+  });
+
   it("可能・希望・生徒指定・メッセージを保存できる", async () => {
     const res = await t1(
       "PUT",

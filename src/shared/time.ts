@@ -136,31 +136,69 @@ export function dayOffsetLabel(offset: number): string {
   return `${offset}日`;
 }
 
+/** 授業の時間帯（最初の枠の開始 〜 最後の枠の終了、"HH:mm"） */
+export interface TimeRange {
+  start: string;
+  end: string;
+}
+
+/**
+ * 曜日ごとの時間帯（いつもと違う曜日だけ）。キーは曜日の番号（"0"=日 … "6"=土）。
+ * 1つの曜日に時間帯を複数持てる（例: 土曜は 10:00〜12:00 と 17:00〜21:30）
+ */
+export type WeekdayTimeRanges = Partial<Record<string, TimeRange[]>>;
+
 export interface SlotSettings {
   lessonWeekdays: number[];
+  /** いつもの時間帯（曜日ごとの指定が無い曜日に使う） */
   dayStartTime: string;
   dayEndTime: string;
   slotMinutes: number;
+  /** 曜日ごとの時間帯。無い曜日は、いつもの時間帯 */
+  weekdayTimeRanges?: WeekdayTimeRanges;
 }
 
-/** 1日の枠の開始時刻（"HH:mm"）の一覧。例: 17:00〜21:30、30分 → 9枠 */
-export function slotTimesOfDay(s: Pick<SlotSettings, "dayStartTime" | "dayEndTime" | "slotMinutes">): string[] {
-  const start = parseHHMM(s.dayStartTime);
-  const end = parseHHMM(s.dayEndTime);
-  if (start === null || end === null || s.slotMinutes <= 0) return [];
+/** その曜日に、いつもと違う時間帯の指定があるか */
+export function hasWeekdayOverride(s: Pick<SlotSettings, "weekdayTimeRanges">, weekday: number): boolean {
+  return (s.weekdayTimeRanges?.[String(weekday)]?.length ?? 0) > 0;
+}
+
+/** その曜日の授業の時間帯（開始の早い順）。曜日ごとの指定が無ければ、いつもの時間帯 */
+export function timeRangesOfWeekday(s: Omit<SlotSettings, "lessonWeekdays">, weekday: number): TimeRange[] {
+  const own = s.weekdayTimeRanges?.[String(weekday)];
+  const ranges = own && own.length > 0 ? own : [{ start: s.dayStartTime, end: s.dayEndTime }];
+  return [...ranges].sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/** 時間帯の中の枠の開始時刻（"HH:mm"）の一覧。例: 17:00〜21:30、30分 → 9枠 */
+export function slotTimesOfRange(r: TimeRange, slotMinutes: number): string[] {
+  const start = parseHHMM(r.start);
+  const end = parseHHMM(r.end);
+  if (start === null || end === null || slotMinutes <= 0) return [];
   const times: string[] = [];
-  for (let t = start; t + s.slotMinutes <= end; t += s.slotMinutes) times.push(formatHHMM(t));
+  for (let t = start; t + slotMinutes <= end; t += slotMinutes) times.push(formatHHMM(t));
   return times;
 }
 
-/** 対象週の授業の枠（開始日時）の一覧 */
+/** いつもの時間帯の、1日の枠の開始時刻（"HH:mm"）の一覧 */
+export function slotTimesOfDay(s: Pick<SlotSettings, "dayStartTime" | "dayEndTime" | "slotMinutes">): string[] {
+  return slotTimesOfRange({ start: s.dayStartTime, end: s.dayEndTime }, s.slotMinutes);
+}
+
+/** その曜日の枠の開始時刻（"HH:mm"、早い順・重なりなし） */
+export function slotTimesOfWeekday(s: Omit<SlotSettings, "lessonWeekdays">, weekday: number): string[] {
+  const times = timeRangesOfWeekday(s, weekday).flatMap((r) => slotTimesOfRange(r, s.slotMinutes));
+  return [...new Set(times)].sort();
+}
+
+/** 対象週の授業の枠（開始日時）の一覧。日付の順、同じ日の中は時刻の順 */
 export function slotsOfWeek(weekStart: string, s: SlotSettings): { dateKey: string; time: string; startAt: Date }[] {
-  const times = slotTimesOfDay(s);
   const result: { dateKey: string; time: string; startAt: Date }[] = [];
   for (let i = 0; i < 7; i++) {
     const dateKey = addDays(weekStart, i);
-    if (!s.lessonWeekdays.includes(weekdayOf(dateKey))) continue;
-    for (const time of times) result.push({ dateKey, time, startAt: jstDateTime(dateKey, time) });
+    const wd = weekdayOf(dateKey);
+    if (!s.lessonWeekdays.includes(wd)) continue;
+    for (const time of slotTimesOfWeekday(s, wd)) result.push({ dateKey, time, startAt: jstDateTime(dateKey, time) });
   }
   return result;
 }

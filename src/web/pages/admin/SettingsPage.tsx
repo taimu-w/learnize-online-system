@@ -6,7 +6,8 @@ import type { AttachmentUsage } from "../../../shared/attachment-types";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import type { AdminUserRow, SettingsDto } from "../../../shared/admin-types";
-import { dayOffsetLabel, slotTimesOfDay, WEEKDAY_LABELS } from "../../../shared/time";
+import { dayOffsetLabel } from "../../../shared/time";
+import { LessonHoursEditor } from "./LessonHoursEditor";
 
 type OffsetKey = {
   [K in keyof SettingsDto]: K extends `${string}DayOffset` ? K : never;
@@ -27,7 +28,6 @@ const SCHEDULE_ROWS: { label: string; offset: OffsetKey; time: TimeKey; note?: s
   },
 ];
 const OFFSETS = [-7, -6, -5, -4, -3, -2, -1, 0];
-const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export function SettingsPage() {
   const [s, setS] = useState<SettingsDto | null>(null);
@@ -45,7 +45,6 @@ export function SettingsPage() {
   if (!s) return msg ? <Notice kind="error">{msg.text}</Notice> : null;
 
   const update = <K extends keyof SettingsDto>(k: K, v: SettingsDto[K]) => setS({ ...s, [k]: v });
-  const slots = slotTimesOfDay(s);
 
   async function save() {
     setBusy(true);
@@ -63,38 +62,7 @@ export function SettingsPage() {
     <div className="space-y-4">
       <Card>
         <h3 className="mb-3 font-bold">授業の曜日と時間帯</h3>
-        <div className="mb-4 flex flex-wrap gap-3 text-sm">
-          {WEEKDAY_ORDER.map((wd) => (
-            <label key={wd} className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={s.lessonWeekdays.includes(wd)}
-                onChange={(e) =>
-                  update("lessonWeekdays", e.target.checked ? [...s.lessonWeekdays, wd] : s.lessonWeekdays.filter((d) => d !== wd))
-                }
-              />
-              {WEEKDAY_LABELS[wd]}
-            </label>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <TextInput type="time" value={s.dayStartTime} onChange={(e) => update("dayStartTime", e.target.value)} />
-          〜
-          <TextInput type="time" value={s.dayEndTime} onChange={(e) => update("dayEndTime", e.target.value)} />
-          <span className="ml-4">1枠</span>
-          <TextInput
-            type="number"
-            min={10}
-            step={5}
-            className="w-20"
-            value={s.slotMinutes}
-            onChange={(e) => update("slotMinutes", Number(e.target.value))}
-          />
-          分
-        </div>
-        <p className="mt-2 text-xs text-slate-500">
-          1日 {slots.length} 枠: {slots.join("、")}
-        </p>
+        <LessonHoursEditor s={s} onChange={(patch) => setS({ ...s, ...patch })} />
       </Card>
 
       <Card>

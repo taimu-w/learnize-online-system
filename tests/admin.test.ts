@@ -335,6 +335,59 @@ describe("設定", () => {
     expect(res.json()).toMatchObject({ lessonWeekdays: [1, 6], dayEndTime: "22:00" });
   });
 
+  it("曜日ごとの時間帯を保存できる（土曜だけ午前も、月曜だけ早めから）", async () => {
+    const s = (await req("GET", "/api/admin/settings")).json();
+    expect(s.weekdayTimeRanges).toEqual({});
+    const res = await req("PUT", "/api/admin/settings", {
+      ...s,
+      weekdayTimeRanges: {
+        "6": [
+          { start: "17:00", end: "21:30" },
+          { start: "10:00", end: "12:00" },
+        ],
+        "1": [{ start: "16:00", end: "21:30" }],
+        "3": [], // 空は「いつもと同じ」として落とす
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().weekdayTimeRanges).toEqual({
+      "1": [{ start: "16:00", end: "21:30" }],
+      "6": [
+        { start: "10:00", end: "12:00" },
+        { start: "17:00", end: "21:30" },
+      ],
+    });
+    const ranges = res.json().weekdayTimeRanges;
+    // 朝のリマインドは、いちばん早い曜日の最初の授業（土曜 10:00）より前
+    const late = await req("PUT", "/api/admin/settings", { ...s, weekdayTimeRanges: ranges, morningReminderTime: "10:00" });
+    expect(late.statusCode).toBe(400);
+    expect(late.json().message).toContain("10:00");
+  });
+
+  it("曜日ごとの時間帯がおかしいと保存できない", async () => {
+    const s = (await req("GET", "/api/admin/settings")).json();
+    const bad = async (weekdayTimeRanges: unknown, text: string) => {
+      const res = await req("PUT", "/api/admin/settings", { ...s, weekdayTimeRanges });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toContain(text);
+    };
+    await bad({ "6": [{ start: "12:00", end: "10:00" }] }, "終わりを始まりより後に");
+    await bad({ "6": [{ start: "10:00", end: "10:20" }] }, "枠が1つも入りません");
+    await bad(
+      {
+        "6": [
+          { start: "10:00", end: "12:00" },
+          { start: "11:30", end: "13:00" },
+        ],
+      },
+      "重なっています",
+    );
+    expect((await req("PUT", "/api/admin/settings", { ...s, weekdayTimeRanges: { "7": [{ start: "10:00", end: "12:00" }] } })).statusCode).toBe(400);
+    // 授業をしない曜日の時間帯は確認しない（残しておける）
+    const ok = await req("PUT", "/api/admin/settings", { ...s, lessonWeekdays: [1, 2, 3, 4, 5], weekdayTimeRanges: { "6": [{ start: "10:00", end: "12:00" }] } });
+    expect(ok.statusCode).toBe(200);
+  });
+
   it("順番がおかしい設定は保存できない", async () => {
     const s = (await req("GET", "/api/admin/settings")).json();
     const res = await req("PUT", "/api/admin/settings", { ...s, studentOpenDayOffset: -1, studentOpenTime: "23:00" });

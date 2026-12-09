@@ -9,6 +9,8 @@ import type { SlotDto } from "../../../../shared/submission-types";
 import { freeStudents, freeTeachers, inSlot, isActive, needyStudentIds, offSlotTime, teachersOfStudent, type Labels } from "./helpers";
 import type { Focus, ViewMode } from "./types";
 import { WarnIcon } from "../../../icons";
+import { GapRow, SectionLabel } from "../../../SlotGrid";
+import { sectionTableStyle, slotSections } from "../../../slot-sections";
 
 /** 週の予定表。focus で講師・生徒を絞ると、その人の空きに色を付ける */
 export function Board({
@@ -26,9 +28,8 @@ export function Board({
   onNew: (startAt: string) => void;
   onEdit: (l: BoardLesson) => void;
 }) {
-  const days = [...new Set(b.slots.map((s) => s.dateKey))];
-  const times = [...new Set(b.slots.map((s) => s.time))].sort();
-  const byKey = new Map(b.slots.map((s) => [`${s.dateKey} ${s.time}`, s]));
+  // 午前と午後の両方に枠がある週は、午前・午後で表を分ける（それぞれ枠のある曜日だけ）
+  const sections = slotSections(b.slots);
   const needy = needyStudentIds(b);
   const focusStudent = focus?.kind === "student" ? b.students.find((s) => s.id === focus.id) : undefined;
   const focusTeachers = focusStudent ? teachersOfStudent(b, focusStudent.id) : new Set<string>();
@@ -51,94 +52,112 @@ export function Board({
   };
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[980px] table-fixed border-collapse text-xs">
-        <thead className="sticky top-0 z-10 bg-white">
-          <tr>
-            <th className="w-12" />
-            {days.map((d) => {
-              const { md, wd } = formatDay(d);
-              return (
-                <th key={d} className={`border-b border-slate-200 pb-1.5 text-sm font-semibold ${wd === "土" ? "text-sky-700" : wd === "日" ? "text-rose-700" : "text-slate-700"}`}>
-                  {wd} <span className="text-xs font-normal text-slate-400">{md}</span>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {times.map((t) => (
-            <tr key={t}>
-              <td className="border-b border-slate-100 pr-2 pt-1.5 text-right align-top font-medium text-slate-500">{t}</td>
-              {days.map((d) => {
-                const slot = byKey.get(`${d} ${t}`);
-                if (!slot) return <td key={d} className="border-b border-l border-slate-100 bg-slate-50" />;
-                const lessons = b.lessons.filter((l) => inSlot(b, l, slot.startAt));
-                const act = lessons.filter(isActive);
-                const free = freeTeachers(b, slot.startAt);
-                const fs = freeStudents(b, slot.startAt);
-                const room = act.length < b.maxParallel;
-                const plus = room && (
-                  <button
-                    type="button"
-                    onClick={() => onNew(slot.startAt)}
-                    className="ml-auto rounded px-1.5 text-sm leading-5 text-sky-600 opacity-40 hover:bg-sky-100 group-hover:opacity-100"
-                    aria-label={`${d} ${t} にリフレクションを追加`}
-                    title="この時間に追加"
-                  >
-                    ＋
-                  </button>
-                );
-                return (
-                  <td key={d} className={`group border-b border-l border-slate-100 p-1 align-top ${cellTone(slot, free)}`}>
-                    <div className="flex flex-col gap-1">
-                      {mode === "lessons" &&
-                        lessons.map((l) => (
-                          <LessonChip key={l.id} l={l} L={L} time={offSlotTime(b, l)} highlight={highlight(l)} onClick={() => onEdit(l)} />
-                        ))}
-                      {mode === "lessons" ? (
-                        <div className="flex flex-wrap items-center gap-0.5">
-                          {free.map((f) => (
-                            <span
-                              key={f.teacher.id}
-                              title={`講師 ${L.full(f.teacher.id)} が空いています${f.preferred ? "（希望）" : ""}${f.filtered ? "（生徒指定あり）" : ""}`}
-                              className={`rounded px-1 py-px text-[10px] font-semibold ring-1 ${L.color(f.teacher.id).chip}`}
-                            >
-                              {L.teacher(f.teacher.id)}
-                              {f.preferred && "◎"}
-                              {f.filtered && "●"}
-                            </span>
-                          ))}
-                          {fs.length > 0 && (
-                            <span
-                              title={`行ける生徒: ${fs.map((s) => L.full(s.id) + (needy.has(s.id) ? "（希望回数に届いていない）" : "")).join("、")}`}
-                              className={`rounded px-1 py-px text-[10px] font-semibold ${fs.some((s) => needy.has(s.id)) ? "bg-orange-100 text-orange-800" : "bg-slate-100 text-slate-600"}`}
-                            >
-                              生徒{fs.length}
-                            </span>
-                          )}
-                          {plus}
-                        </div>
-                      ) : (
-                        <>
-                          <FreeList b={b} L={L} slot={slot} act={act.length} needy={needy} />
-                          <div className="flex">{plus}</div>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="space-y-4">
+      {sections.map((sec) => (
+        <div key={sec.key}>
+          {sec.label && <SectionLabel sec={sec} className="text-sm" />}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] table-fixed border-collapse text-xs" style={sectionTableStyle(sec, "3rem", "980px")}>
+              <thead className="sticky top-0 z-10 bg-white">
+                <tr>
+                  <th className="w-12" />
+                  {sec.days.map((d) => {
+                    const { md, wd } = formatDay(d);
+                    return (
+                      <th
+                        key={d}
+                        className={`border-b border-slate-200 pb-1.5 text-sm font-semibold ${wd === "土" ? "text-sky-700" : wd === "日" ? "text-rose-700" : "text-slate-700"}`}
+                      >
+                        {wd} <span className="text-xs font-normal text-slate-400">{md}</span>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {sec.rows.map(({ time: t, gapBefore }) => [
+                  gapBefore && <GapRow key={`gap-${t}`} cols={sec.days.length + 1} className="py-1.5" />,
+                  <tr key={t}>
+                    <td className="border-b border-slate-100 pr-2 pt-1.5 text-right align-top font-medium text-slate-500">{t}</td>
+                    {sec.days.map((d) => {
+                      const slot = sec.at(d, t);
+                      if (!slot) return <td key={d} className="border-b border-l border-slate-100 bg-slate-50" />;
+                      const lessons = b.lessons.filter((l) => inSlot(b, l, slot.startAt));
+                      const act = lessons.filter(isActive);
+                      const free = freeTeachers(b, slot.startAt);
+                      const fs = freeStudents(b, slot.startAt);
+                      const room = act.length < b.maxParallel;
+                      const plus = room && (
+                        <button
+                          type="button"
+                          onClick={() => onNew(slot.startAt)}
+                          className="ml-auto rounded px-1.5 text-sm leading-5 text-sky-600 opacity-40 hover:bg-sky-100 group-hover:opacity-100"
+                          aria-label={`${d} ${t} にリフレクションを追加`}
+                          title="この時間に追加"
+                        >
+                          ＋
+                        </button>
+                      );
+                      return (
+                        <td key={d} className={`group border-b border-l border-slate-100 p-1 align-top ${cellTone(slot, free)}`}>
+                          <div className="flex flex-col gap-1">
+                            {mode === "lessons" &&
+                              lessons.map((l) => (
+                                <LessonChip key={l.id} l={l} L={L} time={offSlotTime(b, l)} highlight={highlight(l)} onClick={() => onEdit(l)} />
+                              ))}
+                            {mode === "lessons" ? (
+                              <div className="flex flex-wrap items-center gap-0.5">
+                                {free.map((f) => (
+                                  <span
+                                    key={f.teacher.id}
+                                    title={`講師 ${L.full(f.teacher.id)} が空いています${f.preferred ? "（希望）" : ""}${f.filtered ? "（生徒指定あり）" : ""}`}
+                                    className={`rounded px-1 py-px text-[10px] font-semibold ring-1 ${L.color(f.teacher.id).chip}`}
+                                  >
+                                    {L.teacher(f.teacher.id)}
+                                    {f.preferred && "◎"}
+                                    {f.filtered && "●"}
+                                  </span>
+                                ))}
+                                {fs.length > 0 && (
+                                  <span
+                                    title={`行ける生徒: ${fs.map((s) => L.full(s.id) + (needy.has(s.id) ? "（希望回数に届いていない）" : "")).join("、")}`}
+                                    className={`rounded px-1 py-px text-[10px] font-semibold ${fs.some((s) => needy.has(s.id)) ? "bg-orange-100 text-orange-800" : "bg-slate-100 text-slate-600"}`}
+                                  >
+                                    生徒{fs.length}
+                                  </span>
+                                )}
+                                {plus}
+                              </div>
+                            ) : (
+                              <>
+                                <FreeList b={b} L={L} slot={slot} act={act.length} needy={needy} />
+                                <div className="flex">{plus}</div>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>,
+                ])}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
       {outside.length > 0 && (
         <div className="mt-3">
           <div className="mb-1 text-xs font-semibold text-slate-500">表の時間帯の外の授業</div>
           <div className="grid gap-1 sm:grid-cols-3 lg:grid-cols-6">
             {outside.map((l) => (
-              <LessonChip key={l.id} l={l} L={L} time={`${formatDay(dateKeyOf(l.startAt)).md}（${formatDay(dateKeyOf(l.startAt)).wd}）${offSlotTime(b, l)}`} highlight={highlight(l)} onClick={() => onEdit(l)} />
+              <LessonChip
+                key={l.id}
+                l={l}
+                L={L}
+                time={`${formatDay(dateKeyOf(l.startAt)).md}（${formatDay(dateKeyOf(l.startAt)).wd}）${offSlotTime(b, l)}`}
+                highlight={highlight(l)}
+                onClick={() => onEdit(l)}
+              />
             ))}
           </div>
         </div>
@@ -162,7 +181,10 @@ function LessonChip({ l, L, time, highlight, onClick }: { l: BoardLesson; L: Lab
       type="button"
       disabled={!on}
       onClick={onClick}
-      title={[`${time ? `${time} ` : ""}${L.full(l.studentId)} / ${L.full(l.subjectId)} / 講師 ${L.full(l.teacherId)}`, ...l.warnings.map((w) => `注意: ${w}`)].join("\n")}
+      title={[
+        `${time ? `${time} ` : ""}${L.full(l.studentId)} / ${L.full(l.subjectId)} / 講師 ${L.full(l.teacherId)}`,
+        ...l.warnings.map((w) => `注意: ${w}`),
+      ].join("\n")}
       className={`block w-full rounded-md border-l-4 px-1.5 py-1 text-left ${L.color(l.teacherId).bar} ${frame} ${highlight ? "shadow-md ring-2 ring-sky-500" : ""}`}
     >
       {time && <div className="truncate text-[10px] font-semibold text-sky-700">{time}</div>}

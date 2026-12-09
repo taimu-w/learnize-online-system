@@ -2,6 +2,7 @@
  * 画面とサーバーで共通の型: 管理画面（利用者・CSV・教科・設定・担当）
  */
 import type { Role } from "./roles.js";
+import type { WeekdayTimeRanges } from "./time.js";
 
 /** 管理画面の生徒・講師の一覧の1行 */
 export interface AdminUserRow {
@@ -87,6 +88,8 @@ export interface SettingsDto {
   dayStartTime: string;
   dayEndTime: string;
   slotMinutes: number;
+  /** 曜日ごとの時間帯（いつもと違う曜日だけ。キーは "0"=日 … "6"=土）。無い曜日は dayStartTime〜dayEndTime */
+  weekdayTimeRanges: WeekdayTimeRanges;
   teacherDeadlineDayOffset: number;
   teacherDeadlineTime: string;
   studentOpenDayOffset: number;

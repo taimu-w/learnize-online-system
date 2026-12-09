@@ -190,6 +190,9 @@ model AppSettings {
   /// 最後の枠の終了時刻（"HH:mm"）
   dayEndTime     String @default("21:30")
   slotMinutes    Int    @default(30)
+  /// 曜日ごとの時間帯（いつもと違う曜日だけ）。{"6": [{"start":"10:00","end":"12:00"},{"start":"17:00","end":"21:30"}]} の形。
+  /// キーは曜日の番号（"0"=日 … "6"=土）。無い曜日は dayStartTime〜dayEndTime（2026-12-09）
+  weekdayTimeRanges Json @default("{}")
 
   teacherDeadlineDayOffset Int    @default(-2) // 講師の締め切り: 土曜
   teacherDeadlineTime      String @default("15:00")

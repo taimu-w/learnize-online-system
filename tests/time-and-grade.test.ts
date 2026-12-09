@@ -14,6 +14,7 @@ import {
   mondayOf,
   slotsOfWeek,
   slotTimesOfDay,
+  slotTimesOfWeekday,
   toJst,
   weekPoint,
 } from "../src/shared/time.js";
@@ -65,6 +66,32 @@ describe("日本時間の計算", () => {
 
   it("曜日と時間帯を変えると枠も変わる", () => {
     expect(slotsOfWeek("2026-12-14", { ...DEFAULT, lessonWeekdays: [6], dayEndTime: "18:00" })).toHaveLength(2);
+  });
+
+  it("曜日ごとの時間帯: 土曜だけ午前も、月曜だけ早めから", () => {
+    const s = {
+      ...DEFAULT,
+      weekdayTimeRanges: {
+        // わざと遅い順に入れても、早い順に並ぶ
+        "6": [
+          { start: "17:00", end: "21:30" },
+          { start: "10:00", end: "12:00" },
+        ],
+        "1": [{ start: "16:00", end: "21:30" }],
+      },
+    };
+    expect(slotTimesOfWeekday(s, 6)).toEqual(["10:00", "10:30", "11:00", "11:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00", "20:30", "21:00"]);
+    expect(slotTimesOfWeekday(s, 1)[0]).toBe("16:00");
+    expect(slotTimesOfWeekday(s, 1)).toHaveLength(11);
+    expect(slotTimesOfWeekday(s, 3)).toEqual(slotTimesOfDay(DEFAULT)); // 指定の無い曜日はいつもの時間帯
+    const slots = slotsOfWeek("2026-12-14", s);
+    expect(slots).toHaveLength(9 * 4 + 11 + 13);
+    // 日付の順、同じ日の中は時刻の順
+    const sat = slots.filter((x) => x.dateKey === "2026-12-19");
+    expect(sat[0]).toMatchObject({ time: "10:00", startAt: jstDateTime("2026-12-19", "10:00") });
+    expect(sat.map((x) => x.time)).toEqual([...sat.map((x) => x.time)].sort());
+    // 空の配列は「いつもと同じ」
+    expect(slotTimesOfWeekday({ ...DEFAULT, weekdayTimeRanges: { "2": [] } }, 2)).toEqual(slotTimesOfDay(DEFAULT));
   });
 });
 

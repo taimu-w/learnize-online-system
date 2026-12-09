@@ -5,11 +5,14 @@
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { SettingsDto } from "../../shared/admin-types.js";
-import { parseHHMM, slotTimesOfDay, weekPoint } from "../../shared/time.js";
+import { parseHHMM, slotTimesOfRange, slotTimesOfWeekday, timeRangesOfWeekday, WEEKDAY_LABELS, weekPoint, type WeekdayTimeRanges } from "../../shared/time.js";
 import { hhmmSchema } from "../schemas.js";
 
 const hhmm = hhmmSchema;
 const offset = z.number().int().min(-7).max(0);
+const timeRange = z.object({ start: hhmm, end: hhmm });
+/** 曜日ごとの時間帯。キーは "0"〜"6"、1つの曜日に4つまで。空の配列は「いつもと同じ」 */
+const weekdayTimeRanges = z.record(z.string().regex(/^[0-6]$/, "曜日の番号が正しくありません"), z.array(timeRange).max(4, "1つの曜日の時間帯は4つまでです"));
 
 export const SettingsSchema = z
   .object({
@@ -17,6 +20,7 @@ export const SettingsSchema = z
     dayStartTime: hhmm,
     dayEndTime: hhmm,
     slotMinutes: z.number().int().min(10).max(180),
+    weekdayTimeRanges: weekdayTimeRanges.default({}),
     teacherDeadlineDayOffset: offset,
     teacherDeadlineTime: hhmm,
     studentOpenDayOffset: offset,
@@ -45,7 +49,20 @@ export const SettingsSchema = z
   })
   .superRefine((s, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message });
-    if (slotTimesOfDay(s).length === 0) issue("授業の時間帯に、枠が1つも入りません（開始・終了・枠の長さを確認してください）");
+    // 時間帯の確認（曜日ごと）
+    for (const wd of s.lessonWeekdays) {
+      const label = s.weekdayTimeRanges[String(wd)]?.length ? `${WEEKDAY_LABELS[wd]}曜の時間帯` : "いつもの時間帯";
+      const ranges = timeRangesOfWeekday(s, wd);
+      for (const r of ranges) {
+        if (parseHHMM(r.start)! >= parseHHMM(r.end)!) issue(`${label}（${r.start}〜${r.end}）は、終わりを始まりより後にしてください`);
+        else if (slotTimesOfRange(r, s.slotMinutes).length === 0) issue(`${label}（${r.start}〜${r.end}）に、${s.slotMinutes}分の枠が1つも入りません`);
+      }
+      for (let i = 1; i < ranges.length; i++) {
+        if (parseHHMM(ranges[i]!.start)! < parseHHMM(ranges[i - 1]!.end)!) {
+          issue(`${label}の ${ranges[i - 1]!.start}〜${ranges[i - 1]!.end} と ${ranges[i]!.start}〜${ranges[i]!.end} が重なっています`);
+        }
+      }
+    }
     // 順番の確認（日付は任意の週で比べてよい）
     const w = "2026-12-07";
     const at = (o: number, t: string) => weekPoint(w, o, t).getTime();
@@ -59,8 +76,10 @@ export const SettingsSchema = z
     if (sr >= at(s.studentDeadlineDayOffset, s.studentDeadlineTime) || sr < at(s.studentOpenDayOffset, s.studentOpenTime)) {
       issue("生徒の催促は、生徒の提出期間の中にしてください");
     }
-    if (s.dayStartTime && parseHHMM(s.morningReminderTime)! >= parseHHMM(s.dayStartTime)!) {
-      issue("当日の朝のリマインドは、最初の授業の開始より前にしてください");
+    // 朝のリマインドは、どの曜日でも最初の授業より前（土曜だけ午前もある、などのとき）
+    const firstStarts = s.lessonWeekdays.map((wd) => slotTimesOfWeekday(s, wd)[0]).filter((t): t is string => !!t).sort();
+    if (firstStarts[0] && parseHHMM(s.morningReminderTime)! >= parseHHMM(firstStarts[0])!) {
+      issue(`当日の朝のリマインドは、最初の授業の開始（いちばん早い曜日で ${firstStarts[0]}）より前にしてください`);
     }
     if (s.chatUnreadLineHours <= s.chatUnreadEmailHours) {
       issue("チャットの LINE のお知らせは、メールのお知らせより後（長い時間）にしてください");
@@ -73,7 +92,17 @@ export const SettingsSchema = z
 export async function getSettings(db: Db): Promise<SettingsDto> {
   const s = await db.appSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
   const { id: _id, updatedAt: _u, ...dto } = s;
-  return { ...dto, lessonWeekdays: [...dto.lessonWeekdays].sort() };
+  return { ...dto, lessonWeekdays: [...dto.lessonWeekdays].sort(), weekdayTimeRanges: cleanRanges(dto.weekdayTimeRanges as WeekdayTimeRanges) };
+}
+
+/** 曜日ごとの時間帯を整える: 空の曜日は落とし、時間帯は開始の早い順にする */
+function cleanRanges(v: WeekdayTimeRanges | null | undefined): WeekdayTimeRanges {
+  const out: WeekdayTimeRanges = {};
+  for (const [k, ranges] of Object.entries(v ?? {})) {
+    if (!/^[0-6]$/.test(k) || !Array.isArray(ranges) || ranges.length === 0) continue;
+    out[k] = [...ranges].sort((a, b) => a.start.localeCompare(b.start)).map((r) => ({ start: r.start, end: r.end }));
+  }
+  return out;
 }
 
 /** 塾長（管理者のトップ）の講師。いなければ null */
@@ -91,7 +120,7 @@ export async function checkHeadAdmin(db: Db, id: string | null): Promise<string 
 }
 
 export async function updateSettings(db: Db, input: SettingsDto): Promise<SettingsDto> {
-  const data = { ...input, lessonWeekdays: [...new Set(input.lessonWeekdays)].sort() };
+  const data = { ...input, lessonWeekdays: [...new Set(input.lessonWeekdays)].sort(), weekdayTimeRanges: cleanRanges(input.weekdayTimeRanges) as Record<string, { start: string; end: string }[]> };
   await db.appSettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
   return getSettings(db);
 }

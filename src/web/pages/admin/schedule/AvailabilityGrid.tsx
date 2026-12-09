@@ -6,6 +6,8 @@ import { Card } from "../../../ui";
 import type { LessonDraft, ScheduleBoard } from "../../../../shared/schedule-types";
 import { freeStudents, freeTeachers, inSlot, isActive, offSlotTime, slotEndOf, type Labels } from "./helpers";
 import { jstHHMM, overlaps } from "../../../../shared/time";
+import { GapRow, SectionLabel } from "../../../SlotGrid";
+import { sectionTableStyle, slotSections } from "../../../slot-sections";
 
 /** 週の表: 選んだ生徒・講師が空いているかを色で出す */
 export function AvailabilityGrid({
@@ -21,9 +23,7 @@ export function AvailabilityGrid({
   lessonId?: string;
   onPick: (startAt: string) => void;
 }) {
-  const days = [...new Set(b.slots.map((s) => s.dateKey))];
-  const times = [...new Set(b.slots.map((s) => s.time))].sort();
-  const byKey = new Map(b.slots.map((s) => [`${s.dateKey} ${s.time}`, s]));
+  const sections = slotSections(b.slots);
   const others = b.lessons.filter((l) => isActive(l) && l.id !== lessonId);
 
   const stateOf = (startAt: string) => {
@@ -42,49 +42,57 @@ export function AvailabilityGrid({
   };
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[560px] table-fixed border-separate border-spacing-1 text-xs">
-        <thead>
-          <tr>
-            <th className="w-11" />
-            {days.map((dk) => {
-              const { md, wd } = formatDay(dk);
-              return (
-                <th key={dk} className="font-semibold text-slate-600">
-                  {wd} <span className="font-normal text-slate-400">{md}</span>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {times.map((t) => (
-            <tr key={t}>
-              <td className="pr-1 text-right text-slate-500">{t}</td>
-              {days.map((dk) => {
-                const slot = byKey.get(`${dk} ${t}`);
-                if (!slot) return <td key={dk} />;
-                const st = stateOf(slot.startAt);
-                // 選んだ時間帯と重なる枠に印を付ける（自由な時間帯なら複数の枠にまたがることもある）
-                const picked = !!d.startAt && !!d.endAt && overlaps(d.startAt, d.endAt, slot.startAt, slotEndOf(b, slot.startAt));
-                return (
-                  <td key={dk}>
-                    <button
-                      type="button"
-                      aria-pressed={picked}
-                      aria-label={`${dk} ${t}`}
-                      onClick={() => onPick(slot.startAt)}
-                      className={`flex h-9 w-full items-center justify-center rounded-md text-[11px] font-semibold ${st.cls} ${picked ? "outline-2 outline-offset-1 outline-sky-600" : "hover:brightness-95"}`}
-                    >
-                      {st.text}
-                    </button>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="space-y-3">
+      {sections.map((sec) => (
+        <div key={sec.key}>
+          {sec.label && <SectionLabel sec={sec} />}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] table-fixed border-separate border-spacing-1 text-xs" style={sectionTableStyle(sec, "2.75rem", "560px")}>
+              <thead>
+                <tr>
+                  <th className="w-11" />
+                  {sec.days.map((dk) => {
+                    const { md, wd } = formatDay(dk);
+                    return (
+                      <th key={dk} className="font-semibold text-slate-600">
+                        {wd} <span className="font-normal text-slate-400">{md}</span>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {sec.rows.map(({ time: t, gapBefore }) => [
+                  gapBefore && <GapRow key={`gap-${t}`} cols={sec.days.length + 1} />,
+                  <tr key={t}>
+                    <td className="pr-1 text-right text-slate-500">{t}</td>
+                    {sec.days.map((dk) => {
+                      const slot = sec.at(dk, t);
+                      if (!slot) return <td key={dk} />;
+                      const st = stateOf(slot.startAt);
+                      // 選んだ時間帯と重なる枠に印を付ける（自由な時間帯なら複数の枠にまたがることもある）
+                      const picked = !!d.startAt && !!d.endAt && overlaps(d.startAt, d.endAt, slot.startAt, slotEndOf(b, slot.startAt));
+                      return (
+                        <td key={dk}>
+                          <button
+                            type="button"
+                            aria-pressed={picked}
+                            aria-label={`${dk} ${t}`}
+                            onClick={() => onPick(slot.startAt)}
+                            className={`flex h-9 w-full items-center justify-center rounded-md text-[11px] font-semibold ${st.cls} ${picked ? "outline-2 outline-offset-1 outline-sky-600" : "hover:brightness-95"}`}
+                          >
+                            {st.text}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>,
+                ])}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
       {d.studentId && (
         <p className="mt-2 text-xs text-slate-500">
           <span className="rounded bg-emerald-500 px-1 text-white">○ 両方</span> 生徒も講師も空いている（◎=講師の希望）／
