@@ -1,12 +1,14 @@
 /**
  * ホワイトボード（アプリ内の簡単なもの。外部サービスは使わない）。
- * ペン・蛍光ペン・消しゴム・図形（線・矢印・四角・円）・文字（$…$ で数式 LaTeX）・移動・元に戻す・ページ。
+ * ペン・蛍光ペン・消しゴム・図形（線・矢印・四角・円）・文字（$…$ で数式 LaTeX）・画像・選択と移動・元に戻す・ページ。
+ * 文字と画像は OneNote のように好きな場所に置ける（文字はその場で打つ。画像は貼り付け・ドロップ・ファイルを選ぶ）。
  * 内容は保存しない（ルームが閉じると消える、仕様）。座標は論理座標（WB_WIDTH × WB_HEIGHT）
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent } from "react";
 import { MathText } from "../MathText";
 import { drawItem, moveItem, newId } from "./whiteboard-draw";
-import { hitItem, WB_COLORS, WB_HEIGHT, WB_MAX_POINTS, WB_WIDTH, type WbBoard, type WbItem, type WbOp, type WbText } from "../../shared/whiteboard";
+import { imageFiles, imageToDataUrl } from "./whiteboard-image";
+import { hitItem, WB_COLORS, WB_HEIGHT, WB_MAX_POINTS, WB_MAX_TEXT, WB_WIDTH, type WbBoard, type WbImage, type WbItem, type WbOp, type WbText } from "../../shared/whiteboard";
 
 export type WbTool = "pen" | "marker" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "move";
 
@@ -19,10 +21,27 @@ const TOOLS: { tool: WbTool; label: string; icon: string }[] = [
   { tool: "rect", label: "四角", icon: "▭" },
   { tool: "ellipse", label: "円", icon: "◯" },
   { tool: "text", label: "文字・数式", icon: "T" },
-  { tool: "move", label: "移動", icon: "✋" },
+  { tool: "move", label: "選択・移動（ダブルクリックで文字）", icon: "✋" },
 ];
 
 const WIDTHS = [2, 4, 8, 16];
+/** 画像の大きさを変えるつまみの半径（画面の px） */
+const HANDLE_PX = 12;
+/** 画像の最小の幅（論理座標） */
+const MIN_IMAGE = 40;
+
+/** 文字の入力欄。sid は入力欄ごとの番号（古い入力欄から外れたときに、新しい入力欄を閉じないため） */
+type Editor = { sid: number; x: number; y: number; text: string; editing?: WbText };
+let editorSeq = 0;
+
+/** 文字の幅を測る（入力欄をその場の大きさにするため） */
+let measureCtx: CanvasRenderingContext2D | null = null;
+function textWidthPx(text: string, fontPx: number): number {
+  measureCtx ??= document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return text.length * fontPx;
+  measureCtx.font = `${fontPx}px system-ui, sans-serif`;
+  return Math.max(...text.split("\n").map((l) => measureCtx!.measureText(l).width));
+}
 
 type Undo = { undo: WbOp; label: string };
 
@@ -36,6 +55,8 @@ export function Whiteboard({
   selfId,
   canLead,
   onLead,
+  large = false,
+  onToggleLarge,
 }: {
   board: WbBoard;
   page: number;
@@ -50,6 +71,10 @@ export function Whiteboard({
   /** 「全員をこのページへ」を出す（講師・管理者） */
   canLead: boolean;
   onLead: (page: number) => void;
+  /** 大きく表示しているか（そのときは「大きく表示」のボタンを出さない） */
+  large?: boolean;
+  /** 大きく表示にする（無ければボタンを出さない） */
+  onToggleLarge?: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -61,14 +86,36 @@ export function Whiteboard({
   const [grid, setGrid] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [draft, setDraft] = useState<WbItem | null>(null);
-  const [editor, setEditor] = useState<{ x: number; y: number; text: string; editing?: WbText } | null>(null);
+  const [editor, setEditorState] = useState<Editor | null>(null);
+  // 文字を置く処理が2回動かないように（ボードを押したときと入力欄から外れたときの両方で置くため）、今の入力欄を ref にも持つ
+  const editorRef = useRef<Editor | null>(null);
+  const setEditor = (e: Editor | null) => {
+    editorRef.current = e;
+    setEditorState(e);
+  };
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
   const [undoStack, setUndoStack] = useState<Undo[]>([]);
   const textRefs = useRef(new Map<string, HTMLDivElement>());
-  const drag = useRef<{ start: { x: number; y: number }; item?: WbItem; erased?: Set<string> } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const drag = useRef<{ start: { x: number; y: number }; item?: WbItem; erased?: Set<string>; resize?: boolean } | null>(null);
   const lastDraftSent = useRef(0);
+  /** 最後にポインターがあった場所（貼り付けた画像・文字をそこに置く） */
+  const lastPoint = useRef<{ x: number; y: number } | null>(null);
 
   const scale = size.w / WB_WIDTH;
   const items = useMemo(() => board.items.filter((i) => i.page === page), [board.items, page]);
+  const selected = items.find((i) => i.id === selectedId) ?? null;
+
+  // ページや道具を変えたら、選択を外す
+  useEffect(() => setSelectedId(null), [page, tool]);
+  // お知らせは数秒で消す
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(t);
+  }, [message]);
 
   // 枠の大きさ（16:10 で、親に収まるいちばん大きい形）
   useLayoutEffect(() => {
@@ -93,8 +140,8 @@ export function Whiteboard({
     const ctx = c.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, WB_WIDTH, WB_HEIGHT);
+    // 背景は透明（下に画像を重ねるため。白は枠の背景で出す）
+    ctx.clearRect(0, 0, WB_WIDTH, WB_HEIGHT);
     if (grid) {
       ctx.strokeStyle = "#e2e8f0";
       ctx.lineWidth = 1;
@@ -116,7 +163,7 @@ export function Whiteboard({
     if (draft) drawItem(ctx, draft);
   }, [items, drafts, draft, size, scale, grid, page]);
 
-  const toBoard = (e: RPointerEvent) => {
+  const toBoard = (e: { clientX: number; clientY: number }) => {
     const r = wrapRef.current!.getBoundingClientRect();
     return { x: Math.round(((e.clientX - r.left) / scale) * 10) / 10, y: Math.round(((e.clientY - r.top) / scale) * 10) / 10 };
   };
@@ -140,20 +187,40 @@ export function Whiteboard({
   };
 
   const sendDraft = (item: WbItem | null, force = false) => {
+    if (item?.kind === "image") return; // 画像は大きいので途中の形は送らない
     const now = Date.now();
     if (!force && now - lastDraftSent.current < 60) return;
     lastDraftSent.current = now;
     onDraft(item);
   };
 
+  /** 文字の入力を始める（そこにある文字なら書き直す） */
+  const openEditorAt = (x: number, y: number) => {
+    const hit = hitTop(x, y, 4);
+    const sid = ++editorSeq;
+    if (hit?.kind === "text") setEditor({ sid, x: hit.x, y: hit.y, text: hit.text, editing: hit });
+    else setEditor({ sid, x, y, text: "" });
+  };
+
+  /** 画像のつまみ（右下）を押したか */
+  const onHandle = (x: number, y: number) => {
+    if (selected?.kind !== "image") return false;
+    const r = HANDLE_PX / scale;
+    return Math.hypot(x - (selected.x + selected.w), y - (selected.y + selected.h)) <= r * 1.5;
+  };
+
   const onDown = (e: RPointerEvent<HTMLDivElement>) => {
-    if (editor) return;
     if (e.button !== 0 && e.pointerType === "mouse") return;
     const p = toBoard(e);
+    // 入力中の文字は、ほかの場所を押したら置く（OneNote と同じ）
+    if (editorRef.current) {
+      commitText();
+      if (tool !== "text") return;
+    }
     if (tool === "text") {
-      const hit = hitTop(p.x, p.y, 4);
-      if (hit?.kind === "text") setEditor({ x: hit.x, y: hit.y, text: hit.text, editing: hit });
-      else setEditor({ x: p.x, y: p.y, text: "" });
+      // 押したことで入力欄から外れて（blur）すぐ閉じないように、ふつうのマウスの動きを止める
+      e.preventDefault();
+      openEditorAt(p.x, p.y);
       return;
     }
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -163,7 +230,12 @@ export function Whiteboard({
       return;
     }
     if (tool === "move") {
+      if (selected && onHandle(p.x, p.y)) {
+        drag.current = { start: p, item: selected, resize: true };
+        return;
+      }
       const hit = hitTop(p.x, p.y, 8);
+      setSelectedId(hit?.id ?? null);
       drag.current = hit ? { start: p, item: hit } : null;
       return;
     }
@@ -187,11 +259,19 @@ export function Whiteboard({
   };
 
   const onMove = (e: RPointerEvent<HTMLDivElement>) => {
+    const p = toBoard(e);
+    lastPoint.current = p;
     const d = drag.current;
     if (!d) return;
-    const p = toBoard(e);
     if (tool === "eraser") return eraseAt(p.x, p.y);
     if (tool === "move" && d.item) {
+      if (d.resize && d.item.kind === "image") {
+        // 縦横比はそのまま
+        const w = Math.max(MIN_IMAGE, Math.min(WB_WIDTH * 2, d.item.w + (p.x - d.start.x)));
+        const h = Math.max(10, (w * d.item.h) / d.item.w);
+        setDraft({ ...d.item, w: Math.round(w), h: Math.round(h) });
+        return;
+      }
       setDraft(moveItem(d.item, p.x - d.start.x, p.y - d.start.y));
       return;
     }
@@ -231,7 +311,13 @@ export function Whiteboard({
     if (tool === "eraser") return;
     if (tool === "move") {
       if (d.item && draft && draft.id === d.item.id) {
-        push({ op: "update", item: draft }, { op: "update", item: d.item }, "移動");
+        if (draft.kind === "image" && d.item.kind === "image") {
+          // 画像は位置と大きさだけを送る（データを送り直さない）
+          const f = (i: WbImage): WbOp => ({ op: "frame", id: i.id, x: i.x, y: i.y, w: i.w, h: i.h });
+          push(f(draft), f(d.item), d.resize ? "大きさ" : "移動");
+        } else {
+          push({ op: "update", item: draft }, { op: "update", item: d.item }, "移動");
+        }
       }
       setDraft(null);
       return;
@@ -245,7 +331,9 @@ export function Whiteboard({
   };
 
   const commitText = () => {
+    const editor = editorRef.current;
     if (!editor) return;
+    editorRef.current = null;
     const text = editor.text.trim();
     if (editor.editing) {
       if (!text) push({ op: "remove", ids: [editor.editing.id] }, { op: "add", item: editor.editing }, "文字を消す");
@@ -267,21 +355,88 @@ export function Whiteboard({
       // 消された物を置き直すとき、もうある物は置かない（ほかの人が戻した等）
       if (last.undo.op === "add" && board.items.some((i) => i.id === (last.undo as { item: WbItem }).item.id)) return s.slice(0, -1);
       if (last.undo.op === "add" && last.undo.item.page >= board.pages) return s.slice(0, -1);
+      if ((last.undo.op === "frame" || last.undo.op === "update") && !board.items.some((i) => i.id === (last.undo.op === "frame" ? last.undo.id : (last.undo as { item: WbItem }).item.id))) return s.slice(0, -1);
       onOp(last.undo);
       return s.slice(0, -1);
     });
   }, [board.items, board.pages, onOp]);
 
+  const removeSelected = useCallback(() => {
+    if (!selected) return;
+    onOp({ op: "remove", ids: [selected.id] });
+    setUndoStack((s) => [...s.slice(-99), { undo: { op: "add", item: selected }, label: "消す" }]);
+    setSelectedId(null);
+  }, [selected, onOp]);
+
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "z" && !editor && !(e.target instanceof HTMLTextAreaElement) && !(e.target instanceof HTMLInputElement)) {
+      if (editor || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
+      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
         e.preventDefault();
         undo();
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selected) {
+        e.preventDefault();
+        removeSelected();
       }
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [undo, editor]);
+  }, [undo, editor, selected, removeSelected]);
+
+  /** 画像を置く。場所は (x, y) を中心に、ボードの半分に収まる大きさ */
+  const placeImages = async (files: Blob[], at?: { x: number; y: number }) => {
+    let offset = 0;
+    for (const file of files) {
+      try {
+        const img = await imageToDataUrl(file);
+        const k = Math.min(1, (WB_WIDTH * 0.5) / img.w, (WB_HEIGHT * 0.5) / img.h);
+        const w = Math.max(MIN_IMAGE, Math.round(img.w * k));
+        const h = Math.max(10, Math.round(img.h * k));
+        const c = at ?? lastPoint.current ?? { x: WB_WIDTH / 2, y: WB_HEIGHT / 2 };
+        const x = Math.round(Math.max(0, Math.min(WB_WIDTH - w, c.x - w / 2)) + offset);
+        const y = Math.round(Math.max(0, Math.min(WB_HEIGHT - h, c.y - h / 2)) + offset);
+        offset += 30;
+        const item: WbItem = { id: newId(selfId), page, kind: "image", x, y, w, h, src: img.src };
+        push({ op: "add", item }, { op: "remove", ids: [item.id] }, "画像");
+        setTool("move");
+        setSelectedId(item.id);
+      } catch (err) {
+        setMessage(err instanceof Error ? err.message : "画像を貼れませんでした");
+      }
+    }
+  };
+
+  // 貼り付け（Ctrl+V）: 画像はボードに置く。文字は、入力中でなければその場所に文字として置く
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = imageFiles(e.clipboardData);
+      const inField = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
+      // ほかの入力欄（チャットなど）への貼り付けは邪魔しない。ボードの入力欄は画像だけ受ける
+      if (inField && !(e.target as HTMLElement).dataset.wbEditor) return;
+      if (files.length > 0) {
+        e.preventDefault();
+        void placeImages(files);
+        return;
+      }
+      if (inField) return;
+      const text = e.clipboardData?.getData("text/plain")?.trim();
+      if (!text) return;
+      e.preventDefault();
+      const at = lastPoint.current ?? { x: 80, y: 80 };
+      const item: WbItem = { id: newId(selfId), page, kind: "text", x: at.x, y: at.y, text: text.slice(0, WB_MAX_TEXT), color: color === "#ffffff" ? WB_COLORS[0] : color, size: textSize };
+      push({ op: "add", item }, { op: "remove", ids: [item.id] }, "文字");
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  });
+
+  const onDrop = (e: RDragEvent<HTMLDivElement>) => {
+    setDropping(false);
+    const files = imageFiles(e.dataTransfer);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void placeImages(files, toBoard(e));
+  };
 
   const clearPage = () => {
     if (items.length === 0) return;
@@ -334,7 +489,7 @@ export function Whiteboard({
   );
 
   return (
-    <div className="flex h-full w-full flex-col gap-2">
+    <div className="flex h-full w-full select-none flex-col gap-2">
       {/* 道具 */}
       <div className="flex flex-wrap items-center gap-1 rounded-xl bg-white p-1.5 text-sm shadow-sm ring-1 ring-slate-200">
         {TOOLS.map((t) => (
@@ -345,14 +500,35 @@ export function Whiteboard({
             aria-label={t.label}
             aria-pressed={tool === t.tool}
             onClick={() => {
+              commitText();
               setTool(t.tool);
-              setEditor(null);
             }}
             className={`h-8 min-w-8 rounded-lg px-1.5 font-semibold ${tool === t.tool ? "bg-sky-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
           >
             {t.icon}
           </button>
         ))}
+        <button
+          type="button"
+          title="画像を置く（Ctrl+V で貼り付け・ドロップもできます）"
+          aria-label="画像を置く"
+          onClick={() => fileRef.current?.click()}
+          className="h-8 min-w-8 rounded-lg px-1.5 text-slate-700 hover:bg-slate-100"
+        >
+          🖼️
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
+            e.target.value = "";
+            void placeImages(files, { x: WB_WIDTH / 2, y: WB_HEIGHT / 2 });
+          }}
+        />
         {compact ? (
           <span className="relative">
             <button
@@ -409,6 +585,17 @@ export function Whiteboard({
               全員をこのページへ
             </button>
           )}
+          {/* 大きく表示のときは、上の帯に「元の表示」がある */}
+          {onToggleLarge && !large && (
+            <button
+              type="button"
+              onClick={onToggleLarge}
+              className="h-8 rounded-lg bg-slate-100 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+              title="ホワイトボードを画面いっぱいに大きく表示する（ビデオやボタンを隠す）"
+            >
+              ⛶ 大きく表示
+            </button>
+          )}
         </span>
       </div>
 
@@ -422,7 +609,37 @@ export function Whiteboard({
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onUp}
+          onDoubleClick={(e) => {
+            // 選択・移動のときは、ダブルクリックした場所に文字を書く（文字の上なら書き直す）
+            if (tool !== "move" || editorRef.current) return;
+            const p = toBoard(e);
+            if (hitTop(p.x, p.y, 4)?.kind === "image") return;
+            setSelectedId(null);
+            openEditorAt(p.x, p.y);
+          }}
+          onDragOver={(e) => {
+            if (![...e.dataTransfer.types].includes("Files")) return;
+            e.preventDefault();
+            setDropping(true);
+          }}
+          onDragLeave={() => setDropping(false)}
+          onDrop={onDrop}
         >
+          {/* 画像（線や図形の下。画像の上に書き込める） */}
+          {items.map((it) => {
+            if (it.kind !== "image") return null;
+            const v = draft?.id === it.id && draft.kind === "image" ? draft : it;
+            return (
+              <img
+                key={it.id}
+                src={it.src}
+                alt=""
+                draggable={false}
+                className="pointer-events-none absolute select-none"
+                style={{ left: v.x * scale, top: v.y * scale, width: v.w * scale, height: v.h * scale }}
+              />
+            );
+          })}
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
           {items.map((it) =>
             it.kind === "text" && !(draft?.id === it.id) && editor?.editing?.id !== it.id ? (
@@ -444,39 +661,72 @@ export function Whiteboard({
               <MathText text={draft.text} />
             </div>
           )}
+          {/* 選んだ物の枠。画像は右下のつまみで大きさを変える */}
+          {tool === "move" && selected?.kind === "image" && (() => {
+            const v = draft?.id === selected.id && draft.kind === "image" ? draft : selected;
+            return (
+              <>
+                <div className="pointer-events-none absolute ring-2 ring-sky-500" style={{ left: v.x * scale, top: v.y * scale, width: v.w * scale, height: v.h * scale }} />
+                <div
+                  className="pointer-events-none absolute rounded-full border-2 border-white bg-sky-500 shadow"
+                  style={{ left: (v.x + v.w) * scale - HANDLE_PX / 2, top: (v.y + v.h) * scale - HANDLE_PX / 2, width: HANDLE_PX, height: HANDLE_PX }}
+                />
+                {!draft && (
+                  <button
+                    type="button"
+                    className="absolute rounded-md bg-white px-2 py-0.5 text-xs text-red-700 shadow ring-1 ring-slate-300 hover:bg-red-50"
+                    style={{ left: v.x * scale, top: Math.max(0, v.y * scale - 26) }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={removeSelected}
+                  >
+                    🗑 画像を消す
+                  </button>
+                )}
+              </>
+            );
+          })()}
+          {/* 文字の入力（押した場所でそのまま打つ） */}
           {editor && (
             <div
-              className="absolute z-10 w-72 max-w-[90%] rounded-lg bg-white p-2 shadow-lg ring-1 ring-sky-300"
-              style={{ left: Math.min(editor.x * scale, size.w - 200), top: Math.min(editor.y * scale, size.h - 140) }}
+              key={editor.sid}
+              className="absolute z-10"
+              style={{ left: editor.x * scale, top: editor.y * scale, maxWidth: Math.max(120, size.w - editor.x * scale - 4) }}
               onPointerDown={(e) => e.stopPropagation()}
             >
               <textarea
-                autoFocus
-                rows={3}
+                ref={(el) => {
+                  // 出た直後に入力できるようにする（autoFocus は押した後のフォーカスの移動で外れることがあるため）
+                  if (el && document.activeElement !== el) requestAnimationFrame(() => el.focus());
+                }}
+                data-wb-editor="1"
+                rows={Math.max(1, editor.text.split("\n").length)}
                 value={editor.text}
                 onChange={(e) => setEditor({ ...editor, text: e.target.value })}
+                onBlur={() => {
+                  if (editorRef.current?.sid === editor.sid) commitText();
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) commitText();
                   if (e.key === "Escape") setEditor(null);
                 }}
-                placeholder="文字。数式は $x^2$ のように $ で囲む"
-                className="w-full rounded border border-slate-300 px-2 py-1 text-sm"
+                placeholder="ここに入力（数式は $x^2$）"
+                className="block select-text resize-none overflow-hidden rounded border border-dashed border-sky-400 bg-white/70 p-0 leading-snug outline-none placeholder:text-slate-400"
+                style={{
+                  fontSize: (editor.editing?.size ?? textSize) * scale,
+                  color: editor.editing?.color ?? (color === "#ffffff" ? WB_COLORS[0] : color),
+                  width: Math.min(Math.max(120, size.w - editor.x * scale - 4), Math.max(160, textWidthPx(editor.text, (editor.editing?.size ?? textSize) * scale) + 24)),
+                }}
               />
               {editor.text.includes("$") && (
-                <div className="max-h-24 overflow-auto rounded bg-slate-50 px-2 py-1 text-sm">
+                <div className="mt-1 max-h-32 overflow-auto rounded bg-slate-50/95 px-2 py-1 text-sm shadow ring-1 ring-slate-200">
                   <MathText text={editor.text} />
                 </div>
               )}
-              <div className="mt-1 flex justify-end gap-1">
-                <button type="button" className="rounded px-2 py-1 text-xs text-slate-600 hover:bg-slate-100" onClick={() => setEditor(null)}>
-                  やめる
-                </button>
-                <button type="button" className="rounded bg-sky-600 px-3 py-1 text-xs font-semibold text-white" onClick={commitText}>
-                  {editor.editing ? "直す" : "置く"}（Ctrl+Enter）
-                </button>
-              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">ほかの場所を押すと置く・Esc でやめる</div>
             </div>
           )}
+          {dropping && <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-sky-500/10 text-sm font-semibold text-sky-700 ring-4 ring-inset ring-sky-400">ここに画像を置く</div>}
+          {message && <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-lg bg-slate-800/90 px-3 py-1.5 text-xs text-white">{message}</div>}
         </div>
       </div>
     </div>

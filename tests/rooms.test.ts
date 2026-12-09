@@ -7,7 +7,7 @@ import { HAIR_STYLE_IDS } from "../src/shared/avatar-look.js";
 import { roomWindow } from "../src/server/rooms/window.js";
 import { studyRoomStatus } from "../src/server/space/hours.js";
 import { computeTalkGroups } from "../src/server/space/talk-groups.js";
-import { applyWbOp, emptyBoard, hitItem, type WbOp } from "../src/shared/whiteboard.js";
+import { applyWbOp, emptyBoard, hitItem, WB_MAX_IMAGE_CHARS, WB_MAX_IMAGE_TOTAL, WbOpSchema, type WbOp } from "../src/shared/whiteboard.js";
 import type { ClientMsg, ServerMsg } from "../src/shared/realtime-types.js";
 import type { AdminRoomsView, LessonRoomView, StudySpaceView } from "../src/shared/room-types.js";
 
@@ -110,6 +110,34 @@ describe("ホワイトボード", () => {
   it("消しゴムが線に触れるか", () => {
     expect(hitItem(stroke("a"), 50, 5, 4)).toBe(true);
     expect(hitItem(stroke("a"), 50, 30, 4)).toBe(false);
+  });
+
+  const image = (id: string, chars = 100) => ({ id, page: 0, kind: "image" as const, x: 10, y: 20, w: 300, h: 200, src: `data:image/png;base64,${"A".repeat(chars)}` });
+  it("画像を置き、frame で位置と大きさだけを変える", () => {
+    let b = applyWbOp(emptyBoard(), { op: "add", item: image("img") })!;
+    b = applyWbOp(b, { op: "frame", id: "img", x: 50, y: 60, w: 600, h: 400 })!;
+    expect(b.items[0]).toMatchObject({ kind: "image", x: 50, y: 60, w: 600, h: 400 });
+    expect((b.items[0] as { src: string }).src).toBe(image("img").src); // データはそのまま
+    // 画像でない物・無い物には当てない
+    b = applyWbOp(b, { op: "add", item: stroke("s") })!;
+    expect(applyWbOp(b, { op: "frame", id: "s", x: 0, y: 0, w: 100, h: 100 })).toBeNull();
+    expect(applyWbOp(b, { op: "frame", id: "none", x: 0, y: 0, w: 100, h: 100 })).toBeNull();
+    expect(hitItem(b.items[0], 100, 100, 0)).toBe(true);
+    expect(hitItem(b.items[0], 700, 100, 0)).toBe(false);
+  });
+  it("画像の合計の大きさに上限がある", () => {
+    let b = emptyBoard();
+    const n = Math.floor(WB_MAX_IMAGE_TOTAL / WB_MAX_IMAGE_CHARS);
+    for (let i = 0; i < n; i++) b = applyWbOp(b, { op: "add", item: image(`i${i}`, WB_MAX_IMAGE_CHARS - 30) })!;
+    expect(b.items).toHaveLength(n);
+    expect(applyWbOp(b, { op: "add", item: image("over", WB_MAX_IMAGE_CHARS - 30) })).toBeNull();
+  });
+  it("画像は png / jpeg / webp / gif の data URL だけ（SVG や外の URL は断る）", () => {
+    const ok = (src: string) => WbOpSchema.safeParse({ op: "add", item: { ...image("a"), src } }).success;
+    expect(ok("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
+    expect(ok("data:image/svg+xml;base64,PHN2Zz4=")).toBe(false);
+    expect(ok("https://example.com/a.png")).toBe(false);
+    expect(ok(`data:image/png;base64,${"A".repeat(WB_MAX_IMAGE_CHARS)}`)).toBe(false);
   });
 });
 
@@ -340,6 +368,13 @@ describe("リフレクションのルーム", () => {
     s.send({ t: "wb", op: { op: "remove", ids: ["x1"] } });
     const got = await t.next("wb");
     expect(got.op).toEqual({ op: "remove", ids: ["x1"] });
+
+    // 画像: 置く → 動かす（frame）が届く
+    const img: WbOp = { op: "add", item: { id: "p1", page: 0, kind: "image", x: 0, y: 0, w: 200, h: 100, src: "data:image/png;base64,iVBORw0KGgo=" } };
+    s.send({ t: "wb", op: img });
+    expect((await t.next("wb")).op).toEqual(img);
+    s.send({ t: "wb", op: { op: "frame", id: "p1", x: 30, y: 40, w: 400, h: 200 } });
+    expect((await t.next("wb")).op).toEqual({ op: "frame", id: "p1", x: 30, y: 40, w: 400, h: 200 });
   });
 
   it("管理者が入ると、講師と生徒に管理者として見える", async () => {

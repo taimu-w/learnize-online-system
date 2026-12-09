@@ -165,6 +165,8 @@ export class LessonRoom implements Space {
         return;
       }
       case "wb-draft":
+        // 画像は途中の形を送らない（データが大きいため。動かし終わったら frame で送る）
+        if (msg.item?.kind === "image") return;
         this.broadcast({ t: "wb-draft", from: c.id, item: msg.item }, c);
         return;
       case "wb-goto":

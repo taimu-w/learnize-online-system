@@ -71,6 +71,22 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
     return () => clearInterval(t);
   }, []);
 
+  // ホワイトボードを画面いっぱいに大きく出す（ビデオ・ボタンを隠す）。元の表示も残す
+  const [boardLarge, setBoardLarge] = useState(false);
+  const [largeVideos, setLargeVideos] = useState(true);
+  useEffect(() => {
+    if (mode !== "board") setBoardLarge(false);
+  }, [mode]);
+  // 大きく表示をやめたら、ブラウザの全画面もやめる
+  useEffect(() => {
+    if (!boardLarge && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  }, [boardLarge]);
+  const canFullscreen = typeof document !== "undefined" && !!document.documentElement.requestFullscreen;
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void document.documentElement.requestFullscreen().catch(() => undefined);
+  };
+
   const leave = () => {
     if (!confirm("ルームから退室しますか？")) return;
     onEnd("ルームから退室しました");
@@ -173,8 +189,33 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
           </div>
           <div className="relative min-h-0 flex-1">
             {mode === "board" && (
-              <div className="h-full text-slate-900">
-                <Whiteboard
+              // 大きく表示のときは、同じボードを画面いっぱいに広げる（道具や「戻す」の記録をそのまま使うため、作り直さない）
+              <div className={boardLarge ? "fixed inset-0 z-40 flex flex-col gap-1 bg-slate-100 p-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] text-slate-900" : "flex h-full flex-col text-slate-900"}>
+                {boardLarge && (
+                  <div className="flex items-center gap-1.5 px-1 text-xs">
+                    <span className="min-w-0 flex-1 truncate font-semibold text-slate-700">
+                      {info ? `${jstHHMM(info.startAt)}〜${jstHHMM(info.endAt)} ${info.subjectName}` : "ホワイトボード"}
+                      {timeLabel && <span className="ml-2 font-normal text-slate-500">{timeLabel}</span>}
+                    </span>
+                    {status !== "open" && <span className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-white">{status === "reconnecting" ? "つなぎ直しています…" : "接続中…"}</span>}
+                    <button type="button" onClick={toggleMic} className={`shrink-0 rounded-full px-2.5 py-1 font-semibold ${mic ? "bg-white ring-1 ring-slate-300" : "bg-red-600 text-white"}`}>
+                      {mic ? "🎙️ マイク" : "🔇 ミュート中"}
+                    </button>
+                    <button type="button" onClick={() => setLargeVideos(!largeVideos)} className="shrink-0 rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-300">
+                      {largeVideos ? "ビデオを隠す" : "ビデオを出す"}
+                    </button>
+                    {canFullscreen && (
+                      <button type="button" onClick={toggleFullscreen} className="hidden shrink-0 rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-300 sm:block" title="ブラウザの枠も隠す（Esc で戻る）">
+                        全画面
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setBoardLarge(false)} className="shrink-0 rounded-full bg-slate-800 px-2.5 py-1 font-semibold text-white">
+                      ↙ 元の表示{unread > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5">チャット {unread}</span>}
+                    </button>
+                  </div>
+                )}
+                <div className="relative min-h-0 flex-1">
+                  <Whiteboard
                   board={board}
                   page={Math.min(page, board.pages - 1)}
                   onPage={setPage}
@@ -184,7 +225,19 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
                   selfId={selfId || "me"}
                   canLead={role !== "STUDENT"}
                   onLead={(p) => socketRef.current?.send({ t: "wb-goto", page: p })}
-                />
+                  large={boardLarge}
+                  onToggleLarge={() => setBoardLarge(true)}
+                  />
+                  {/* 大きく表示のときのビデオ（右下に小さく） */}
+                  {boardLarge && largeVideos && (
+                    <div className="pointer-events-none absolute bottom-2 right-2 z-20 flex w-28 flex-col gap-1 sm:w-36">
+                      {tiles.map((t) => (
+                        <VideoTile key={t.peer.id} stream={t.camStream} name={t.peer.name} role={t.peer.role} cam={t.peer.media.cam} mic={t.peer.media.mic} state={t.state} speaking={speaking.has(t.peer.id)} className="aspect-video w-full shadow-lg" />
+                      ))}
+                      <VideoTile stream={localStream} name={myName} role={role} cam={cam} mic={mic} self speaking={speaking.has("self")} className="aspect-video w-full shadow-lg" />
+                    </div>
+                  )}
+                </div>
               </div>
             )}
             {mode === "video" && videoGrid(true)}

@@ -9,7 +9,7 @@ export const newId = (prefix: string) => `${prefix.slice(0, 8)}-${Date.now().toS
 
 /** 線・図形を canvas に描く（文字は HTML で重ねるので描かない） */
 export function drawItem(ctx: CanvasRenderingContext2D, item: WbItem) {
-  if (item.kind === "text") return; // 文字は HTML で重ねる（数式を KaTeX で出すため）
+  if (item.kind === "text" || item.kind === "image") return; // 文字・画像は HTML で重ねる（数式は KaTeX で出すため）
   ctx.save();
   ctx.strokeStyle = item.color;
   ctx.fillStyle = item.color;
@@ -72,6 +72,7 @@ export function moveItem(item: WbItem, dx: number, dy: number): WbItem {
     case "shape":
       return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
     case "text":
+    case "image":
       return { ...item, x: item.x + dx, y: item.y + dy };
   }
 }
