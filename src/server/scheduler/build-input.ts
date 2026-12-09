@@ -4,6 +4,7 @@
 import type { Db } from "../db.js";
 import { weekContext } from "../submission/context.js";
 import { MINUTE_MS, overlaps, toJst } from "../../shared/time.js";
+import { specialBusyOfWeek } from "./special-busy.js";
 import type { ExistingLesson, SchedulerInput, SchedulerStudent, SchedulerTeacher } from "../../scheduler/index.js";
 
 export type ExcludedReason = "NOT_SUBMITTED" | "OFF" | "OFF_BY_ADMIN";
@@ -15,6 +16,7 @@ export type ExcludedReason = "NOT_SUBMITTED" | "OFF" | "OFF_BY_ADMIN";
  * - 生徒: 予定を提出した生徒。「今週は休み」・管理者が今週休みにした・未提出の生徒は対象外（excluded に入れる）
  * - 教科: 自動調整の対象の教科で、担当講師がいて、希望回数を出したもの
  * - すでにある授業: 取消以外で、「仮」のリフレクション（自動調整で作り直すもの）を除いたもの
+ * - 特別授業（取消以外）の講師・生徒は、その時間に重なる枠を使わない（Q47 案B。欠席の連絡をした生徒はふさがない）
  */
 export async function buildSchedulerInput(db: Db, weekStart: string) {
   const ctx = await weekContext(db, weekStart);
@@ -42,6 +44,17 @@ export async function buildSchedulerInput(db: Db, weekStart: string) {
 
   const offIds = new Set((await db.weekOff.findMany({ where: { weekId } })).map((o) => o.userId));
 
+  // 特別授業でふさがっている枠（人ごと）
+  const slotMs = ctx.settings.slotMinutes * MINUTE_MS;
+  const specialBlocked = new Set<string>();
+  for (const sp of await specialBusyOfWeek(db, weekStart)) {
+    for (const s of ctx.slots) {
+      if (!overlaps(s.startAt, Date.parse(s.startAt) + slotMs, sp.startAt, sp.endAt)) continue;
+      for (const userId of [sp.teacherId, ...sp.studentIds]) specialBlocked.add(`${userId}|${s.startAt}`);
+    }
+  }
+  const free = (userId: string, slotId: string) => !specialBlocked.has(`${userId}|${slotId}`);
+
   const teacherSubs = await db.teacherSubmission.findMany({
     where: { weekId, submittedAt: { not: null } },
     include: { slots: { include: { students: true } } },
@@ -51,7 +64,7 @@ export async function buildSchedulerInput(db: Db, weekStart: string) {
     .filter((t) => !offIds.has(t.teacherId))
     .map((t) => ({
       id: t.teacherId,
-      slots: t.slots.map((s) => ({
+      slots: t.slots.filter((s) => free(t.teacherId, s.startAt.toISOString())).map((s) => ({
         slotId: s.startAt.toISOString(),
         preferred: s.preference === "PREFERRED",
         studentFilter: s.studentFilter,
@@ -77,7 +90,7 @@ export async function buildSchedulerInput(db: Db, weekStart: string) {
       const mine = assignments.filter((a) => a.studentId === id);
       students.push({
         id,
-        availableSlotIds: sub.slots.map((s) => s.startAt.toISOString()),
+        availableSlotIds: sub.slots.map((s) => s.startAt.toISOString()).filter((slotId) => free(id, slotId)),
         requests: sub.requests
           .map((r) => ({
             subjectId: r.subjectId,
@@ -97,7 +110,6 @@ export async function buildSchedulerInput(db: Db, weekStart: string) {
     },
   });
   // 枠の時間にそろっていない授業（塾長が自由な時間帯で入れたもの）は、重なる枠をすべてふさぐ
-  const slotMs = ctx.settings.slotMinutes * MINUTE_MS;
   const existing: ExistingLesson[] = lessons.map((l) => {
     const blockSlotIds = ctx.slots
       .filter((s) => overlaps(s.startAt, Date.parse(s.startAt) + slotMs, l.startAt, l.endAt))

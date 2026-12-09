@@ -187,3 +187,28 @@ describe("振り返りを見られる人", () => {
     expect((await app.inject({ method: "GET", url: "/api/reflections" })).statusCode).toBe(401);
   });
 });
+
+describe("振り返りの一覧の続き（もっと見る）", () => {
+  it("同じ時刻に始まる授業がページの境目にかかっても、抜けずにすべて出る", async () => {
+    // いまある終わった授業: 月曜18時の2件（l1・l3）。その前に1日1件ずつ27件、さらにその前に同じ時刻の2件を足す（合計31件）
+    const math = ids.math;
+    const t = await db.user.findUniqueOrThrow({ where: { loginCode: "101" } });
+    const t2u = await db.user.findUniqueOrThrow({ where: { loginCode: "102" } });
+    const mk = (startAt: Date, studentId: string, teacherId: string) =>
+      db.lesson.create({ data: { startAt, endAt: new Date(startAt.getTime() + 30 * 60_000), studentId, subjectId: math, teacherId, status: "CONFIRMED" } });
+    for (let i = 1; i <= 27; i++) await mk(new Date(MON18.getTime() - i * 86_400_000), ids.s1, t.id);
+    const pairAt = new Date(MON18.getTime() - 28 * 86_400_000);
+    await mk(pairAt, ids.s1, t.id);
+    await mk(pairAt, ids.s2, t2u.id);
+
+    const seen: string[] = [];
+    let page = await list(admin, "?admin=1");
+    seen.push(...page.items.map((i) => i.lessonId));
+    while (page.nextBefore) {
+      page = await list(admin, `?admin=1&before=${encodeURIComponent(page.nextBefore)}`);
+      seen.push(...page.items.map((i) => i.lessonId));
+    }
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen.length).toBe(31);
+  });
+});

@@ -78,21 +78,27 @@ export async function listReflections(db: Db, viewer: Viewer, now: Date, q: Refl
   }
   if (q.subjectId) where.subjectId = q.subjectId;
 
-  const lessons = await db.lesson.findMany({
-    where,
-    include: {
-      subject: true,
-      student: true,
-      teacher: true,
-      studentReflection: true,
-      teacherReflection: { include: { teacher: true } },
-      attendance: true,
-      roomVisits: { select: { role: true, enteredAt: true, leftAt: true } },
-    },
-    orderBy: { startAt: "desc" },
-    take: PAGE_SIZE + 1,
-  });
-  const page = lessons.slice(0, PAGE_SIZE);
+  const include = {
+    subject: true,
+    student: true,
+    teacher: true,
+    studentReflection: true,
+    teacherReflection: { include: { teacher: true } },
+    attendance: true,
+    roomVisits: { select: { role: true, enteredAt: true, leftAt: true } },
+  } as const;
+  const orderBy = [{ startAt: "desc" }, { id: "asc" }] as const satisfies Prisma.LessonOrderByWithRelationInput[];
+  const lessons = await db.lesson.findMany({ where, include, orderBy: [...orderBy], take: PAGE_SIZE + 1 });
+  let page = lessons.slice(0, PAGE_SIZE);
+  let hasMore = lessons.length > PAGE_SIZE;
+  // 続きは「最後の授業の開始より前」から読むので、同じ時刻に始まる授業（部屋が2つ以上）が
+  // ページの境目で分かれると、残りが抜けてしまう。境目の時刻の授業は、このページにすべて入れる
+  if (hasMore && lessons[PAGE_SIZE]!.startAt.getTime() === page[page.length - 1]!.startAt.getTime()) {
+    const boundary = page[page.length - 1]!.startAt;
+    const sameTime = await db.lesson.findMany({ where: { AND: [where, { startAt: boundary }] }, include, orderBy: [...orderBy] });
+    page = [...page.filter((l) => l.startAt.getTime() !== boundary.getTime()), ...sameTime];
+    hasMore = (await db.lesson.count({ where: { AND: [where, { startAt: { lt: boundary } }] } })) > 0;
+  }
   // 前の授業が延びたかを見る（実際の開始の決め方。room-times.ts）
   const prevs = page.length
     ? await lessonsBefore(db, [...new Set(page.map((l) => l.teacherId))], page[page.length - 1]!.startAt, page[0]!.startAt)
@@ -110,7 +116,7 @@ export async function listReflections(db: Db, viewer: Viewer, now: Date, q: Refl
   }));
   return {
     items,
-    nextBefore: lessons.length > PAGE_SIZE ? page[page.length - 1]!.startAt.toISOString() : null,
+    nextBefore: hasMore ? page[page.length - 1]!.startAt.toISOString() : null,
     students,
     subjects,
   };
