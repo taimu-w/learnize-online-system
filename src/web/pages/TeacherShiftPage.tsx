@@ -8,18 +8,16 @@ import { formatDateTime, formatWeek } from "../format";
 import { cellClass, SlotGrid } from "../SlotGrid";
 import { Button, Card, Notice, SmallButton } from "../ui";
 import type {
-  Preference,
   StudentFilterKind,
   TeacherMessageInput,
   TeacherSlotInput,
   TeacherSubmissionView,
 } from "../../shared/submission-types";
 
-type Mode = Preference | "CLEAR" | "FILTER";
+/** TAP＝タップするごとに 可能 → 希望 → 取り消し と切り替える。FILTER＝生徒指定の欄を開く */
+type Mode = "TAP" | "FILTER";
 const MODES: { mode: Mode; label: string }[] = [
-  { mode: "AVAILABLE", label: "可能" },
-  { mode: "PREFERRED", label: "希望" },
-  { mode: "CLEAR", label: "消す" },
+  { mode: "TAP", label: "可能・希望を入れる" },
   { mode: "FILTER", label: "生徒指定" },
 ];
 const FILTER_LABEL: Record<StudentFilterKind, string> = { ALL: "全員OK", ONLY: "この生徒のみ", EXCEPT: "この生徒以外" };
@@ -30,7 +28,7 @@ export function TeacherShiftPage() {
   const [slots, setSlots] = useState<Map<string, TeacherSlotInput>>(new Map());
   const [messages, setMessages] = useState<TeacherMessageInput[]>([]);
   const [messageToAdmin, setMessageToAdmin] = useState("");
-  const [mode, setMode] = useState<Mode>("AVAILABLE");
+  const [mode, setMode] = useState<Mode>("TAP");
   const [filterTarget, setFilterTarget] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,11 +55,17 @@ export function TeacherShiftPage() {
     if (!editable) return;
     const next = new Map(slots);
     const cur = next.get(startAt);
-    if (mode === "CLEAR") next.delete(startAt);
-    else if (mode === "FILTER") {
+    if (mode === "FILTER") {
       if (cur) setFilterTarget(startAt);
       return;
-    } else next.set(startAt, { startAt, preference: mode, studentFilter: cur?.studentFilter ?? "ALL", studentIds: cur?.studentIds ?? [] });
+    }
+    // 空 → 可能 → 希望 → 取り消し（空）の順に切り替える。生徒指定は可能・希望の間は引き継ぐ
+    if (!cur) next.set(startAt, { startAt, preference: "AVAILABLE", studentFilter: "ALL", studentIds: [] });
+    else if (cur.preference === "AVAILABLE") next.set(startAt, { ...cur, preference: "PREFERRED" });
+    else {
+      next.delete(startAt);
+      if (filterTarget === startAt) setFilterTarget(null);
+    }
     setSlots(next);
   }
 
@@ -130,7 +134,7 @@ export function TeacherShiftPage() {
         <Card>
           {editable && (
             <>
-              <div className="mb-2 grid grid-cols-4 gap-1">
+              <div className="mb-2 grid grid-cols-2 gap-1">
                 {MODES.map((m) => (
                   <SmallButton key={m.mode} variant={mode === m.mode ? "primary" : "secondary"} onClick={() => { setMode(m.mode); setFilterTarget(null); }}>
                     {m.label}
@@ -140,7 +144,7 @@ export function TeacherShiftPage() {
               <p className="mb-2 text-xs text-slate-500">
                 {mode === "FILTER"
                   ? "生徒を指定したい枠（可能・希望のマス）をタップしてください。"
-                  : "選んだ種類で、マスをタップして入れてください。「希望」は生徒には見えません。"}
+                  : "マスをタップするごとに「可能」→「希望」→ 取り消し と切り替わります。「希望」は生徒には見えません。"}
               </p>
             </>
           )}
