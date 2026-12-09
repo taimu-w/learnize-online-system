@@ -7,6 +7,7 @@ import { weekContext } from "../submission/context.js";
 import { fullName } from "../../shared/names.js";
 import { getOrCreateWeek, weekKey } from "../admin/weeks.js";
 import { buildSchedulerInput } from "../scheduler/build-input.js";
+import { specialBusyOfWeek } from "../scheduler/special-busy.js";
 import { autoSchedule } from "../../scheduler/index.js";
 import type {
   BoardLesson,
@@ -44,7 +45,7 @@ const endOf = (start: Date, slotMinutes: number) => new Date(start.getTime() + s
 async function loadWeek(db: Db, weekStart: string) {
   const wc = await weekContext(db, weekStart);
   const weekId = wc.week?.id ?? "";
-  const [teachers, students, subjects, assignments, tSubs, sSubs, offs, lessons] = await Promise.all([
+  const [teachers, students, subjects, assignments, tSubs, sSubs, offs, lessons, specials] = await Promise.all([
     db.user.findMany({ where: { role: "TEACHER" }, orderBy: { loginCode: "asc" } }),
     db.user.findMany({ where: { role: "STUDENT" }, orderBy: { loginCode: "asc" } }),
     db.subject.findMany({ orderBy: SUBJECT_ORDER }),
@@ -53,15 +54,17 @@ async function loadWeek(db: Db, weekStart: string) {
     db.studentSubmission.findMany({ where: { weekId }, include: { slots: true, requests: true } }),
     db.weekOff.findMany({ where: { weekId } }),
     db.lesson.findMany({ where: { weekId }, orderBy: [{ startAt: "asc" }] }),
+    specialBusyOfWeek(db, weekStart),
   ]);
-  return { wc, weekId, teachers, students, subjects, assignments, tSubs, sSubs, offIds: new Set(offs.map((o) => o.userId)), lessons };
+  return { wc, weekId, teachers, students, subjects, assignments, tSubs, sSubs, offIds: new Set(offs.map((o) => o.userId)), lessons, specials };
 }
 type WeekData = Awaited<ReturnType<typeof loadWeek>>;
 
 /**
  * 管理者が手で入れる授業を確かめる。時間帯は枠にとらわれず自由に決められる（重なりは時間帯で調べる）。
  * 保存を止める: 時間帯の形（終わりが開始より後・同じ日・この週）、講師・生徒の重複、部屋数、同じ日に同じ教科2回、担当でない講師、週の上限
- * 警告だけ: 枠の時間と違う、講師・生徒が提出していない時間、希望回数より多い、講師の生徒指定に反する
+ * 警告だけ: 枠の時間と違う、講師・生徒が提出していない時間、希望回数より多い、講師の生徒指定に反する、
+ *   講師・生徒が特別授業と重なる（Q47 案B）
  */
 function checkDraft(d: WeekData, draft: LessonDraft, excludeId?: string): LessonCheck {
   const errors: string[] = [];
@@ -113,6 +116,10 @@ function checkDraft(d: WeekData, draft: LessonDraft, excludeId?: string): Lesson
     })
   )
     warnings.push("講師の生徒指定（この生徒のみ／この生徒以外）に合いません");
+  for (const sp of d.specials.filter((x) => overlaps(x.startAt, x.endAt, start, end))) {
+    if (sp.teacherId === draft.teacherId) warnings.push(`講師はこの時間に特別授業「${sp.title}」があります`);
+    if (sp.studentIds.includes(draft.studentId)) warnings.push(`生徒はこの時間に特別授業「${sp.title}」があります`);
+  }
   const sSub = d.sSubs.find((x) => x.studentId === draft.studentId);
   if (d.offIds.has(draft.studentId)) warnings.push("生徒は今週休み（管理者の設定）です");
   else if (!sSub?.submittedAt) warnings.push("生徒は予定を提出していません");
