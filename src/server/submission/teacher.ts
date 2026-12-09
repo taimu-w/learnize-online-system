@@ -89,15 +89,21 @@ export async function getTeacherSubmission(db: Db, teacherId: string, weekStart:
     slots: ctx.slots,
     students,
     current: {
+      // 提出した後で担当から外れた生徒は、生徒指定とメッセージの宛先から外す（画面に出ない生徒が残ると、外せずに出し直せない）
       slots: (sub?.slots ?? [])
         .filter((s) => ctx.slotSet.has(s.startAt.toISOString()))
-        .map((s) => ({
-          startAt: s.startAt.toISOString(),
-          preference: s.preference,
-          studentFilter: s.studentFilter,
-          studentIds: s.students.map((x) => x.studentId),
-        })),
-      messages: (sub?.messages ?? []).map((m) => ({ body: m.body, studentIds: m.targets.map((t) => t.studentId) })),
+        .map((s) => {
+          const ids = s.students.map((x) => x.studentId).filter((id) => studentIds.has(id));
+          // 「この生徒以外」で指定した生徒が全員外れたら、「全員OK」と同じ
+          const filter = s.studentFilter === "EXCEPT" && ids.length === 0 ? "ALL" : s.studentFilter;
+          return { startAt: s.startAt.toISOString(), preference: s.preference, studentFilter: filter, studentIds: filter === "ALL" ? [] : ids };
+        }),
+      messages: (sub?.messages ?? []).flatMap((m) => {
+        const ids = m.targets.map((t) => t.studentId).filter((id) => studentIds.has(id));
+        // 宛先の生徒が全員外れたメッセージは出さない（宛先なし＝担当生徒全員になってしまうため）
+        if (m.targets.length > 0 && ids.length === 0) return [];
+        return [{ body: m.body, studentIds: ids }];
+      }),
       messageToAdmin: sub?.messageToAdmin ?? "",
     },
     previousSlots,
