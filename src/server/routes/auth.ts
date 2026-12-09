@@ -9,11 +9,12 @@ import { deleteSession, SESSION_COOKIE, SESSION_TTL_MS } from "../auth/session.j
 import type { ApiError, MeResponse } from "../../shared/api.js";
 import type { User } from "../../generated/prisma/client.js";
 
-export function toMe(user: User): MeResponse {
+export function toMe(user: User, mailConfigured: boolean): MeResponse {
   return {
     id: user.id,
     role: user.role,
     isAdmin: canAdmin(user),
+    needsEmail: user.role !== "ADMIN" && !user.email && mailConfigured,
     loginCode: user.loginCode,
     familyName: user.familyName,
     givenName: user.givenName,
@@ -64,7 +65,7 @@ export const authRoutes =
           secure: ctx.secureCookie,
           maxAge: Math.floor(SESSION_TTL_MS / 1000),
         });
-        return reply.send(toMe(result.user));
+        return reply.send(toMe(result.user, ctx.mailConfigured));
       }
       const body: ApiError = { error: result.error, message: ERROR_MESSAGES[result.error] ?? "エラー" };
       if (result.error === "LOCKED") body.lockedUntil = result.lockedUntil.toISOString();
@@ -94,6 +95,6 @@ export const authRoutes =
       if (!req.currentUser) {
         return reply.code(401).send({ error: "UNAUTHORIZED", message: "ログインしてください" });
       }
-      return reply.send(toMe(req.currentUser));
+      return reply.send(toMe(req.currentUser, ctx.mailConfigured));
     });
   };

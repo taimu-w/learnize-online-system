@@ -9,6 +9,11 @@ export interface MeResponse {
   role: Role;
   /** 管理画面を使えるか（管理者権限のある講師、またはシステム管理者） */
   isAdmin: boolean;
+  /**
+   * メールアドレスの登録がまだで、最初にメール認証の画面を出すか（生徒・講師）。
+   * メールを送れない（Gmail 未設定）ときは確かめられないので false
+   */
+  needsEmail: boolean;
   loginCode: string;
   familyName: string;
   givenName: string;

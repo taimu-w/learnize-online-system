@@ -36,9 +36,14 @@ function UserForm({
     ["givenName", "名"],
     ["familyNameKana", "ふりがな（みょうじ）"],
     ["givenNameKana", "ふりがな（なまえ）"],
-    ["email", "メールアドレス"],
-    ["birthDate", "生年月日（空なら本人が初回登録で入れる）"],
-    ...(role === "STUDENT"
+    // 新しく追加するときは名前・ふりがな・IDだけ。生年月日とメールアドレスは本人が初回ログインで登録する
+    ...(isNew
+      ? []
+      : ([
+          ["email", "メールアドレス（空なら本人が次のログインで登録する）"],
+          ["birthDate", "生年月日（空なら本人が初回登録で入れる）"],
+        ] as [TextKey, string][])),
+    ...(role === "STUDENT" && !isNew
       ? ([
           ["track", "文理選択"],
           ["school", "学校"],
@@ -76,6 +81,11 @@ function UserForm({
           </label>
         ))}
       </div>
+      {isNew && (
+        <p className="text-xs text-slate-500">
+          登録したら、本人にIDを伝えてください。本人が初回ログインで、ひらがなの名前を確かめて生年月日を登録し、続けてメールアドレスを確認コードで登録します。{role === "STUDENT" ? "学校・学年などは、あとで「編集」か本人のマイページで入れられます。" : ""}
+        </p>
+      )}
       {role === "TEACHER" && (
         <label className="flex items-start gap-2 text-sm">
           <input
@@ -168,7 +178,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
       </div>
       {role === "STUDENT" && (
         <p className="mb-3 text-xs text-slate-500">
-          新しく入塾した生徒は「＋ 生徒を1人登録」から登録します（CSV取り込みは旧システムからの移行用です）。IDには今の最大の番号の次が入ります（変えても構いません）。
+          新しく入塾した生徒は「＋ 生徒を1人登録」から登録します（名前・ふりがな・IDだけ。CSV取り込みはシステム管理者が使う移行用です）。IDには今の最大の番号の次が入ります（変えても構いません）。
         </p>
       )}
       {role === "TEACHER" && (
@@ -262,7 +272,7 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
           {users.length === 0 && (
             <tr>
               <td colSpan={8} className="py-4 text-center text-slate-400">
-                まだ登録されていません。「CSV取り込み」から取り込めます
+                まだ登録されていません。「＋ {label}を1人登録」から登録できます
               </td>
             </tr>
           )}
