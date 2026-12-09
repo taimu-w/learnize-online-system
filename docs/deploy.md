@@ -61,8 +61,8 @@ Supabase も Render も同じ PostgreSQL なので、**データベースごと�
 
 | 環境変数 | 内容 |
 | --- | --- |
-| `ADMIN_LOGIN_CODE` | 管理アカウントのログインコード（4桁の数字）。授業はしない。管理者は「管理者権限を持つ講師」 |
-| `ADMIN_INITIAL_PASSWORD` | 管理アカウントの最初のパスワード（初回の起動で使う。ログイン後に変更） |
+| `ADMIN_LOGIN_CODE` | システム管理者のログインコード（4桁の数字）。授業はしない。管理者は「管理者権限を持つ講師」 |
+| `ADMIN_INITIAL_PASSWORD` | システム管理者の最初のパスワード（初回の起動で使う。ログイン後に変更） |
 | `GMAIL_USER` | 塾用の Gmail アドレス（後で入れてもよい） |
 | `GMAIL_APP_PASSWORD` | Gmail のアプリパスワード（有料プランなら SMTP が使える。Gmail API の値があればそちらを使う） |
 | `APP_URL` | アプリのURL（Render が付ける `https://〜.onrender.com`。メールに載せる） |
@@ -139,8 +139,8 @@ Render の learnize-online-system →「Environment」に次の4つを入れて�
 
 ## 公開後に確かめること
 
-- 4桁の管理アカウントでログインできる（`ADMIN_LOGIN_CODE` と `ADMIN_INITIAL_PASSWORD`）
-- 管理アカウントのパスワードを変える画面は作らない。変えるときは開発者が `npm run admin:set-password` で再設定する（README）。それまでは `ADMIN_INITIAL_PASSWORD` の値がパスワード
+- 4桁のシステム管理者でログインできる（`ADMIN_LOGIN_CODE` と `ADMIN_INITIAL_PASSWORD`）
+- システム管理者のパスワードを変える画面は作らない。変えるときは開発者が `npm run admin:set-password` で再設定する（README）。それまでは `ADMIN_INITIAL_PASSWORD` の値がパスワード
 - 「CSV取り込み」で旧システムの生徒・講師を入れる → 「生徒・講師の一覧」で管理者にする講師の「編集」→「管理者権限」 → 「担当講師」を設定 → 「曜日・時間・締め切り」で塾長（管理者のトップ）を選ぶ
 - 管理者の講師は、自分の講師のコードと生年月日でログインし、メニューの「管理画面」から管理できる
 - 「通知の記録」の「テストメールを送る」で、メールが届くこと

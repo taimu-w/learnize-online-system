@@ -3,6 +3,7 @@
  */
 import { useEffect, useState } from "react";
 import { api } from "../../api";
+import { useAuth } from "../../auth";
 import { formatDateTime } from "../../format";
 import { Card, Notice, SmallButton } from "../../ui";
 import type { NotificationsView } from "../../../shared/notification-types";
@@ -36,6 +37,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 
 /** 管理者: 通知（メール・LINE）の記録 */
 export function NotificationsPage() {
+  const { me } = useAuth();
   const [v, setV] = useState<NotificationsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export function NotificationsPage() {
           {"メールの送信が設定されていません。通知は下に記録されますが、実際には送られていません。\n塾用の Gmail の値（GMAIL_USER・GMAIL_CLIENT_ID・GMAIL_CLIENT_SECRET・GMAIL_REFRESH_TOKEN）を、サーバーの環境変数に設定すると送られるようになります（手順は docs/deploy.md）。"}
         </Notice>
       )}
-      {v.mailConfigured && (
+      {v.mailConfigured && me?.role === "ADMIN" && (
         <Card>
           <h3 className="mb-1 font-bold">メールの送信</h3>
           <p className="mb-3 text-sm text-slate-600">設定ができているか、塾長（管理者のトップ）に選んだ講師のメールアドレスにテストメールを送って確かめられます。</p>

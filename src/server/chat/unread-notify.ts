@@ -24,7 +24,7 @@ interface UnreadRow {
  */
 export async function enqueueChatUnread(db: Db, now: Date, appUrl?: string): Promise<number> {
   const s = await getSettings(db);
-  // 4桁の管理アカウントあての分は、塾長（管理者のトップの講師）のメールに送る
+  // 4桁のシステム管理者あての分は、塾長（管理者のトップの講師）のメールに送る
   const headEmail = (await getHeadAdmin(db))?.email ?? "";
   const emailBefore = new Date(now.getTime() - s.chatUnreadEmailHours * HOUR_MS);
   const rows = await db.$queryRaw<UnreadRow[]>`

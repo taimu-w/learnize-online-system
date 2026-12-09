@@ -49,7 +49,7 @@ function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** 管理者の画面: 4桁の管理アカウント、または管理者権限を持つ講師 */
+/** 管理者の画面: 4桁のシステム管理者、または管理者権限を持つ講師 */
 function RequireAdmin({ children }: { children: ReactNode }) {
   const { me, loading } = useAuth();
   if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;

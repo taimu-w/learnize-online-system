@@ -3,6 +3,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
+import { useAuth } from "../../auth";
 import { formatDateTime } from "../../format";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import { LineLinkCard } from "../LineLinkCard";
@@ -11,6 +12,7 @@ import type { SettingsDto } from "../../../shared/admin-types";
 
 /** 管理者: LINE 公式アカウントの設定、自分の連携、生徒・講師の連携の状況 */
 export function LineAdminPage() {
+  const { me } = useAuth();
   const [v, setV] = useState<AdminLineView | null>(null);
   const [settings, setSettings] = useState<SettingsDto | null>(null);
   const [url, setUrl] = useState("");
@@ -39,6 +41,8 @@ export function LineAdminPage() {
     load();
   };
 
+  // 設定の確認はシステム管理者（4桁）だけ
+  const isSystemAdmin = me?.role === "ADMIN";
   if (!v || !settings) return msg ? <Notice kind="error">{msg.text}</Notice> : null;
   const linked = v.users.filter((u) => u.linked).length;
   return (
@@ -49,7 +53,7 @@ export function LineAdminPage() {
         </Notice>
       )}
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
-      {v.configured && <LineCheckCard />}
+      {v.configured && isSystemAdmin && <LineCheckCard />}
       <Card>
         <h3 className="mb-1 font-bold">友だち追加のURL</h3>
         <p className="mb-3 text-sm text-slate-600">

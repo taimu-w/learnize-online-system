@@ -39,7 +39,7 @@ export async function enqueue(db: Db, items: OutboxItem[], now: Date = new Date(
   if (items.length === 0) return 0;
   const ids = [...new Set(items.map((i) => i.userId).filter((x): x is string => !!x))];
   const users = new Map((await db.user.findMany({ where: { id: { in: ids } } })).map((u) => [u.id, u]));
-  // 塾長（管理者のトップに設定された講師）。LINE が未連携なら4桁の管理アカウントの LINE
+  // 塾長（管理者のトップに設定された講師）。LINE が未連携なら4桁のシステム管理者の LINE
   let head: { prefs: NotifyPrefs | null; line: string | null } = { prefs: null, line: null };
   if (items.some((i) => i.toAdmin)) {
     const s = await db.appSettings.findUnique({ where: { id: 1 }, include: { headAdmin: true } });

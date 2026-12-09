@@ -315,6 +315,11 @@ describe("LINE の設定の確認", () => {
     c = (await admin("GET", "/api/admin/line/check")).json();
     expect(c.lastOkWebhookAt > c.lastBadSignatureAt).toBe(true);
     expect((await teacher("GET", "/api/admin/line/check")).statusCode).toBe(403);
+    // 設定の確認はシステム管理者（4桁）だけ。塾長（管理者権限を持つ講師）でも 403。連携の状況は見られる
+    await db.user.update({ where: { id: ids.t1 }, data: { isAdmin: true } });
+    await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: ids.t1 } });
+    expect((await teacher("GET", "/api/admin/line")).statusCode).toBe(200);
+    expect((await teacher("GET", "/api/admin/line/check")).statusCode).toBe(403);
   });
 
   it("トークンの確認: 公式アカウントの情報が取れるか。シークレットの形も見る", async () => {

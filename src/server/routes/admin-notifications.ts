@@ -2,7 +2,7 @@
  * API（管理者）: 通知の記録の一覧と、テストの送信（/api/admin/notifications）
  */
 import type { FastifyPluginAsync } from "fastify";
-import { requireAdmin, type AppContext } from "../app.js";
+import { requireAdmin, requireSystemAdmin, type AppContext } from "../app.js";
 import { fullName } from "../../shared/names.js";
 import type { NotificationsView } from "../../shared/notification-types.js";
 import { getHeadAdmin } from "../admin/settings.js";
@@ -39,7 +39,7 @@ export const adminNotificationRoutes =
     });
 
     /** 設定の確認用: 塾長（管理者のトップに設定した講師）のメールアドレスにテストメールをすぐ送る（通知の記録には残さない） */
-    app.post("/notifications/test", async () => {
+    app.post("/notifications/test", { preHandler: requireSystemAdmin() }, async () => {
       if (!ctx.mailer.configured) throw new AppError("メールの送信が設定されていません", 400, "MAIL_NOT_CONFIGURED");
       const adminEmail = (await getHeadAdmin(ctx.db))?.email ?? "";
       if (!adminEmail) {

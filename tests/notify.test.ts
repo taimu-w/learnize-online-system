@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { adminClient, fakeClock, resetData, userClient } from "./helpers.js";
+import { adminClient, fakeClock, resetData, TEST_BIRTH, userClient } from "./helpers.js";
 import { createDb } from "../src/server/db.js";
 import { buildApp } from "../src/server/app.js";
 import { emailNotifier } from "../src/server/notify/email-notifier.js";
@@ -175,7 +175,7 @@ describe("メール: 定時の通知", () => {
 });
 
 async function setHead(email: string) {
-  const boss = await db.user.create({ data: { role: "TEACHER", loginCode: "108", isAdmin: true, familyName: "塾長", givenName: "役", email } });
+  const boss = await db.user.create({ data: { role: "TEACHER", loginCode: "108", isAdmin: true, familyName: "塾長", givenName: "役", email, birthDate: TEST_BIRTH } });
   await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: boss.id } });
 }
 
@@ -201,6 +201,11 @@ describe("テストメール", () => {
     res = await admin2("POST", "/api/admin/notifications/test", {});
     expect(res.statusCode).toBe(502);
     expect(res.json().message).toContain("送れませんでした");
+
+    // テストメールはシステム管理者（4桁）だけ。塾長（管理者権限を持つ講師）は通知の記録は見られるが送れない
+    const head = await userClient(app2, "108");
+    expect((await head("GET", "/api/admin/notifications")).statusCode).toBe(200);
+    expect((await head("POST", "/api/admin/notifications/test", {})).statusCode).toBe(403);
     await app2.close();
   });
 
