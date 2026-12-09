@@ -1,3 +1,6 @@
+/**
+ * ログインの状態（自分の情報）を画面全体で共有する（AuthProvider / useAuth）
+ */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { MeResponse } from "../shared/api";
 import { api } from "./api";
@@ -37,6 +40,10 @@ export function useAuth(): AuthState {
   return ctx;
 }
 
-export function homePath(role: MeResponse["role"]): string {
-  return role === "ADMIN" ? "/admin" : role === "TEACHER" ? "/teacher" : "/student";
+/**
+ * 役割ごとのホーム。adminPath を渡すと、管理者だけそこに戻す
+ * （例: ルームから戻るとき、管理者は「ルームの状況」へ）
+ */
+export function homePath(role: MeResponse["role"], adminPath = "/admin"): string {
+  return role === "ADMIN" ? adminPath : role === "TEACHER" ? "/teacher" : "/student";
 }

@@ -1,0 +1,255 @@
+/**
+ * リフレクションのルームの中の画面。
+ * 上の帯（時間・管理者の入室・接続）、お知らせ（前の授業が延びた・次の生徒が待っている）、
+ * 大きく出すもの（ホワイトボード・ビデオ・画面共有）、ビデオの列、チャット、下のボタン。接続は useLessonCall.ts
+ */
+import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "../auth";
+import { canShareScreen } from "../rtc/mesh";
+import { ControlButton, LESSON_REACTIONS, ReactionPicker, StreamAudio, StreamVideo, useSpeaking, VideoTile } from "../room/media-ui";
+import { Whiteboard } from "../room/Whiteboard";
+import type { LessonFlow, LessonRoomInfo } from "../../shared/realtime-types";
+import type { Role } from "../../shared/roles";
+import { personName } from "../../shared/names";
+import { jstHHMM, MINUTE_MS } from "../../shared/time";
+import { useLessonCall } from "./useLessonCall";
+import { RoomChat } from "./RoomChat";
+
+/** 残り時間の表示を直す間隔 */
+const CLOCK_TICK_MS = 15_000;
+
+/**
+ * 遅れて始まったら（前の授業が延びたなど）、終わりもその分ずらして表示する。
+ * 戻り値: 遅れ（分）、ずらした終わりの時刻、上の帯に出す残り時間
+ */
+export function callTimes(info: LessonRoomInfo | null, flow: LessonFlow | null, now: number) {
+  const delayMs = info && flow?.startedAt ? Math.max(0, new Date(flow.startedAt).getTime() - new Date(info.startAt).getTime()) : 0;
+  const delayMin = Math.floor(delayMs / MINUTE_MS);
+  const endAt = info ? new Date(info.endAt).getTime() + delayMin * MINUTE_MS : null;
+  const timeLabel = endAt === null ? "" : now < endAt ? `あと${Math.ceil((endAt - now) / MINUTE_MS)}分` : `終了時刻を${Math.floor((now - endAt) / MINUTE_MS)}分過ぎています`;
+  return { delayMin, endAt, timeLabel };
+}
+
+export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string; role: Role; initial: { mic: boolean; cam: boolean }; onEnd: (reason: string) => void }) {
+  const { me } = useAuth();
+  const myName = me ? personName({ ...me, role }) : "";
+  const {
+    socketRef,
+    status,
+    selfId,
+    peers,
+    remotes,
+    info,
+    flow,
+    board,
+    drafts,
+    page,
+    setPage,
+    chat,
+    chatOpen,
+    setChatOpen,
+    unread,
+    setUnread,
+    mic,
+    cam,
+    screen,
+    localStream,
+    mode,
+    setMode,
+    notice,
+    setNotice,
+    reactions,
+    toggleMic,
+    toggleCam,
+    toggleScreen,
+    sendOp,
+    sendDraft,
+  } = useLessonCall(lessonId, initial, onEnd);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
+    return () => clearInterval(t);
+  }, []);
+
+  const leave = () => {
+    if (!confirm("ルームから退室しますか？")) return;
+    onEnd("ルームから退室しました");
+  };
+
+  // 相手のメディア（カメラ・画面共有）
+  const tiles = peers.map((p) => {
+    const r = remotes.find((x) => x.peerId === p.id);
+    const streams = r ? [...r.streams.values()] : [];
+    const camStream = streams.find((s) => s.id !== p.media.screen) ?? null;
+    const screenStream = p.media.screen ? (r?.streams.get(p.media.screen) ?? null) : null;
+    return { peer: p, camStream, screenStream, state: r?.state };
+  });
+  const remoteScreen = tiles.find((t) => t.screenStream)?.screenStream ?? null;
+  const shownScreen = screen ?? remoteScreen;
+  const speaking = useSpeaking(useMemo(() => [{ id: "self", stream: localStream }, ...tiles.map((t) => ({ id: t.peer.id, stream: t.camStream }))], [localStream, tiles.map((t) => `${t.peer.id}:${t.camStream?.id}`).join(",")])); // eslint-disable-line react-hooks/exhaustive-deps
+  const adminInside = peers.some((p) => p.role === "ADMIN");
+
+  const { delayMin, endAt, timeLabel } = callTimes(info, flow, now);
+  const teacherHere = role === "TEACHER" || peers.some((p) => p.role === "TEACHER");
+
+  const videoGrid = (big: boolean) => (
+    <div className={big ? "grid h-full auto-rows-fr gap-2 sm:grid-cols-2" : "flex gap-2 overflow-x-auto lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden"}>
+      {tiles.map((t) => (
+        <VideoTile
+          key={t.peer.id}
+          stream={t.camStream}
+          name={t.peer.name}
+          role={t.peer.role}
+          cam={t.peer.media.cam}
+          mic={t.peer.media.mic}
+          state={t.state}
+          speaking={speaking.has(t.peer.id)}
+          className={big ? "min-h-40" : "aspect-video w-40 shrink-0 lg:w-full"}
+        />
+      ))}
+      <VideoTile stream={localStream} name={myName} role={role} cam={cam} mic={mic} self speaking={speaking.has("self")} className={big ? "min-h-40" : "aspect-video w-40 shrink-0 lg:w-full"} />
+    </div>
+  );
+
+  return (
+    <div className="flex h-[100dvh] flex-col bg-slate-900 text-white">
+      {/* 相手の音声 */}
+      {tiles.map((t) => (
+        <StreamAudio key={t.peer.id} stream={t.camStream} />
+      ))}
+
+      <header className="flex items-center gap-2 border-b border-slate-800 px-3 py-2 text-sm">
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-bold">
+            {info ? `${jstHHMM(info.startAt)}〜${jstHHMM(info.endAt)} ${info.subjectName}` : "リフレクションのルーム"}
+            {delayMin > 0 && endAt !== null && <span className="ml-1 text-xs font-normal text-amber-200">（{delayMin}分遅れて開始 → {jstHHMM(new Date(endAt).toISOString())}まで）</span>}
+          </div>
+          <div className="truncate text-xs text-slate-400">{info ? `講師 ${info.teacherName}　生徒 ${info.studentName}` : ""}</div>
+        </div>
+        {timeLabel && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${endAt !== null && now >= endAt ? "bg-amber-500/30 text-amber-100" : "bg-slate-700"}`}>{timeLabel}</span>}
+        {adminInside && <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-xs font-semibold">管理者が入室しています</span>}
+        {status !== "open" && <span className="shrink-0 rounded-full bg-amber-600 px-2 py-0.5 text-xs">{status === "reconnecting" ? "つなぎ直しています…" : "接続中…"}</span>}
+      </header>
+
+      {flow?.teacherElsewhere && !teacherHere && (
+        <div className="bg-amber-700/80 px-3 py-1.5 text-sm">
+          講師は前の授業（{jstHHMM(flow.teacherElsewhere.startAt)}〜）が延びています。もう少しお待ちください。遅れて始まった分、終わりの時刻もずらします
+        </div>
+      )}
+      {role === "TEACHER" && flow?.nextWaiting && (
+        <div className="bg-sky-800/90 px-3 py-1.5 text-sm">
+          次の授業（{jstHHMM(flow.nextWaiting.startAt)} {flow.nextWaiting.subjectName} {flow.nextWaiting.studentName}）の生徒がルームで待っています
+        </div>
+      )}
+      {notice && (
+        <div className="flex items-center gap-2 bg-sky-900/80 px-3 py-1.5 text-sm">
+          <span className="flex-1">{notice}</span>
+          <button type="button" className="text-xs text-sky-200" onClick={() => setNotice(null)}>
+            閉じる
+          </button>
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 lg:flex-row">
+        {/* 大きく出すもの */}
+        <main className="flex min-h-0 flex-1 flex-col gap-2">
+          <div className="flex gap-1 text-xs">
+            {(
+              [
+                ["board", "ホワイトボード"],
+                ["video", "ビデオ"],
+                ...(shownScreen ? [["screen", "画面共有"] as const] : []),
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={`rounded-full px-3 py-1 font-semibold ${mode === m ? "bg-white text-slate-900" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="relative min-h-0 flex-1">
+            {mode === "board" && (
+              <div className="h-full text-slate-900">
+                <Whiteboard
+                  board={board}
+                  page={Math.min(page, board.pages - 1)}
+                  onPage={setPage}
+                  onOp={sendOp}
+                  onDraft={sendDraft}
+                  drafts={drafts}
+                  selfId={selfId || "me"}
+                  canLead={role !== "STUDENT"}
+                  onLead={(p) => socketRef.current?.send({ t: "wb-goto", page: p })}
+                />
+              </div>
+            )}
+            {mode === "video" && videoGrid(true)}
+            {mode === "screen" &&
+              (shownScreen ? (
+                <div className="flex h-full flex-col">
+                  <StreamVideo stream={shownScreen} contain className="h-full w-full rounded-xl bg-black" />
+                  {screen && <p className="mt-1 text-center text-xs text-slate-400">あなたの画面を共有しています</p>}
+                </div>
+              ) : (
+                <p className="p-8 text-center text-slate-400">画面共有はありません</p>
+              ))}
+          </div>
+        </main>
+
+        {/* ビデオの列（ビデオを大きく出していないとき） */}
+        {mode !== "video" && <aside className="shrink-0 lg:w-56">{videoGrid(false)}</aside>}
+
+        {/* チャット */}
+        {chatOpen && (
+          <RoomChat
+            messages={chat}
+            onSend={(body) => socketRef.current?.send({ t: "chat", body })}
+            onClose={() => setChatOpen(false)}
+          />
+        )}
+      </div>
+
+      {/* リアクション */}
+      <div className="pointer-events-none fixed bottom-24 left-4 z-30 flex flex-col gap-1">
+        {reactions.map((r) => (
+          <span key={r.id} className="animate-bounce rounded-full bg-slate-800/90 px-3 py-1 text-sm">
+            <span className="text-2xl">{r.emoji}</span> {r.name}
+          </span>
+        ))}
+      </div>
+
+      <footer className="flex items-center justify-center gap-1.5 border-t border-slate-800 px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        <ControlButton on={mic} onClick={toggleMic} label={mic ? "マイク" : "ミュート中"}>
+          {mic ? "🎙️" : "🔇"}
+        </ControlButton>
+        <ControlButton on={cam} onClick={() => void toggleCam()} label={cam ? "カメラ" : "カメラ オフ"}>
+          {cam ? "📷" : "🚫"}
+        </ControlButton>
+        {role === "TEACHER" && canShareScreen() && (
+          <ControlButton on={!!screen} onClick={() => void toggleScreen()} label={screen ? "共有をやめる" : "画面共有"}>
+            🖥️
+          </ControlButton>
+        )}
+        <ControlButton
+          on={chatOpen}
+          onClick={() => {
+            setChatOpen(!chatOpen);
+            setUnread(0);
+          }}
+          label="チャット"
+          badge={chatOpen ? 0 : unread}
+        >
+          💬
+        </ControlButton>
+        <ReactionPicker emojis={LESSON_REACTIONS} onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
+        <ControlButton danger onClick={leave} label="退室">
+          🚪
+        </ControlButton>
+      </footer>
+    </div>
+  );
+}

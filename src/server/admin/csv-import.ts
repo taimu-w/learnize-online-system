@@ -1,3 +1,6 @@
+/**
+ * 管理者の管理画面: 旧システムのCSV（生徒・講師）の取り込み。確かめてから取り込む（プレビュー → 確定）
+ */
 import { parse } from "csv-parse/sync";
 import type { Db } from "../db.js";
 import type { CsvImportResult, CsvKind, CsvPreviewRow, UserInput } from "../../shared/admin-types.js";
@@ -5,8 +8,9 @@ import { normalizeInput, upsertUser, validateUserInput } from "./users.js";
 
 /**
  * 旧システムのCSVの列（1行目は見出し、2行目以降がデータ）
- * 生徒: A ID / B 姓 / C 名 / D ふりがな(みょうじ) / E ふりがな(なまえ) / F メール / G 文理 / H 学校 / I 学年
- * 講師: A ID / B メール / C 姓 / D 名 / E ふりがな(みょうじ) / F ふりがな(なまえ)
+ * 生徒: A ID / B 姓 / C 名 / D ふりがな(みょうじ) / E ふりがな(なまえ) / F メール / G 文理 / H 学校 / I 学年 / J 生年月日
+ * 講師: A ID / B メール / C 姓 / D 名 / E ふりがな(みょうじ) / F ふりがな(なまえ) / G 生年月日
+ * 生年月日は旧システムに無いので最後の列に足す（任意）。空なら本人が初回登録で入れる。入っていれば初回登録なしでログインできる
  */
 function rowToInput(kind: CsvKind, r: string[]): UserInput {
   const c = (i: number) => r[i] ?? "";
@@ -21,6 +25,7 @@ function rowToInput(kind: CsvKind, r: string[]): UserInput {
       track: c(6),
       school: c(7),
       grade: c(8),
+      birthDate: c(9),
     };
   }
   return {
@@ -30,6 +35,7 @@ function rowToInput(kind: CsvKind, r: string[]): UserInput {
     givenName: c(3),
     familyNameKana: c(4),
     givenNameKana: c(5),
+    birthDate: c(6),
   };
 }
 
@@ -42,9 +48,20 @@ export function parseCsv(text: string): string[][] {
   }) as string[][];
 }
 
+/** ファイル全体のエラー（読めない・データが無い）。行番号 0 の1行として返す */
+function fileError(message: string): CsvImportResult {
+  return {
+    rows: [{ line: 0, action: "create", input: normalizeInput({} as UserInput), errors: [message], warnings: [] }],
+    errorCount: 1,
+    applied: false,
+    created: 0,
+    updated: 0,
+  };
+}
+
 /**
  * CSVを確かめ、commit が true でエラーが0件なら取り込む。
- * 既にあるIDは上書き（パスワードと初回登録の状態は変えない）。
+ * 既にあるIDは上書き（ログインの状態は変えない。生年月日が空なら今の値を残す）。
  */
 export async function importCsv(db: Db, kind: CsvKind, text: string, commit: boolean): Promise<CsvImportResult> {
   const role = kind === "students" ? "STUDENT" : "TEACHER";
@@ -52,21 +69,7 @@ export async function importCsv(db: Db, kind: CsvKind, text: string, commit: boo
   try {
     records = parseCsv(text);
   } catch (e) {
-    return {
-      rows: [
-        {
-          line: 0,
-          action: "create",
-          input: normalizeInput({} as UserInput),
-          errors: [`CSVを読めませんでした: ${(e as Error).message}`],
-          warnings: [],
-        },
-      ],
-      errorCount: 1,
-      applied: false,
-      created: 0,
-      updated: 0,
-    };
+    return fileError(`CSVを読めませんでした: ${(e as Error).message}`);
   }
 
   const dataRows = records.slice(1); // 1行目は見出し
@@ -90,17 +93,7 @@ export async function importCsv(db: Db, kind: CsvKind, text: string, commit: boo
 
   const errorCount = rows.filter((r) => r.errors.length > 0).length;
   const result: CsvImportResult = { rows, errorCount, applied: false, created: 0, updated: 0 };
-  if (rows.length === 0) {
-    result.errorCount = 1;
-    rows.push({
-      line: 0,
-      action: "create",
-      input: normalizeInput({} as UserInput),
-      errors: ["データの行がありません（1行目は見出しとして読み飛ばします）"],
-      warnings: [],
-    });
-    return result;
-  }
+  if (rows.length === 0) return fileError("データの行がありません（1行目は見出しとして読み飛ばします）");
   if (!commit || errorCount > 0) return result;
 
   await db.$transaction(async (tx) => {

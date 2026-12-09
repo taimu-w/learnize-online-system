@@ -1,3 +1,6 @@
+/**
+ * 管理者: 提出状況（週ごと）
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import { formatDateTime, formatWeek } from "../../format";
@@ -16,7 +19,7 @@ function Status({ submittedAt, off, studentOff }: { submittedAt: string | null; 
   );
 }
 
-/** 塾長: 週の提出状況とメッセージ */
+/** 管理者: 週の提出状況とメッセージ */
 export function SubmissionsPage() {
   const [v, setV] = useState<SubmissionStatusView | null>(null);
   const [error, setError] = useState<string | null>(null);

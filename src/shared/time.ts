@@ -4,7 +4,16 @@
  * 「日付キー」は日本時間の日付を "YYYY-MM-DD" で表したもの。
  */
 export const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const MINUTE_MS = 60 * 1000;
+export const HOUR_MS = 60 * MINUTE_MS;
+export const DAY_MS = 24 * HOUR_MS;
+
+/** 日付キー "YYYY-MM-DD" の形 */
+export const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** 月キー "YYYY-MM" の形 */
+export const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
 
 export const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"] as const;
 
@@ -25,7 +34,7 @@ export function toJst(date: Date): JstParts {
   const month = d.getUTCMonth() + 1;
   const day = d.getUTCDate();
   return {
-    dateKey: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+    dateKey: `${year}-${pad2(month)}-${pad2(day)}`,
     year,
     month,
     day,
@@ -41,23 +50,62 @@ export function parseHHMM(s: string): number | null {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
+/** 分を "HH:mm" に。例: 1050 → "17:30" */
 export function formatHHMM(minutes: number): string {
-  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  return `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+}
+
+/** その瞬間の日本時間の時刻 "HH:mm"（ISO文字列も受け取る） */
+export function jstHHMM(at: Date | string): string {
+  const p = toJst(typeof at === "string" ? new Date(at) : at);
+  return `${pad2(p.hour)}:${pad2(p.minute)}`;
+}
+
+/** 日付キーを、その日の UTC 0時の Date に（DB の日付だけの列 @db.Date に使う。例: 週の開始日） */
+export function dateKeyToDate(dateKey: string): Date {
+  return new Date(`${dateKey}T00:00:00Z`);
+}
+
+/** その瞬間の日本時間の月キー "YYYY-MM" */
+export function jstMonthKey(at: Date): string {
+  return toJst(at).dateKey.slice(0, 7);
+}
+
+/** 月キーを n か月ずらす。例: ("2026-12", 1) → "2027-01" */
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`;
+}
+
+/** 月の初めの瞬間（日本時間の1日 0:00） */
+export function jstMonthStart(month: string): Date {
+  return jstDayStart(`${month}-01`);
+}
+
+/** 月の初日と末日の日付キー */
+export function monthDateRange(month: string): { from: string; to: string } {
+  return { from: `${month}-01`, to: addDays(`${shiftMonth(month, 1)}-01`, -1) };
 }
 
 /** 日付キーと時刻（"HH:mm"）から、その瞬間の Date を作る */
 export function jstDateTime(dateKey: string, hhmm: string): Date {
   const minutes = parseHHMM(hhmm);
   if (minutes === null) throw new Error(`時刻の形が違います: ${hhmm}`);
-  return new Date(Date.parse(`${dateKey}T00:00:00Z`) - JST_OFFSET_MS + minutes * 60 * 1000);
+  return new Date(dateKeyToDate(dateKey).getTime() - JST_OFFSET_MS + minutes * MINUTE_MS);
+}
+
+/** その日の始まり（日本時間の 0:00）。期間の検索は [jstDayStart(from), jstDayStart(addDays(to, 1))) にする */
+export function jstDayStart(dateKey: string): Date {
+  return jstDateTime(dateKey, "00:00");
 }
 
 export function addDays(dateKey: string, days: number): string {
-  return new Date(Date.parse(`${dateKey}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+  return new Date(dateKeyToDate(dateKey).getTime() + days * DAY_MS).toISOString().slice(0, 10);
 }
 
 export function weekdayOf(dateKey: string): number {
-  return new Date(`${dateKey}T00:00:00Z`).getUTCDay();
+  return dateKeyToDate(dateKey).getUTCDay();
 }
 
 /** その日を含む週の月曜（日付キー） */

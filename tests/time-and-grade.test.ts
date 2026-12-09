@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  DATE_KEY_RE,
+  dateKeyToDate,
   dayOffsetLabel,
   defaultTargetWeek,
   jstDateTime,
+  jstHHMM,
+  jstMonthKey,
+  jstMonthStart,
+  MONTH_KEY_RE,
+  monthDateRange,
+  shiftMonth,
   mondayOf,
   slotsOfWeek,
   slotTimesOfDay,
@@ -70,8 +78,32 @@ describe("学年の自動更新", () => {
     expect(promoteGrade(from).next).toBe(to);
   });
 
-  it("形が違う値は変えずに、塾長に知らせる印を付ける", () => {
+  it("形が違う値は変えずに、管理者に知らせる印を付ける", () => {
     expect(promoteGrade("高1")).toEqual({ next: "高1", changed: false, unknown: true });
     expect(promoteGrade("")).toEqual({ next: "", changed: false, unknown: false });
+  });
+});
+
+describe("時刻・月の計算（共通の関数）", () => {
+  it("日本時間の時刻を HH:mm で出す（Date と ISO 文字列）", () => {
+    expect(jstHHMM(new Date("2026-12-07T08:05:00Z"))).toBe("17:05");
+    expect(jstHHMM("2026-12-07T15:30:00Z")).toBe("00:30");
+  });
+
+  it("月キー: 日本時間で数え、ずらすと年をまたぐ", () => {
+    // UTC では11月30日だが、日本時間では12月1日
+    expect(jstMonthKey(new Date("2026-11-30T15:00:00Z"))).toBe("2026-12");
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2027-01", -1)).toBe("2026-12");
+    expect(jstMonthStart("2027-01").toISOString()).toBe("2026-12-31T15:00:00.000Z");
+    expect(monthDateRange("2028-02")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+  });
+
+  it("日付キーと月キーの形", () => {
+    expect(DATE_KEY_RE.test("2026-12-07")).toBe(true);
+    expect(DATE_KEY_RE.test("2026-12-7")).toBe(false);
+    expect(MONTH_KEY_RE.test("2026-12")).toBe(true);
+    expect(MONTH_KEY_RE.test("2026-13")).toBe(false);
+    expect(dateKeyToDate("2026-12-07").toISOString()).toBe("2026-12-07T00:00:00.000Z");
   });
 });

@@ -1,3 +1,6 @@
+/**
+ * メールの送信。Gmail API（Render の無料プランで使える）か SMTP。未設定なら送らない Mailer
+ */
 import nodemailer from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer/index.js";
 
@@ -14,7 +17,7 @@ export interface Mailer {
 }
 
 /**
- * 塾用の Gmail から送る（SMTP、アプリパスワード）。Q19回答
+ * 塾用の Gmail から送る（SMTP、アプリパスワード）。
  * Render の無料プランは SMTP の通信を止めているので使えない。有料プランにしたときの予備
  */
 export function gmailMailer(user: string, appPassword: string, fromName: string): Mailer {

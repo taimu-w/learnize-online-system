@@ -1,11 +1,15 @@
+/**
+ * 管理者: CSV 取り込み（確かめてから取り込む）
+ */
 import { useState } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton } from "../../ui";
 import type { CsvImportResult, CsvKind } from "../../../shared/admin-types";
+import { formatBirthDate } from "../../../shared/birthdate";
 
 const COLUMNS: Record<CsvKind, string> = {
-  students: "A: ID（2桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年",
-  teachers: "A: ID（3桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ）",
+  students: "A: ID（2桁） / B: 姓 / C: 名 / D: ふりがな（みょうじ） / E: ふりがな（なまえ） / F: メール / G: 文理 / H: 学校 / I: 学年 / J: 生年月日（任意）",
+  teachers: "A: ID（3桁） / B: メール / C: 姓 / D: 名 / E: ふりがな（みょうじ） / F: ふりがな（なまえ） / G: 生年月日（任意）",
 };
 
 export function ImportPage() {
@@ -66,7 +70,8 @@ export function ImportPage() {
           <li>旧システムのCSV（UTF-8）を選んでください。1行目は見出しとして読み飛ばします。</li>
           <li>メールアドレスが空の行は取り込めません（通知の宛先に必要です）。</li>
           <li>列: {COLUMNS[kind]}</li>
-          <li>すでにあるIDは上書きします（パスワードと初回登録の状態はそのまま）。</li>
+          <li>すでにあるIDは上書きします（ログインの状態はそのまま。生年月日が空の行は今の生年月日を残します）。</li>
+          <li>生年月日は空でかまいません。空の人は、本人が初回登録（ひらがなの名前で本人確認）で生年月日を入れます。</li>
           <li>まず内容を確認し、エラーがなければ「取り込む」を押してください。</li>
         </ul>
         <label className="inline-block cursor-pointer rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">
@@ -111,6 +116,7 @@ export function ImportPage() {
                 <th>名前</th>
                 <th>ふりがな</th>
                 <th>メール</th>
+                <th>生年月日</th>
                 {kind === "students" && <th>学年</th>}
                 <th>扱い</th>
                 <th>確認</th>
@@ -128,6 +134,7 @@ export function ImportPage() {
                     {r.input.familyNameKana} {r.input.givenNameKana}
                   </td>
                   <td>{r.input.email}</td>
+                  <td className="whitespace-nowrap">{/^\d{4}-\d{2}-\d{2}$/.test(r.input.birthDate) ? formatBirthDate(r.input.birthDate) : r.input.birthDate}</td>
                   {kind === "students" && <td>{r.input.grade}</td>}
                   <td>{r.action === "create" ? "追加" : "上書き"}</td>
                   <td className="text-xs">

@@ -1,5 +1,5 @@
 /**
- * 開発用のダミーデータ（講師3人（うち101・102は管理者、101は塾長）、生徒10人、数学・英語）。実名は使わない。
+ * 開発用のダミーデータ（講師3人、生徒10人、数学・英語）。実名は使わない。
  * 使い方: npm run db:seed （開発用DBにだけ使う）
  */
 import "dotenv/config";
@@ -18,9 +18,10 @@ for (let i = 1; i <= 10; i++) {
   const code = String(i).padStart(2, "0");
   await db.user.upsert({
     where: { loginCode: code },
-    update: {},
+    update: { birthDate: new Date(`2010-04-${code}T00:00:00Z`) },
     create: {
       role: "STUDENT",
+      birthDate: new Date(`2010-04-${code}T00:00:00Z`),
       loginCode: code,
       familyName: "生徒",
       givenName: String(i),
@@ -36,10 +37,11 @@ for (let i = 1; i <= 3; i++) {
   const code = String(100 + i);
   await db.user.upsert({
     where: { loginCode: code },
-    update: { isAdmin: i <= 2 },
+    update: { birthDate: new Date(`1990-01-0${i}T00:00:00Z`), isAdmin: i <= 2 },
     create: {
       role: "TEACHER",
-      isAdmin: i <= 2,
+      isAdmin: i <= 2, // 101・102 は管理者
+      birthDate: new Date(`1990-01-0${i}T00:00:00Z`),
       loginCode: code,
       familyName: "講師",
       givenName: String(i),
@@ -53,5 +55,5 @@ await ensureDefaults(db);
 // 講師101を塾長（管理者のトップ）にする
 const head = await db.user.findUniqueOrThrow({ where: { loginCode: "101" } });
 await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: head.id } });
-console.log("ダミーデータを入れました（生徒 01〜10: みょうじ せいと / 講師 101〜103: みょうじ こうし、101・102 は管理者、101 は塾長）");
+console.log("ダミーデータを入れました（生徒 01〜10: 生年月日 2010-04-01〜2010-04-10 / 講師 101〜103: 生年月日 1990-01-01〜1990-01-03。101・102 は管理者、101 は塾長）");
 await db.$disconnect();

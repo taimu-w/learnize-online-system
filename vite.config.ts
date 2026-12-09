@@ -8,6 +8,7 @@ export default defineConfig({
   build: { outDir: "../../dist/web", emptyOutDir: true },
   server: {
     port: 5173,
-    proxy: { "/api": "http://localhost:3000" },
+    // "/api/" で区切る（"/api" だけだと画面のファイル /api.ts まで API に回ってしまう）
+    proxy: { "^/api/": "http://localhost:3000" },
   },
 });

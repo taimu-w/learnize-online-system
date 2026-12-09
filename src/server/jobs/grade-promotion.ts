@@ -1,3 +1,6 @@
+/**
+ * 定時の処理: 4月（日本時間）に生徒の学年を1つ上げる（詳しくは gradePromotionJob）
+ */
 import { promoteGrade } from "../../shared/grade.js";
 import { toJst } from "../../shared/time.js";
 import type { Job } from "./runner.js";
@@ -5,12 +8,12 @@ import type { Job } from "./runner.js";
 export interface GradePromotionSummary {
   year: number;
   promoted: number;
-  /** 形が違うため更新しなかった生徒（塾長が確認する） */
+  /** 形が違うため更新しなかった生徒（管理者が確認する） */
   unknown: { loginCode: string; name: string; grade: string }[];
 }
 
 /**
- * 毎年4月1日（日本時間）に学年を1つ上げる（Q4回答）。
+ * 毎年4月1日（日本時間）に学年を1つ上げる。
  * サーバーが止まっていた場合に備え、4月中なら後からでも1回だけ実行する。
  * 4月を過ぎたらその年は実行しない（使い始めの12月に、いきなり学年が上がらないように）。
  */

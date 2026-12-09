@@ -1,14 +1,16 @@
+/**
+ * 生徒・講師のホーム: 自分の授業の予定（ルームの入口・欠席の連絡・前回の振り返り）
+ */
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
-import { formatDateTime } from "../format";
-import { Card, Notice, SmallButton } from "../ui";
+import { formatDateTime, formatWeek } from "../format";
+import { CheckIcon, ChevronRightIcon } from "../icons";
+import { Card, Notice, SmallButton, useFlash } from "../ui";
+import { MathText } from "../MathText";
+import { MySpecialsSection } from "./MySpecialsSection";
 import type { MyLesson } from "../../shared/lesson-types";
-import { toJst } from "../../shared/time";
-
-const hhmm = (iso: string) => {
-  const p = toJst(new Date(iso));
-  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-};
+import { jstHHMM } from "../../shared/time";
 
 function StatusBadge({ l }: { l: MyLesson }) {
   if (l.status === "ABSENT")
@@ -25,6 +27,7 @@ function StatusBadge({ l }: { l: MyLesson }) {
 export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
   const [lessons, setLessons] = useState<MyLesson[] | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
+  const flash = useFlash();
   const load = useCallback(() => {
     (role === "STUDENT" ? api.student.lessons() : api.teacher.lessons())
       .then((v) => setLessons(v.lessons))
@@ -59,7 +62,10 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-bold">授業の予定</h2>
+      {flash && <Notice kind="success">{flash}</Notice>}
+      <SubmissionStatusCard role={role} />
+      <MySpecialsSection role={role} />
+      <h2 className="pt-2 text-sm font-semibold text-slate-500">確定した授業（4週間先まで）</h2>
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       {lessons.length === 0 ? (
         <Card>
@@ -75,7 +81,7 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
                   <div className="flex items-center justify-between gap-2">
                     <div className={l.status === "CONFIRMED" ? "" : "text-slate-400"}>
                       <div className="text-lg font-bold">
-                        {hhmm(l.startAt)}〜{hhmm(l.endAt)}
+                        {jstHHMM(l.startAt)}〜{jstHHMM(l.endAt)}
                       </div>
                       <div className="text-sm">
                         {l.subjectName}
@@ -84,12 +90,31 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
                     </div>
                     <StatusBadge l={l} />
                   </div>
+                  {l.room && l.room.state !== "closed" && (
+                    <div className="mt-3">
+                      {l.room.state === "open" ? (
+                        <Link to={`/room/${l.id}`} className="flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 font-bold text-white hover:bg-sky-700">
+                          🎥 ルームに入る
+                        </Link>
+                      ) : (
+                        <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">ルームには {jstHHMM(l.room.opensAt)} から入れます</p>
+                      )}
+                    </div>
+                  )}
+                  {l.previousNote && (
+                    <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm">
+                      <div className="mb-1 text-xs font-semibold text-amber-800">
+                        {role === "TEACHER" ? "前回の引き継ぎ" : "前回のできなかったところ"}（{formatDateTime(l.previousNote.lessonStartAt)}）
+                      </div>
+                      {l.previousNote.text ? <MathText text={l.previousNote.text} /> : <p className="text-slate-500">未記入</p>}
+                    </div>
+                  )}
                   {l.canReportAbsence && (
                     <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                       <span className={`text-xs ${l.pastAbsenceDeadline ? "text-amber-700" : "text-slate-500"}`}>
                         {l.pastAbsenceDeadline
                           ? "開始1時間を切っています。欠席する場合は今すぐ連絡してください"
-                          : `欠席の連絡は ${hhmm(l.absenceDeadline)} までにお願いします`}
+                          : `欠席の連絡は ${jstHHMM(l.absenceDeadline)} までにお願いします`}
                       </span>
                       <SmallButton variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => report(l)}>
                         欠席を連絡する
@@ -106,5 +131,43 @@ export function MyLessonsPage({ role }: { role: "STUDENT" | "TEACHER" }) {
         ))
       )}
     </div>
+  );
+}
+
+/** ホームの上に出す「次の週の提出」の状況と、提出の画面への入り口 */
+function SubmissionStatusCard({ role }: { role: "STUDENT" | "TEACHER" }) {
+  const [v, setV] = useState<{ weekStart: string; submittedAt: string | null; deadline: string; canEdit: boolean; offByAdmin: boolean } | null>(null);
+  useEffect(() => {
+    const p =
+      role === "STUDENT"
+        ? api.student.submission().then((x) => ({ weekStart: x.weekStart, submittedAt: x.submittedAt, deadline: x.deadline, canEdit: x.canEdit, offByAdmin: x.isOffByAdmin }))
+        : api.teacher.submission().then((x) => ({ weekStart: x.weekStart, submittedAt: x.submittedAt, deadline: x.deadline, canEdit: x.canEdit, offByAdmin: x.isOffByAdmin }));
+    p.then(setV).catch(() => setV(null));
+  }, [role]);
+  if (!v) return null;
+  const what = role === "STUDENT" ? "予定" : "シフト";
+  const to = role === "STUDENT" ? "/student/submit" : "/teacher/shift";
+  const done = !!v.submittedAt;
+  const label = v.offByAdmin ? "今週はお休みです" : done ? `${what}は提出済みです` : `${what}をまだ提出していません`;
+  const sub = v.offByAdmin ? "" : done ? (v.canEdit ? `締め切り ${formatDateTime(v.deadline)} までは直せます` : "") : `締め切り ${formatDateTime(v.deadline)}`;
+  return (
+    <Link
+      to={to}
+      className={`flex items-center gap-3 rounded-2xl p-4 shadow-sm ring-1 ${done || v.offByAdmin ? "bg-white ring-slate-200" : "bg-amber-50 ring-amber-200"}`}
+    >
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl ${
+          done ? "bg-emerald-100 text-emerald-700" : v.offByAdmin ? "bg-slate-100 text-slate-500" : "bg-amber-100 text-amber-700"
+        }`}
+      >
+        {done ? <CheckIcon /> : "!"}
+      </span>
+      <span className="flex-1">
+        <span className="block text-xs text-slate-500">{formatWeek(v.weekStart)}</span>
+        <span className="block font-bold">{label}</span>
+        {sub && <span className="block text-xs text-slate-600">{sub}</span>}
+      </span>
+      <ChevronRightIcon className="text-xl text-slate-400" />
+    </Link>
   );
 }

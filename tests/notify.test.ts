@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { adminClient, fakeClock, resetData } from "./helpers.js";
+import { adminClient, fakeClock, resetData, userClient } from "./helpers.js";
 import { createDb } from "../src/server/db.js";
 import { buildApp } from "../src/server/app.js";
 import { emailNotifier } from "../src/server/notify/email-notifier.js";
@@ -69,7 +69,7 @@ describe("メール: 確定と確定後の変更", () => {
     expect((await logs()).every((x) => x.status === "SENT" && x.sentAt)).toBe(true);
   });
 
-  it("確定後の変更: 生徒・講師・塾長に。講師が替わったら前の講師にも", async () => {
+  it("確定後の変更: 生徒・講師・管理者に。講師が替わったら前の講師にも", async () => {
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: WEEK });
     await db.notificationLog.deleteMany();
     const s = (await admin("GET", "/api/admin/settings")).json();
@@ -98,7 +98,7 @@ describe("メール: 確定と確定後の変更", () => {
     expect((await logs()).map((x) => x.subject)).toContain("【授業の取消】12/15（火）18:00");
   });
 
-  it("塾長の宛先が空なら塾長には送らない。欠席連絡はメールを送らない", async () => {
+  it("塾長の宛先が空なら塾長には送らない", async () => {
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: WEEK });
     await db.notificationLog.deleteMany();
     await admin("DELETE", `/api/admin/lessons/${ids.l2}`);
@@ -136,7 +136,7 @@ describe("メール: 定時の通知", () => {
     expect(await run("2026-12-19T15:00:00+09:00")).toBe(0); // 締め切り後は送らない
   });
 
-  it("生徒の催促・未提出の連絡: 提出済み・「今週は休み」・塾長の休みには送らない", async () => {
+  it("生徒の催促・未提出の連絡: 提出済み・「今週は休み」・管理者の休みには送らない", async () => {
     const next = await getOrCreateWeek(db, "2026-12-21");
     await db.studentSubmission.create({ data: { weekId: next.id, studentId: ids.s2, submittedAt: new Date(), isOff: true } });
     await run("2026-12-20T15:00:00+09:00");
@@ -180,7 +180,7 @@ async function setHead(email: string) {
 }
 
 describe("テストメール", () => {
-  it("塾長のメールアドレスにすぐ送る。未設定や失敗は理由を返す", async () => {
+  it("管理者のメールアドレスにすぐ送る。未設定や失敗は理由を返す", async () => {
     const mailer = memoryMailer();
     const app2 = await buildApp({ db, clock, mailer });
     const admin2 = await adminClient(app2);
@@ -209,5 +209,36 @@ describe("テストメール", () => {
     const res = await admin("POST", "/api/admin/notifications/test", {});
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe("MAIL_NOT_CONFIGURED");
+  });
+});
+
+describe("メール: 質問機能", () => {
+  it("質問 → 管理者、割り当て・差し戻し → 講師、回答 → 管理者、承認 → 生徒。生徒あてには講師名を出さない", async () => {
+    await setHead("boss@example.com");
+    const s1 = await userClient(app, "01");
+    const t1 = await userClient(app, "101");
+    const id = ((await s1("POST", "/api/student/questions", { body: "$x^2=4$ の解き方" })).json() as { id: string }).id;
+    await admin("POST", `/api/admin/questions/${id}/assign`, { teacherId: ids.t1 });
+    await admin("POST", `/api/admin/questions/${id}/assign`, { teacherId: ids.t1 }); // 同じ講師なら送らない
+    await t1("POST", `/api/teacher/questions/${id}/answer`, { body: "x=±2" });
+    await admin("POST", `/api/admin/questions/${id}/return`, { comment: "途中式も" });
+    clock.set(new Date("2026-12-14T08:00:00+09:00"));
+    await t1("POST", `/api/teacher/questions/${id}/answer`, { body: "x^2-4=0 より x=±2" });
+    await admin("POST", `/api/admin/questions/${id}/approve`);
+    const l = await logs();
+    expect(l.map((x) => [x.kind, x.toEmail, x.channel])).toEqual([
+      ["QUESTION_SUBMITTED", "boss@example.com", "EMAIL"],
+      ["QUESTION_ASSIGNED", "teacher101@example.com", "EMAIL"],
+      ["ANSWER_SUBMITTED", "boss@example.com", "EMAIL"],
+      ["ANSWER_RETURNED", "teacher101@example.com", "EMAIL"],
+      ["ANSWER_SUBMITTED", "boss@example.com", "EMAIL"],
+      ["ANSWER_APPROVED", "student01@example.com", "EMAIL"],
+    ]);
+    expect(l[1]!.subject).toBe("【質問】回答をお願いします（12/17（木）まで）");
+    expect(l[1]!.body).toContain("山田 花子さんの質問");
+    const toStudent = l[5]!;
+    expect(toStudent.subject).toBe("【質問】回答が届きました");
+    expect(toStudent.body).not.toContain("佐藤");
+    expect(toStudent.body).not.toContain("x=±2"); // 本文は入れない
   });
 });

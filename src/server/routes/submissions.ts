@@ -1,22 +1,15 @@
-import type { FastifyPluginAsync, FastifyReply } from "fastify";
+/**
+ * API: 講師のシフト提出（/api/teacher/submission）、生徒の予定提出（/api/student/submission）、管理者の提出状況
+ */
+import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { requireAdmin, requireRole, type AppContext } from "../app.js";
-import { resolveWeek, weekContext, fullName } from "../submission/context.js";
-import { getTeacherSubmission, saveTeacherSubmission, SubmissionError, teacherWeekAllowed } from "../submission/teacher.js";
+import { badRequest, parseInput } from "../errors.js";
+import { resolveWeek } from "../submission/context.js";
+import { getTeacherSubmission, saveTeacherSubmission, teacherWeekAllowed } from "../submission/teacher.js";
 import { getStudentSubmission, saveStudentSubmission } from "../submission/student.js";
+import { submissionStatus } from "../submission/status.js";
 import type { SubmissionStatusView } from "../../shared/submission-types.js";
-
-const bad = (reply: FastifyReply, message: string) => reply.code(400).send({ error: "INVALID_INPUT", message });
-
-async function handleSave(reply: FastifyReply, fn: () => Promise<void>) {
-  try {
-    await fn();
-    return reply.send({ ok: true });
-  } catch (e) {
-    if (e instanceof SubmissionError) return reply.code(409).send({ error: "CANNOT_EDIT", message: e.message });
-    throw e;
-  }
-}
 
 const TeacherBody = z.object({
   weekStart: z.string(),
@@ -42,26 +35,31 @@ const StudentBody = z.object({
   requests: z.record(z.string(), z.number().int()),
 });
 
-/** 講師のシフト提出 */
+type WeekQuery = { Querystring: { week?: string } };
+const invalid = (message: string) => badRequest(message, "INVALID_INPUT");
+const body = <S extends z.ZodType>(schema: S, value: unknown) => parseInput(schema, value, { message: "入力を確認してください", code: "INVALID_INPUT" });
+
+/** 講師のシフト提出（対象の週から4週先まで選べる） */
 export const teacherRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
     app.addHook("preHandler", requireRole("TEACHER"));
+    const allowedWeek = (q: string | undefined, now: Date) => {
+      const weekStart = resolveWeek(q, now);
+      if (!weekStart || !teacherWeekAllowed(weekStart, now)) throw invalid("この週は選べません");
+      return weekStart;
+    };
 
-    app.get("/submission", async (req, reply) => {
+    app.get<WeekQuery>("/submission", async (req) => {
       const now = ctx.clock();
-      const weekStart = resolveWeek((req.query as { week?: string }).week, now);
-      if (!weekStart || !teacherWeekAllowed(weekStart, now)) return bad(reply, "この週は選べません");
-      return getTeacherSubmission(ctx.db, req.currentUser!.id, weekStart, now);
+      return getTeacherSubmission(ctx.db, req.currentUser!.id, allowedWeek(req.query.week, now), now);
     });
 
-    app.put("/submission", async (req, reply) => {
-      const body = TeacherBody.safeParse(req.body);
-      if (!body.success) return bad(reply, "入力を確認してください");
+    app.put("/submission", async (req) => {
+      const input = body(TeacherBody, req.body);
       const now = ctx.clock();
-      const weekStart = resolveWeek(body.data.weekStart, now);
-      if (!weekStart || !teacherWeekAllowed(weekStart, now)) return bad(reply, "この週は選べません");
-      return handleSave(reply, () => saveTeacherSubmission(ctx.db, req.currentUser!.id, { ...body.data, weekStart }, now));
+      await saveTeacherSubmission(ctx.db, req.currentUser!.id, { ...input, weekStart: allowedWeek(input.weekStart, now) }, now);
+      return { ok: true };
     });
   };
 
@@ -70,86 +68,34 @@ export const studentRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
     app.addHook("preHandler", requireRole("STUDENT"));
+    const week = (q: string | undefined, now: Date) => {
+      const weekStart = resolveWeek(q, now);
+      if (!weekStart) throw invalid("この週は選べません");
+      return weekStart;
+    };
 
-    app.get("/submission", async (req, reply) => {
+    app.get<WeekQuery>("/submission", async (req) => {
       const now = ctx.clock();
-      const weekStart = resolveWeek((req.query as { week?: string }).week, now);
-      if (!weekStart) return bad(reply, "この週は選べません");
-      return getStudentSubmission(ctx.db, req.currentUser!.id, weekStart, now);
+      return getStudentSubmission(ctx.db, req.currentUser!.id, week(req.query.week, now), now);
     });
 
-    app.put("/submission", async (req, reply) => {
-      const body = StudentBody.safeParse(req.body);
-      if (!body.success) return bad(reply, "入力を確認してください");
+    app.put("/submission", async (req) => {
+      const input = body(StudentBody, req.body);
       const now = ctx.clock();
-      const weekStart = resolveWeek(body.data.weekStart, now);
-      if (!weekStart) return bad(reply, "この週は選べません");
-      return handleSave(reply, () => saveStudentSubmission(ctx.db, req.currentUser!.id, { ...body.data, weekStart }, now));
+      await saveStudentSubmission(ctx.db, req.currentUser!.id, { ...input, weekStart: week(input.weekStart, now) }, now);
+      return { ok: true };
     });
   };
 
-/** 塾長: 週の提出状況とメッセージ */
+/** 管理者: 週の提出状況とメッセージ */
 export const adminSubmissionRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
     app.addHook("preHandler", requireAdmin());
 
-    app.get("/submissions", async (req, reply): Promise<SubmissionStatusView | void> => {
-      const weekStart = resolveWeek((req.query as { week?: string }).week, ctx.clock());
-      if (!weekStart) return bad(reply, "週の指定が正しくありません");
-      const wc = await weekContext(ctx.db, weekStart);
-      const weekId = wc.week?.id ?? "";
-      const [teachers, students, tSubs, sSubs, offs] = await Promise.all([
-        ctx.db.user.findMany({ where: { role: "TEACHER" }, orderBy: { loginCode: "asc" } }),
-        ctx.db.user.findMany({ where: { role: "STUDENT" }, orderBy: { loginCode: "asc" } }),
-        ctx.db.teacherSubmission.findMany({
-          where: { weekId },
-          include: { slots: true, messages: { include: { targets: { include: { student: true } } } } },
-        }),
-        ctx.db.studentSubmission.findMany({
-          where: { weekId },
-          include: { slots: true, requests: { include: { subject: true } } },
-        }),
-        ctx.db.weekOff.findMany({ where: { weekId } }),
-      ]);
-      const offIds = new Set(offs.map((o) => o.userId));
-      return {
-        weekStart,
-        teacherDeadline: wc.teacherDeadline.toISOString(),
-        studentDeadline: wc.studentDeadline.toISOString(),
-        teachers: teachers.map((t) => {
-          const s = tSubs.find((x) => x.teacherId === t.id);
-          return {
-            id: t.id,
-            loginCode: t.loginCode,
-            name: fullName(t),
-            isOffByAdmin: offIds.has(t.id),
-            submittedAt: s?.submittedAt?.toISOString() ?? null,
-            slotCount: s?.slots.length ?? 0,
-            preferredCount: s?.slots.filter((x) => x.preference === "PREFERRED").length ?? 0,
-            messageToAdmin: s?.messageToAdmin ?? "",
-            messagesToStudents: (s?.messages ?? []).map((m) => ({
-              body: m.body,
-              studentNames: m.targets.map((x) => fullName(x.student)),
-            })),
-          };
-        }),
-        students: students.map((st) => {
-          const s = sSubs.find((x) => x.studentId === st.id);
-          return {
-            id: st.id,
-            loginCode: st.loginCode,
-            name: fullName(st),
-            isOffByAdmin: offIds.has(st.id),
-            submittedAt: s?.submittedAt?.toISOString() ?? null,
-            isOff: s?.isOff ?? false,
-            slotCount: s?.slots.length ?? 0,
-            requests: (s?.requests ?? [])
-              .sort((a, b) => a.subject.sortOrder - b.subject.sortOrder)
-              .map((r) => ({ subject: r.subject.name, count: r.count })),
-            messageToAdmin: s?.messageToAdmin ?? "",
-          };
-        }),
-      };
+    app.get<WeekQuery>("/submissions", async (req): Promise<SubmissionStatusView> => {
+      const weekStart = resolveWeek(req.query.week, ctx.clock());
+      if (!weekStart) throw invalid("週の指定が正しくありません");
+      return submissionStatus(ctx.db, weekStart);
     });
   };

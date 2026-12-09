@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { adminClient, resetData, setupTestApp, userClient } from "./helpers.js";
+import { adminClient, resetData, setupTestApp, TEST_BIRTH, userClient } from "./helpers.js";
 import { jstDateTime } from "../src/shared/time.js";
 
 const { db, clock, app } = await setupTestApp();
@@ -44,7 +44,7 @@ beforeEach(async () => {
   clock.set(new Date("2026-12-08T10:00:00+09:00")); // 火曜 → 対象は 12/14 の週
   const base = await resetData(db);
   const t2u = await db.user.create({
-    data: { role: "TEACHER", loginCode: "102", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t2@example.com" },
+    data: { role: "TEACHER", loginCode: "102", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t2@example.com", birthDate: TEST_BIRTH },
   });
   const s2u = await db.user.create({
     data: {
@@ -55,6 +55,7 @@ beforeEach(async () => {
       familyNameKana: "たなか",
       givenNameKana: "みつこ",
       email: "s2@example.com",
+      birthDate: TEST_BIRTH,
       student: { create: {} },
     },
   });
@@ -69,10 +70,10 @@ beforeEach(async () => {
     ],
   });
   ids = { s1: base.student.id, s2: s2u.id, t1: base.teacher.id, t2: t2u.id, math: math.id, eng: eng.id };
-  t1 = await userClient(app, "101", "さとう", "いちろう");
-  t2 = await userClient(app, "102", "すずき", "じろう");
-  s1 = await userClient(app, "01", "やまだ", "はなこ");
-  s2 = await userClient(app, "02", "たなか", "みつこ");
+  t1 = await userClient(app, "101");
+  t2 = await userClient(app, "102");
+  s1 = await userClient(app, "01");
+  s2 = await userClient(app, "02");
   admin = await adminClient(app);
 });
 afterAll(async () => {
@@ -146,7 +147,7 @@ describe("講師のシフト提出", () => {
     expect((await t2("PUT", "/api/teacher/submission", teacherBody([slot(MON_17, { studentFilter: "ONLY", studentIds: [ids.s2] })]))).statusCode).toBe(409);
   });
 
-  it("塾長が今週休みにした講師は提出できない", async () => {
+  it("管理者が今週休みにした講師は提出できない", async () => {
     await admin("PUT", "/api/admin/week-offs", { weekStart: WEEK, userIds: [ids.t1] });
     const v = (await t1("GET", "/api/teacher/submission")).json();
     expect(v.isOffByAdmin).toBe(true);
@@ -223,14 +224,14 @@ describe("生徒の予定提出", () => {
     expect(body).not.toContain(ids.t1);
   });
 
-  it("塾長が今週休みにした講師の枠は見せない", async () => {
+  it("管理者が今週休みにした講師の枠は見せない", async () => {
     await t1("PUT", "/api/teacher/submission", teacherBody([slot(MON_17)]));
     await admin("PUT", "/api/admin/week-offs", { weekStart: WEEK, userIds: [ids.t1] });
     open();
     expect((await s1("GET", "/api/student/submission")).json().availableSlots).toEqual([]);
   });
 
-  it("塾長が今週休みにした生徒は提出できない", async () => {
+  it("管理者が今週休みにした生徒は提出できない", async () => {
     await admin("PUT", "/api/admin/week-offs", { weekStart: WEEK, userIds: [ids.s1] });
     open();
     const v = (await s1("GET", "/api/student/submission")).json();
@@ -305,18 +306,18 @@ describe("生徒の予定提出", () => {
   });
 });
 
-describe("塾長: 提出状況", () => {
+describe("管理者: 提出状況", () => {
   it("講師・生徒ごとの提出の有無とメッセージが見える", async () => {
     await t1("PUT", "/api/teacher/submission", teacherBody([slot(MON_17, { preference: "PREFERRED" }), slot(TUE_18)], { messageToAdmin: "連絡です" }));
     clock.set(new Date("2026-12-12T17:00:00+09:00"));
-    await s1("PUT", "/api/student/submission", studentBody([MON_17], { messageToAdmin: "塾長へ" }));
+    await s1("PUT", "/api/student/submission", studentBody([MON_17], { messageToAdmin: "管理者へ" }));
     await admin("PUT", "/api/admin/week-offs", { weekStart: WEEK, userIds: [ids.s2] });
     const v = (await admin("GET", `/api/admin/submissions?week=${WEEK}`)).json();
     expect(v.teachers.find((t: { id: string }) => t.id === ids.t1)).toMatchObject({ slotCount: 2, preferredCount: 1, messageToAdmin: "連絡です" });
     expect(v.teachers.find((t: { id: string }) => t.id === ids.t2).submittedAt).toBeNull();
     expect(v.students.find((s: { id: string }) => s.id === ids.s1)).toMatchObject({
       slotCount: 1,
-      messageToAdmin: "塾長へ",
+      messageToAdmin: "管理者へ",
       requests: [
         { subject: "数学", count: 1 },
         { subject: "英語", count: 1 }, // 送られなかった教科は初期値の1回

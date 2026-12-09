@@ -1,19 +1,24 @@
+/**
+ * 講師のシフトの提出（入れる時間）。仕様は docs/spec/04-submission.md
+ */
 import type { Db } from "../db.js";
-import { getOrCreateWeek } from "../admin/weeks.js";
+import { findWeek, getOrCreateWeek } from "../admin/weeks.js";
 import { addDays, defaultTargetWeek } from "../../shared/time.js";
 import type {
   TeacherSubmissionInput,
   TeacherSubmissionView,
   TeacherSlotInput,
 } from "../../shared/submission-types.js";
-import { fullName, isOffByAdmin, shiftToThisWeek, weekContext } from "./context.js";
+import { isOffByAdmin, shiftToThisWeek, weekContext } from "./context.js";
+import { fullName } from "../../shared/names.js";
+import { AppError } from "../errors.js";
 
 /** 講師が選べる週の数（対象の週から） */
 const WEEK_OPTIONS = 4;
 
 /**
  * 講師が編集できるか。
- * - 塾長が「今週休み」にしている週は不可
+ * - 管理者が「今週休み」にしている週は不可
  * - 一度も提出していなければ、締め切り後もいつでも提出できる
  * - 提出済みなら、締め切りまで編集できる
  */
@@ -52,7 +57,7 @@ export async function getTeacherSubmission(db: Db, teacherId: string, weekStart:
   const off = await isOffByAdmin(db, ctx.week?.id, teacherId);
 
   // 前の週の提出（ワンタッチ用）
-  const prevWeek = await db.week.findUnique({ where: { startDate: new Date(`${addDays(weekStart, -7)}T00:00:00Z`) } });
+  const prevWeek = await findWeek(db, addDays(weekStart, -7));
   const prev = prevWeek
     ? await db.teacherSubmission.findUnique({
         where: { weekId_teacherId: { weekId: prevWeek.id, teacherId } },
@@ -99,7 +104,12 @@ export async function getTeacherSubmission(db: Db, teacherId: string, weekStart:
   };
 }
 
-export class SubmissionError extends Error {}
+/** 提出を保存できないとき（締め切り後・選べない枠など。409） */
+export class SubmissionError extends AppError {
+  constructor(message: string) {
+    super(message, 409, "CANNOT_EDIT");
+  }
+}
 
 export async function saveTeacherSubmission(db: Db, teacherId: string, input: TeacherSubmissionInput, now: Date) {
   const ctx = await weekContext(db, input.weekStart);

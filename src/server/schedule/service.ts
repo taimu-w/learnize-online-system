@@ -1,6 +1,11 @@
+/**
+ * 管理者の予定表: 週の表示、自動調整の実行、授業の追加・変更・取消、週の確定。
+ * 確定後の変更は通知する。仕様は docs/spec/06-confirm-and-changes.md
+ */
 import type { Db } from "../db.js";
-import { fullName, weekContext } from "../submission/context.js";
-import { getOrCreateWeek } from "../admin/weeks.js";
+import { weekContext } from "../submission/context.js";
+import { fullName } from "../../shared/names.js";
+import { getOrCreateWeek, weekKey } from "../admin/weeks.js";
 import { buildSchedulerInput } from "../scheduler/build-input.js";
 import { autoSchedule } from "../../scheduler/index.js";
 import type {
@@ -10,19 +15,30 @@ import type {
   ScheduleBoard,
   StudentWeekState,
 } from "../../shared/schedule-types.js";
+import { AppError } from "../errors.js";
+import { MINUTE_MS } from "../../shared/time.js";
+import { SUBJECT_ORDER } from "../admin/subjects.js";
 
-export class ScheduleError extends Error {
+/** 日程の操作ができないとき（409）。授業の確認の結果 check があれば一緒に返す */
+export class ScheduleError extends AppError {
   constructor(
     message: string,
-    public readonly check?: LessonCheck,
+    readonly check?: LessonCheck,
   ) {
-    super(message);
+    super(message, 409, "SCHEDULE");
+  }
+
+  override body() {
+    return { ...super.body(), check: this.check };
   }
 }
 
 /** 枠を占める状態（欠席・取消の授業は枠を占めない） */
 const ACTIVE = ["TENTATIVE", "CONFIRMED"] as const;
 const isActive = (status: string) => (ACTIVE as readonly string[]).includes(status);
+
+/** 授業の終わり（開始から1枠分） */
+const endOf = (start: Date, slotMinutes: number) => new Date(start.getTime() + slotMinutes * MINUTE_MS);
 
 /** 週の提出・担当・授業をまとめて読む */
 async function loadWeek(db: Db, weekStart: string) {
@@ -31,7 +47,7 @@ async function loadWeek(db: Db, weekStart: string) {
   const [teachers, students, subjects, assignments, tSubs, sSubs, offs, lessons] = await Promise.all([
     db.user.findMany({ where: { role: "TEACHER" }, orderBy: { loginCode: "asc" } }),
     db.user.findMany({ where: { role: "STUDENT" }, orderBy: { loginCode: "asc" } }),
-    db.subject.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    db.subject.findMany({ orderBy: SUBJECT_ORDER }),
     db.assignment.findMany(),
     db.teacherSubmission.findMany({ where: { weekId }, include: { slots: { include: { students: true } } } }),
     db.studentSubmission.findMany({ where: { weekId }, include: { slots: true, requests: true } }),
@@ -43,7 +59,7 @@ async function loadWeek(db: Db, weekStart: string) {
 type WeekData = Awaited<ReturnType<typeof loadWeek>>;
 
 /**
- * 塾長が手で入れる授業を確かめる（Q12回答）。
+ * 管理者が手で入れる授業を確かめる。
  * 保存を止める: 講師・生徒の重複、部屋数、同じ日に同じ教科2回、担当でない講師、週の上限、授業の時間でない
  * 警告だけ: 講師・生徒が提出していない時間、希望回数より多い、講師の生徒指定に反する
  */
@@ -188,13 +204,12 @@ export async function runAutoSchedule(db: Db, weekStart: string) {
   const { input } = await buildSchedulerInput(db, weekStart);
   const result = await autoSchedule(input);
   const { settings } = await weekContext(db, weekStart);
-  const ms = settings.slotMinutes * 60_000;
   await db.$transaction([
     db.lesson.createMany({
       data: result.lessons.map((l) => ({
         weekId: week.id,
         startAt: new Date(l.slotId),
-        endAt: new Date(new Date(l.slotId).getTime() + ms),
+        endAt: endOf(new Date(l.slotId), settings.slotMinutes),
         studentId: l.studentId,
         subjectId: l.subjectId,
         teacherId: l.teacherId,
@@ -223,10 +238,11 @@ export async function createLesson(db: Db, draft: LessonDraft) {
     data: {
       weekId: week.id,
       startAt: start,
-      endAt: new Date(start.getTime() + d.wc.settings.slotMinutes * 60_000),
+      endAt: endOf(start, d.wc.settings.slotMinutes),
       studentId: draft.studentId,
       subjectId: draft.subjectId,
       teacherId: draft.teacherId,
+      // 自動調整の対象の教科はリフレクション、それ以外は手で入れた授業
       kind: subject.autoSchedule ? "REFLECTION" : "MANUAL",
       status: week.status === "CONFIRMED" ? "CONFIRMED" : "TENTATIVE",
     },
@@ -239,7 +255,7 @@ export async function updateLesson(db: Db, id: string, draft: LessonDraft) {
   const existing = await db.lesson.findUnique({ where: { id }, include: { week: true } });
   if (!existing || !existing.week) throw new ScheduleError("授業が見つかりません");
   if (!isActive(existing.status)) throw new ScheduleError("欠席・取消の授業は変更できません");
-  const weekStart = existing.week.startDate.toISOString().slice(0, 10);
+  const weekStart = weekKey(existing.week.startDate);
   const d = await loadWeek(db, weekStart);
   const check = checkDraft(d, { ...draft, weekStart }, id);
   if (check.errors.length) throw new ScheduleError(check.errors.join(" / "), check);
@@ -249,7 +265,7 @@ export async function updateLesson(db: Db, id: string, draft: LessonDraft) {
     where: { id },
     data: {
       startAt: start,
-      endAt: new Date(start.getTime() + d.wc.settings.slotMinutes * 60_000),
+      endAt: endOf(start, d.wc.settings.slotMinutes),
       studentId: draft.studentId,
       subjectId: draft.subjectId,
       teacherId: draft.teacherId,
