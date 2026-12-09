@@ -49,7 +49,7 @@ async function create(over: object = {}) {
 }
 
 describe("特別授業の登録", () => {
-  it("塾長が登録すると、講師と対象の生徒に知らせる", async () => {
+  it("管理者が登録すると、講師と対象の生徒に知らせる", async () => {
     const id = await create();
     expect(notifier.events).toEqual([{ type: "SPECIAL_LESSON", kind: "ADDED", specialLessonId: id }]);
     const admin = await adminClient(app);
@@ -104,7 +104,7 @@ describe("生徒・講師のホーム", () => {
 });
 
 describe("特別授業のルーム（Daily）", () => {
-  it("開始の少し前から入れる。講師は画面共有ができ、塾長はカメラを切って入る", async () => {
+  it("開始の少し前から入れる。講師は画面共有ができ、管理者はカメラを切って入る", async () => {
     const id = await create();
     const st = await userClient(app, "01");
     clock.set(new Date(START.getTime() - 30 * MIN));
@@ -123,7 +123,7 @@ describe("特別授業のルーム（Daily）", () => {
     expect(daily.tokens.map((t) => [t.userName, t.owner, t.screenshare, t.videoOff])).toEqual([
       ["山田 花子", false, false, false],
       ["佐藤 一郎", true, true, false],
-      ["塾長", false, false, true],
+      ["管理者", false, false, true],
     ]);
     expect(daily.rooms.size).toBe(1);
   });
@@ -190,7 +190,7 @@ describe("特別授業の勤怠", () => {
     expect(b).toMatchObject({ lessonId: id2, rule: "CANCELLED", minutes: 0 });
     expect(v.totals[0]!.minutes).toBe(80);
 
-    // 塾長が直す
+    // 管理者が直す
     expect((await admin("PUT", `/api/admin/attendance/${id}`, { minutes: 70, reason: "確認のため" })).statusCode).toBe(200);
     const v2: AttendanceView = (await admin("GET", "/api/admin/attendance?from=2026-12-20&to=2026-12-20")).json();
     expect(v2.rows[0]).toMatchObject({ minutes: 70, adminMinutes: 70, adminReason: "確認のため" });

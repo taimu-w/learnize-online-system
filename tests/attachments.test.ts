@@ -113,7 +113,7 @@ describe("ファイルの種類と大きさ", () => {
     await uploadOk("s1");
   });
 
-  it("保存先が無ければ 503。塾長もチャット用に置ける", async () => {
+  it("保存先が無ければ 503。管理者もチャット用に置ける", async () => {
     const plain = await setupTestApp();
     const sid = (await plain.app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "01", birthDate: "2010-04-15" } })).cookies.find((c) => c.name === "sid")!.value;
     const m = multipart("a.png", PNG());
@@ -127,7 +127,7 @@ describe("ファイルの種類と大きさ", () => {
 });
 
 describe("質問・回答に付ける・見られる人", () => {
-  it("質問の添付は本人・担当の講師・塾長だけ。回答の添付は承認されたら生徒も見られる", async () => {
+  it("質問の添付は本人・担当の講師・管理者だけ。回答の添付は承認されたら生徒も見られる", async () => {
     const qa = await uploadOk("s1", "問題.png");
     const qid = (await s1("POST", "/api/student/questions", { body: "この問題", attachmentIds: [qa.id] })).json().id as string;
     const sq = ((await s1("GET", "/api/student/questions")).json() as StudentQuestion[])[0]!;
@@ -194,7 +194,7 @@ describe("保存期間が過ぎたら消す", () => {
     expect(store.files.size).toBe(0);
   });
 
-  it("塾長は使用量を見られる", async () => {
+  it("管理者は使用量を見られる", async () => {
     await uploadOk("s1", "a.png", PNG(100));
     const u = (await admin("GET", "/api/admin/attachments/usage")).json() as AttachmentUsage;
     expect(u).toMatchObject({ enabled: true, storedBytes: PNG(100).byteLength, monthlyFiles: 1, storageLimitMB: 5000, monthlyFileLimit: MONTHLY_FILE_LIMIT });

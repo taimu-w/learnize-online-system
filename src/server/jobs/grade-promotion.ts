@@ -8,7 +8,7 @@ import type { Job } from "./runner.js";
 export interface GradePromotionSummary {
   year: number;
   promoted: number;
-  /** 形が違うため更新しなかった生徒（塾長が確認する） */
+  /** 形が違うため更新しなかった生徒（管理者が確認する） */
   unknown: { loginCode: string; name: string; grade: string }[];
 }
 

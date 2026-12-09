@@ -1,32 +1,36 @@
 /**
- * 塾長: 生徒・講師の一覧・追加・変更・削除・ロックの解除
+ * 管理者: 生徒・講師の一覧・追加・変更・削除・ロックの解除
  */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import type { AdminUserRow, UserInput } from "../../../shared/admin-types";
 import { formatBirthDate } from "../../../shared/birthdate";
+import { useAuth } from "../../auth";
 
 type Role = AdminUserRow["role"];
+type TextKey = Exclude<keyof UserInput, "isAdmin" | "isHead">;
 const EMPTY: UserInput = { loginCode: "", familyName: "", givenName: "", familyNameKana: "", givenNameKana: "", email: "", birthDate: "", track: "", school: "", grade: "", firstChoiceSchool: "", secondChoiceSchool: "", club: "", goal: "" };
 
 function UserForm({
   role,
   initial,
   isNew,
+  isSelf = false,
   onSubmit,
   onCancel,
 }: {
   role: Role;
   initial: UserInput;
   isNew: boolean;
+  isSelf?: boolean;
   onSubmit: (input: UserInput) => Promise<void>;
   onCancel: () => void;
 }) {
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof UserInput) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
-  const fields: [keyof UserInput, string][] = [
+  const set = (k: TextKey) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
+  const fields: [TextKey, string][] = [
     ["loginCode", `ID（${role === "STUDENT" ? "2" : "3"}桁）`],
     ["familyName", "姓"],
     ["givenName", "名"],
@@ -43,7 +47,7 @@ function UserForm({
           ["secondChoiceSchool", "第2志望校"],
           ["club", "部活"],
           ["goal", "目標"],
-        ] as [keyof UserInput, string][])
+        ] as [TextKey, string][])
       : []),
   ];
   async function submit(e: FormEvent) {
@@ -72,6 +76,25 @@ function UserForm({
           </label>
         ))}
       </div>
+      {role === "TEACHER" && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={v.isAdmin ?? false}
+            disabled={(isSelf || !!initial.isHead) && (initial.isAdmin ?? false)}
+            onChange={(e) => setV({ ...v, isAdmin: e.target.checked })}
+          />
+          <span>
+            管理者権限
+            <span className="block text-xs text-slate-500">
+              管理画面（日程調整・確定、生徒・講師の登録、設定など）を使えます。授業やシフトの提出はほかの講師と同じです
+              {isSelf && (initial.isAdmin ?? false) ? "。自分の権限は外せません" : ""}
+              {initial.isHead ? "。塾長の権限は、塾長をほかの講師に変えてから外せます" : ""}
+            </span>
+          </span>
+        </label>
+      )}
       <div className="flex gap-2">
         <SmallButton type="submit" disabled={busy}>
           {isNew ? "登録する" : "保存する"}
@@ -93,6 +116,7 @@ function nextCode(role: Role, users: AdminUserRow[]): string {
 }
 
 function Section({ role, users, reload, notify }: { role: Role; users: AdminUserRow[]; reload: () => void; notify: (m: string, err?: boolean) => void }) {
+  const { me } = useAuth();
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const label = role === "STUDENT" ? "生徒" : "講師";
   const name = (u: AdminUserRow) => `${u.familyName} ${u.givenName}`;
@@ -122,7 +146,12 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
       )
     )
       return;
-    await api.admin.deleteUser(u.id);
+    try {
+      await api.admin.deleteUser(u.id);
+    } catch (e) {
+      notify((e as Error).message, true);
+      return;
+    }
     notify(`${name(u)} を削除しました`);
     reload();
   }
@@ -140,6 +169,11 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
       {role === "STUDENT" && (
         <p className="mb-3 text-xs text-slate-500">
           新しく入塾した生徒は「＋ 生徒を1人登録」から登録します（CSV取り込みは旧システムからの移行用です）。IDには今の最大の番号の次が入ります（変えても構いません）。
+        </p>
+      )}
+      {role === "TEACHER" && (
+        <p className="mb-3 text-xs text-slate-500">
+          「管理者」の講師は管理画面も使えます（授業・シフトの提出はほかの講師と同じ。生徒には誰が管理者かは見えません）。編集から付け外しできます。「塾長」は管理者のトップで、「曜日・時間・締め切り」で選びます（塾長への通知の宛先）。
         </p>
       )}
       {editing === "new" && (
@@ -169,13 +203,17 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
             editing === u.id ? (
               <tr key={u.id}>
                 <td colSpan={8} className="py-2">
-                  <UserForm role={role} initial={{ ...u, birthDate: u.birthDate ?? "" }} isNew={false} onSubmit={(v) => save(u, v)} onCancel={() => setEditing(null)} />
+                  <UserForm role={role} initial={{ ...u, birthDate: u.birthDate ?? "" }} isNew={false} isSelf={u.id === me?.id} onSubmit={(v) => save(u, v)} onCancel={() => setEditing(null)} />
                 </td>
               </tr>
             ) : (
               <tr key={u.id} className="border-b border-slate-100 last:border-0">
                 <td className="py-2 font-mono">{u.loginCode}</td>
-                <td>{name(u)}</td>
+                <td>
+                  {name(u)}
+                  {u.isHead && <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">塾長</span>}
+                  {u.isAdmin && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">管理者</span>}
+                </td>
                 <td className="text-slate-500">
                   {u.familyNameKana} {u.givenNameKana}
                 </td>
@@ -212,9 +250,11 @@ function Section({ role, users, reload, notify }: { role: Role; users: AdminUser
                       ロック解除
                     </button>
                   )}
-                  <button className="text-red-600 underline" onClick={() => remove(u)}>
-                    削除
-                  </button>
+                  {u.id !== me?.id && (
+                    <button className="text-red-600 underline" onClick={() => remove(u)}>
+                      削除
+                    </button>
+                  )}
                 </td>
               </tr>
             ),

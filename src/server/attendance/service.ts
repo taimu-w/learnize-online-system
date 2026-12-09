@@ -1,5 +1,5 @@
 /**
- * 勤怠（リリース2）: 授業ごとの勤務時間（延長を含む）の計算、講師・塾長の勤怠の画面、延長の入力。
+ * 勤怠（リリース2）: 授業ごとの勤務時間（延長を含む）の計算、講師・管理者の勤怠の画面、延長の入力。
  * 仕様は docs/spec/08-attendance.md
  */
 import type { Db } from "../db.js";
@@ -20,7 +20,7 @@ import { AppError } from "../errors.js";
  * - 開始1時間より前の欠席連絡 → 減らす（0分）。1時間を切った欠席 → 減らさない
  * - 特別授業は、生徒が欠席しても減らさない
  * - 取消（講師の都合など） → 減らす（0分）
- * - 塾長が直した分があれば、それを使う
+ * - 管理者が直した分があれば、それを使う
  * 対象は「確定・欠席・取消」で、開始時刻を過ぎた授業（仮の授業とこれからの授業は入らない）
  */
 
@@ -200,7 +200,7 @@ export function monthRange(month: string): { from: string; to: string } {
 /**
  * 講師が振り返りで入れた延長時間（分）から、実際の終了時刻を決める（勤怠タブでは入力しない）。
  * 0分なら null（予定どおり）。呼ぶ側で、自分の確定の授業で始まった後かを確かめておく。
- * - 塾長が直した授業は変えられない（塾長に連絡する）
+ * - 管理者が直した授業は変えられない（管理者に連絡する）
  * - まだ来ていない時刻・その日を越える延長は入れられない
  */
 export function extensionEndAt(
@@ -213,12 +213,12 @@ export function extensionEndAt(
   const actualEndAt = minutes === 0 ? null : new Date(lesson.endAt.getTime() + minutes * MINUTE_MS);
   if (attendance?.adminMinutes != null) {
     if ((attendance.actualEndAt?.getTime() ?? null) === (actualEndAt?.getTime() ?? null)) return actualEndAt;
-    throw new AttendanceError("塾長が勤怠を直した授業です。延長時間を変えたいときは塾長に連絡してください");
+    throw new AttendanceError("管理者が勤怠を直した授業です。延長時間を変えたいときは管理者に連絡してください");
   }
   if (actualEndAt) {
     if (actualEndAt > now) throw new AttendanceError("延長時間が長すぎます（まだ来ていない時刻になります）");
     if (actualEndAt > jstDayStart(addDays(toJst(lesson.startAt).dateKey, 1)))
-      throw new AttendanceError("日をまたぐ延長は入力できません。塾長に連絡してください");
+      throw new AttendanceError("日をまたぐ延長は入力できません。管理者に連絡してください");
   }
   return actualEndAt;
 }
@@ -227,7 +227,7 @@ export function extensionEndAt(
 export const extensionMinutesOf = (endAt: Date, actualEndAt: Date | null) =>
   actualEndAt ? Math.max(0, Math.round((actualEndAt.getTime() - endAt.getTime()) / MINUTE_MS)) : 0;
 
-/** 塾長が勤怠を直す（理由は必須）。minutes = null で自動の計算に戻す */
+/** 管理者が勤怠を直す（理由は必須）。minutes = null で自動の計算に戻す */
 export async function setAdminMinutes(db: Db, lessonId: string, minutes: number | null, reason: string, now: Date) {
   const lesson = await db.lesson.findUnique({ where: { id: lessonId } });
   const special = lesson ? null : await db.specialLesson.findUnique({ where: { id: lessonId } });

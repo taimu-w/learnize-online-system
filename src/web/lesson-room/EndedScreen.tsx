@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { homePath } from "../auth";
 import type { Role } from "../../shared/roles";
 
-/** ルームから戻る先（塾長は「ルームの状況」） */
+/** ルームから戻る先（管理者は「ルームの状況」） */
 export const roomBackPath = (role: Role) => homePath(role, "/admin/rooms");
 
 export function EndedScreen({ role, reason, lessonId, onRejoin }: { role: Role; reason: string; lessonId: string; onRejoin: () => void }) {

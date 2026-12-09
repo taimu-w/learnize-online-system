@@ -23,7 +23,7 @@ export interface DailyTokenOptions {
   owner: boolean;
   /** 画面共有ができるか（仕様: 講師だけ） */
   screenshare: boolean;
-  /** カメラを切って入る（塾長） */
+  /** カメラを切って入る（管理者） */
   videoOff: boolean;
   expiresAt: Date;
 }

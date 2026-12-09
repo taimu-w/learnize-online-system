@@ -1,8 +1,8 @@
 /**
- * API: LINE の Webhook（/api/line/webhook）、自分の連携（/api/line/me など）、塾長の LINE の状態（/api/admin/line）
+ * API: LINE の Webhook（/api/line/webhook）、自分の連携（/api/line/me など）、管理者の LINE の状態（/api/admin/line）
  */
 import type { FastifyPluginAsync } from "fastify";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, requireRole, type AppContext } from "../app.js";
 import { issueLinkCode, lineWebhookHandler, unlinkLine, webhookStatus, type LineEvent } from "../line/link.js";
 import { getSettings } from "../admin/settings.js";
 import { AppError } from "../errors.js";
@@ -39,7 +39,7 @@ export const lineWebhookRoutes =
     });
   };
 
-/** 生徒・講師・塾長: 自分の LINE 連携 */
+/** 生徒・講師・管理者: 自分の LINE 連携 */
 export const myLineRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -70,11 +70,11 @@ export const myLineRoutes =
     });
   };
 
-/** 塾長: 生徒・講師の連携の状況と、今月の LINE の通数 */
+/** 管理者: 生徒・講師の連携の状況と、今月の LINE の通数 */
 export const adminLineRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    app.addHook("preHandler", requireRole("ADMIN"));
+    app.addHook("preHandler", requireAdmin());
     app.get("/line", async (): Promise<AdminLineView> => {
       const now = ctx.clock();
       const monthStart = jstMonthStart(jstMonthKey(now));
@@ -104,7 +104,7 @@ export const adminLineRoutes =
         lastBadSignatureAt: webhookStatus.lastBadSignatureAt?.toISOString() ?? null,
       };
     });
-    /** 塾長が生徒・講師の連携を外す（LINE を替えた・間違えて連携したとき） */
+    /** 管理者が生徒・講師の連携を外す（LINE を替えた・間違えて連携したとき） */
     app.delete<{ Params: { userId: string } }>("/line/:userId", async (req) => {
       await unlinkLine(ctx.db, req.params.userId);
       return { ok: true };

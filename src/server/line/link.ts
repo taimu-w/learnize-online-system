@@ -48,7 +48,7 @@ export const MSG = {
   wrongCode: "コードが違うか、有効期限（30分）が切れています。\nアプリの「LINE連携」で新しいコードを出して、6桁の数字だけを送ってください。",
   tooMany: "間違ったコードが続いたため、しばらく受け付けません。1時間ほどたってから、アプリで新しいコードを出して送ってください。",
   guide: "友だち追加ありがとうございます。\nこのアカウントは塾からのお知らせ専用です。\n\n連携するには、アプリの「LINE連携」に表示される6桁のコードを、このトークに送ってください。",
-  notifyOnly: "このアカウントは塾からのお知らせ専用のため、メッセージにはお返事できません。ご連絡は塾長へお願いします。\n\n連携するときは、アプリに表示される6桁のコードを送ってください。",
+  notifyOnly: "このアカウントは塾からのお知らせ専用のため、メッセージにはお返事できません。ご連絡は管理者へお願いします。\n\n連携するときは、アプリに表示される6桁のコードを送ってください。",
 };
 
 /** 全角の数字・空白を半角にそろえる */
@@ -97,7 +97,7 @@ export function lineWebhookHandler(db: Db, line: LineClient, clock: () => Date, 
       db.lineLinkCode.delete({ where: { code: text } }),
     ]);
     wrong.delete(lineUserId);
-    return reply(e, MSG.linked(fullName(code.user) || "塾長"));
+    return reply(e, MSG.linked(fullName(code.user) || "管理者"));
   }
 
   return async (events: LineEvent[]) => {

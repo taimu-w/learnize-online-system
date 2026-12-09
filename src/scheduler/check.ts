@@ -6,7 +6,7 @@ import type { ScheduledLesson, SchedulerInput } from "./types.js";
 
 /**
  * 「必ず守る」ルールの違反を探す。自動調整の結果の確認（テスト）と、
- * 塾長が手で直した結果の確認に使う。違反がなければ空の配列。
+ * 管理者が手で直した結果の確認に使う。違反がなければ空の配列。
  */
 export function checkHardRules(input: SchedulerInput, lessons: ScheduledLesson[]): string[] {
   const errors: string[] = [];

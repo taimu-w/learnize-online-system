@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { adminClient, resetData, setupTestApp } from "./helpers.js";
+import { adminClient, resetData, setupTestApp, userClient } from "./helpers.js";
 
 const { db, app } = await setupTestApp();
 let ids: Awaited<ReturnType<typeof resetData>>;
@@ -204,7 +204,7 @@ describe("生徒・講師の登録・編集・削除", () => {
     expect(await db.user.findUnique({ where: { id: ids.student.id } })).not.toBeNull();
   });
 
-  it("塾長は削除できない", async () => {
+  it("管理者は削除できない", async () => {
     const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
     expect((await req("DELETE", `/api/admin/users/${admin.id}`)).statusCode).toBe(404);
   });
@@ -279,16 +279,21 @@ describe("設定", () => {
       maxWeeklyPerSubject: 3,
       morningReminderTime: "08:00",
       lessonReminderMinutesBefore: 30,
-      adminEmail: "",
+      headAdminId: null,
     });
   });
 
-  it("塾長への通知の宛先を設定・変更できる（空も可）", async () => {
+  it("塾長（管理者のトップ）は管理者権限のある講師だけ選べる（未設定も可）", async () => {
     const s = (await req("GET", "/api/admin/settings")).json();
-    const ok = await req("PUT", "/api/admin/settings", { ...s, adminEmail: "owner@example.com" });
-    expect(ok.json().adminEmail).toBe("owner@example.com");
-    expect((await req("PUT", "/api/admin/settings", { ...s, adminEmail: "not-an-email" })).statusCode).toBe(400);
-    expect((await req("PUT", "/api/admin/settings", { ...s, adminEmail: "" })).json().adminEmail).toBe("");
+    // 管理者でない講師・生徒は選べない
+    expect((await req("PUT", "/api/admin/settings", { ...s, headAdminId: ids.teacher.id })).statusCode).toBe(400);
+    expect((await req("PUT", "/api/admin/settings", { ...s, headAdminId: ids.student.id })).statusCode).toBe(400);
+    await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
+    const ok = await req("PUT", "/api/admin/settings", { ...s, headAdminId: ids.teacher.id });
+    expect(ok.json().headAdminId).toBe(ids.teacher.id);
+    const rows = (await req("GET", "/api/admin/users")).json();
+    expect(rows.find((r: { id: string }) => r.id === ids.teacher.id)).toMatchObject({ isAdmin: true, isHead: true });
+    expect((await req("PUT", "/api/admin/settings", { ...s, headAdminId: null })).json().headAdminId).toBeNull();
     const late = await req("PUT", "/api/admin/settings", { ...s, morningReminderTime: "17:30" });
     expect(late.statusCode).toBe(400);
     expect(late.json().message).toContain("朝のリマインド");
@@ -328,7 +333,7 @@ describe("今週休み", () => {
 });
 
 describe("権限", () => {
-  it("塾長以外は管理APIを使えない", async () => {
+  it("管理者以外は管理APIを使えない", async () => {
     const reg = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "101", birthDate: "2010-04-15" } });
     const cookie = `sid=${reg.cookies.find((c) => c.name === "sid")!.value}`;
     for (const url of ["/api/admin/users", "/api/admin/settings", "/api/admin/assignments", "/api/admin/week-offs"]) {
@@ -336,5 +341,76 @@ describe("権限", () => {
     }
     const imp = await app.inject({ method: "POST", url: "/api/admin/import/students", payload: { csv: "a", commit: true }, headers: { cookie } });
     expect(imp.statusCode).toBe(403);
+  });
+});
+
+describe("管理者権限のある講師（管理者）", () => {
+  const teacherBody = { familyName: "佐藤", givenName: "一郎", familyNameKana: "さとう", givenNameKana: "いちろう", email: "teacher101@example.com" };
+
+  it("管理者権限のない講師は管理画面のAPIを使えない", async () => {
+    const t = await userClient(app, "101");
+    expect((await t("GET", "/api/admin/users")).statusCode).toBe(403);
+    expect((await t("GET", "/api/auth/me")).json()).toMatchObject({ role: "TEACHER", isAdmin: false });
+  });
+
+  it("管理者権限を付けた講師は、管理画面のAPIも講師の画面も使える", async () => {
+    expect((await req("PATCH", `/api/admin/users/${ids.teacher.id}`, { ...teacherBody, isAdmin: true })).statusCode).toBe(200);
+    const rows = (await req("GET", "/api/admin/users")).json();
+    expect(rows.find((r: { id: string }) => r.id === ids.teacher.id).isAdmin).toBe(true);
+
+    const t = await userClient(app, "101");
+    expect((await t("GET", "/api/auth/me")).json()).toMatchObject({ role: "TEACHER", isAdmin: true });
+    expect((await t("GET", "/api/admin/users")).statusCode).toBe(200);
+    expect((await t("GET", "/api/admin/settings")).statusCode).toBe(200);
+    expect((await t("GET", "/api/teacher/lessons")).statusCode).toBe(200);
+    // 生徒の画面は使えない
+    expect((await t("GET", "/api/student/lessons")).statusCode).toBe(403);
+  });
+
+  it("新しい講師を管理者として登録できる。編集で isAdmin を省くと権限は変わらない", async () => {
+    const res = await req("POST", "/api/admin/users", {
+      role: "TEACHER", loginCode: "102", familyName: "鈴木", givenName: "二郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t102@example.com", isAdmin: true,
+    });
+    expect(res.statusCode).toBe(201);
+    const id = res.json().id;
+    expect((await db.user.findUniqueOrThrow({ where: { id } })).isAdmin).toBe(true);
+    await req("PATCH", `/api/admin/users/${id}`, { familyName: "鈴木", givenName: "次郎", familyNameKana: "すずき", givenNameKana: "じろう", email: "t102@example.com" });
+    expect((await db.user.findUniqueOrThrow({ where: { id } })).isAdmin).toBe(true);
+  });
+
+  it("CSVを取り込み直しても管理者権限は変わらない", async () => {
+    await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
+    const csv = "ID,メール,姓,名,みょうじ,なまえ\n101,teacher101@example.com,佐藤,一郎,さとう,いちろう\n";
+    expect((await req("POST", "/api/admin/import/teachers", { csv, commit: true })).json().applied).toBe(true);
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.teacher.id } })).isAdmin).toBe(true);
+  });
+
+  it("生徒には管理者権限を付けられない", async () => {
+    await req("PATCH", `/api/admin/users/${ids.student.id}`, {
+      familyName: "山田", givenName: "花子", familyNameKana: "やまだ", givenNameKana: "はなこ", email: "student01@example.com", isAdmin: true,
+    });
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.student.id } })).isAdmin).toBe(false);
+  });
+
+  it("自分の管理者権限は外せず、自分自身の削除もできない。ほかの管理者からは外せる", async () => {
+    await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
+    const t = await userClient(app, "101");
+    const self = `/api/admin/users/${ids.teacher.id}`;
+    expect((await t("PATCH", self, { ...teacherBody, isAdmin: false })).statusCode).toBe(400);
+    expect((await t("DELETE", self)).statusCode).toBe(400);
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.teacher.id } })).isAdmin).toBe(true);
+
+    expect((await req("PATCH", self, { ...teacherBody, isAdmin: false })).statusCode).toBe(200);
+    expect((await t("GET", "/api/admin/users")).statusCode).toBe(403);
+  });
+
+  it("塾長の管理者権限は外せない。塾長の講師を削除すると塾長は未設定になる", async () => {
+    await db.user.update({ where: { id: ids.teacher.id }, data: { isAdmin: true } });
+    await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: ids.teacher.id } });
+    const res = await req("PATCH", `/api/admin/users/${ids.teacher.id}`, { ...teacherBody, isAdmin: false });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain("塾長");
+    expect((await req("DELETE", `/api/admin/users/${ids.teacher.id}`)).statusCode).toBe(200);
+    expect((await db.appSettings.findUniqueOrThrow({ where: { id: 1 } })).headAdminId).toBeNull();
   });
 });

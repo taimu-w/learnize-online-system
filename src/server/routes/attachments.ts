@@ -1,8 +1,8 @@
 /**
- * API: 添付のアップロードと表示（期限付きの URL に転送）、塾長の使用量（/api/attachments）
+ * API: 添付のアップロードと表示（期限付きの URL に転送）、管理者の使用量（/api/attachments）
  */
 import type { FastifyPluginAsync } from "fastify";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, requireRole, type AppContext } from "../app.js";
 import { getSettings } from "../admin/settings.js";
 import { AppError, notFound } from "../errors.js";
 import {
@@ -17,13 +17,13 @@ import type { AttachmentConfig, AttachmentDto, AttachmentUsage } from "../../sha
 
 const MB = 1024 * 1024;
 
-/** 添付: 置く（生徒・講師。チャットでは塾長も）、見る（見てよい人だけ）、使用量（塾長） */
+/** 添付: 置く（生徒・講師。チャットでは管理者も）、見る（見てよい人だけ）、使用量（管理者） */
 export const attachmentRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
     app.get("/attachments/config", { preHandler: requireRole() }, async (): Promise<AttachmentConfig> => attachmentConfig(ctx.db, ctx.store));
 
-    app.get("/admin/attachments/usage", { preHandler: requireRole("ADMIN") }, async (): Promise<AttachmentUsage> =>
+    app.get("/admin/attachments/usage", { preHandler: requireAdmin() }, async (): Promise<AttachmentUsage> =>
       attachmentUsage(ctx.db, ctx.store, ctx.clock()),
     );
 

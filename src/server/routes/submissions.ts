@@ -1,9 +1,9 @@
 /**
- * API: 講師のシフト提出（/api/teacher/submission）、生徒の予定提出（/api/student/submission）、塾長の提出状況
+ * API: 講師のシフト提出（/api/teacher/submission）、生徒の予定提出（/api/student/submission）、管理者の提出状況
  */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, requireRole, type AppContext } from "../app.js";
 import { badRequest, parseInput } from "../errors.js";
 import { resolveWeek } from "../submission/context.js";
 import { getTeacherSubmission, saveTeacherSubmission, teacherWeekAllowed } from "../submission/teacher.js";
@@ -87,11 +87,11 @@ export const studentRoutes =
     });
   };
 
-/** 塾長: 週の提出状況とメッセージ */
+/** 管理者: 週の提出状況とメッセージ */
 export const adminSubmissionRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    app.addHook("preHandler", requireRole("ADMIN"));
+    app.addHook("preHandler", requireAdmin());
 
     app.get<WeekQuery>("/submissions", async (req): Promise<SubmissionStatusView> => {
       const weekStart = resolveWeek(req.query.week, ctx.clock());

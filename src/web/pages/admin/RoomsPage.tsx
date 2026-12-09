@@ -1,5 +1,5 @@
 /**
- * 塾長: その日のルームの状況（だれが入っているか、入退室の記録）
+ * 管理者: その日のルームの状況（だれが入っているか、入退室の記録）
  */
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -20,7 +20,7 @@ function StateBadge({ r }: { r: AdminRoomRow }) {
   return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">閉じた</span>;
 }
 
-/** 塾長: リフレクションのルームの状況（誰が入っているか、授業中か）と自習室。ルームに入室できる */
+/** 管理者: リフレクションのルームの状況（誰が入っているか、授業中か）と自習室。ルームに入室できる */
 export function RoomsPage() {
   const [date, setDate] = useState(() => toJst(new Date()).dateKey);
   const [v, setV] = useState<AdminRoomsView | null>(null);
@@ -150,7 +150,7 @@ export function RoomsPage() {
             </div>
           )}
           <p className="text-xs text-slate-500">
-            塾長が入室すると、講師と生徒の画面に「塾長が入室しています」と出ます。録画・スナップショットはしません。生徒の退室が予定の終了より後だったときは、延長の目安として出します。
+            管理者が入室すると、講師と生徒の画面に「管理者が入室しています」と出ます。録画・スナップショットはしません。生徒の退室が予定の終了より後だったときは、延長の目安として出します。
           </p>
         </>
       )}

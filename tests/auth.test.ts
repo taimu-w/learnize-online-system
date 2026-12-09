@@ -122,7 +122,7 @@ describe("初回登録（ひらがなの名前で本人確認し、生年月日�
     expect(res.json().role).toBe("TEACHER");
   });
 
-  it("塾長のコードでは初回登録できない", async () => {
+  it("管理者のコードでは初回登録できない", async () => {
     const res = await post("/api/auth/register", { code: ADMIN.code, familyNameKana: "a", givenNameKana: "b", birthDate: "19900101" });
     expect(res.statusCode).toBe(400);
   });
@@ -134,7 +134,7 @@ describe("初回登録（ひらがなの名前で本人確認し、生年月日�
   });
 });
 
-describe("塾長はパスワードでログインする", () => {
+describe("管理者はパスワードでログインする", () => {
   it("環境変数のコードと初期パスワードでログインできる", async () => {
     const res = await post("/api/auth/login", { code: ADMIN.code, password: ADMIN.password });
     expect(res.statusCode).toBe(200);
@@ -187,13 +187,13 @@ describe("10回連続で間違えると30分ロック", () => {
     }
   });
 
-  it("塾長も10回でロックされる", async () => {
+  it("管理者も10回でロックされる", async () => {
     for (let i = 0; i < 10; i++) await post("/api/auth/login", { code: ADMIN.code, password: "wrong" });
     expect((await post("/api/auth/login", { code: ADMIN.code, password: ADMIN.password })).statusCode).toBe(423);
   });
 });
 
-describe("塾長によるロック解除", () => {
+describe("管理者によるロック解除", () => {
   it("ロック中の生徒を、30分待たずに解除できる", async () => {
     for (let i = 0; i < 10; i++) await loginStudent("20000101");
     expect((await loginStudent()).statusCode).toBe(423);
@@ -202,7 +202,7 @@ describe("塾長によるロック解除", () => {
     expect((await loginStudent()).statusCode).toBe(200);
   });
 
-  it("塾長以外は解除できない。パスワードリセットのAPIはもう無い", async () => {
+  it("管理者以外は解除できない。パスワードリセットのAPIはもう無い", async () => {
     const studentCookie = cookieOf(await loginStudent());
     expect((await post(`/api/admin/users/${ids.teacher.id}/unlock`, {}, studentCookie)).statusCode).toBe(403);
     expect((await post(`/api/admin/users/${ids.teacher.id}/unlock`, {})).statusCode).toBe(401);

@@ -2,7 +2,7 @@
 export interface MyLineView {
   /** サーバーに LINE の設定があるか（無ければ連携できない） */
   configured: boolean;
-  /** 友だち追加のURL（塾長が設定。空なら未設定） */
+  /** 友だち追加のURL（管理者が設定。空なら未設定） */
   friendUrl: string;
   linked: boolean;
   linkedAt: string | null;
@@ -17,7 +17,7 @@ export interface AdminLineView {
   users: { id: string; role: "STUDENT" | "TEACHER"; loginCode: string; name: string; linked: boolean; linkedAt: string | null }[];
 }
 
-/** 塾長の「設定を確かめる」の結果（秘密の値は含まない） */
+/** 管理者の「設定を確かめる」の結果（秘密の値は含まない） */
 export interface LineCheckView {
   configured: boolean;
   secretFormatOk: boolean;

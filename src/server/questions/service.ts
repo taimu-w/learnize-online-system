@@ -1,5 +1,5 @@
 /**
- * 質問機能（リリース3）: 生徒の質問 → 塾長が講師に割り当て → 講師の回答 → 塾長の承認・差し戻し → 生徒へ。
+ * 質問機能（リリース3）: 生徒の質問 → 管理者が講師に割り当て → 講師の回答 → 管理者の承認・差し戻し → 生徒へ。
  * 仕様は docs/spec/10-reflections-and-questions.md
  */
 import { z } from "zod";
@@ -79,7 +79,7 @@ export async function studentQuestions(db: Db, studentId: string): Promise<Stude
   }));
 }
 
-// ───────── 講師・塾長 ─────────
+// ───────── 講師・管理者 ─────────
 
 function toStaff(q: QuestionFull, dueDays: number, now: Date): StaffQuestion {
   const dueAt = new Date(q.createdAt.getTime() + dueDays * DAY_MS);
@@ -111,7 +111,7 @@ function toStaff(q: QuestionFull, dueDays: number, now: Date): StaffQuestion {
   };
 }
 
-/** 塾長: すべての質問（承認前を先に、古い順。承認済みはその後に新しい順） */
+/** 管理者: すべての質問（承認前を先に、古い順。承認済みはその後に新しい順） */
 export async function adminQuestions(db: Db, now: Date) {
   const { questionDueDays } = await getSettings(db);
   const [open, done, teachers] = await Promise.all([
@@ -140,7 +140,7 @@ export async function teacherQuestions(db: Db, teacherId: string, now: Date): Pr
     });
 }
 
-/** 塾長: 講師に割り当てる（承認前ならいつでも割り当て直せる）。同じ講師なら何もせず false */
+/** 管理者: 講師に割り当てる（承認前ならいつでも割り当て直せる）。同じ講師なら何もせず false */
 export async function assignQuestion(db: Db, questionId: string, teacherId: string, now: Date) {
   const [q, t] = await Promise.all([
     db.question.findUnique({ where: { id: questionId } }),
@@ -161,11 +161,11 @@ export async function assignQuestion(db: Db, questionId: string, teacherId: stri
   return true;
 }
 
-/** 講師: 回答を出す（回答待ち・差し戻しのとき）。塾長の確認待ちになる */
+/** 講師: 回答を出す（回答待ち・差し戻しのとき）。管理者の確認待ちになる */
 export async function submitAnswer(db: Db, teacherId: string, questionId: string, text: string, now: Date, attachmentIds: string[] = []) {
   const q = await db.question.findUnique({ where: { id: questionId } });
   if (!q || q.teacherId !== teacherId) throw new QuestionError("質問が見つかりません");
-  if (q.status === "REVIEW") throw new QuestionError("塾長の確認待ちです。差し戻されたら書き直せます");
+  if (q.status === "REVIEW") throw new QuestionError("管理者の確認待ちです。差し戻されたら書き直せます");
   if (q.status !== "ASSIGNED" && q.status !== "RETURNED") throw new QuestionError("この質問には回答できません");
   const ids = await checkOwnUnlinked(db, teacherId, attachmentIds);
   await db.$transaction(async (tx) => {
@@ -184,7 +184,7 @@ async function pendingAnswer(db: Db, questionId: string) {
   return { q, a };
 }
 
-/** 塾長: 回答を承認する → 生徒に届く */
+/** 管理者: 回答を承認する → 生徒に届く */
 export async function approveAnswer(db: Db, questionId: string, now: Date) {
   const { a } = await pendingAnswer(db, questionId);
   await db.$transaction([
@@ -193,7 +193,7 @@ export async function approveAnswer(db: Db, questionId: string, now: Date) {
   ]);
 }
 
-/** 塾長: 直す点を書いて差し戻す → 講師が書き直す */
+/** 管理者: 直す点を書いて差し戻す → 講師が書き直す */
 export async function returnAnswer(db: Db, questionId: string, comment: string, now: Date) {
   const { a } = await pendingAnswer(db, questionId);
   await db.$transaction([
@@ -202,7 +202,7 @@ export async function returnAnswer(db: Db, questionId: string, comment: string, 
   ]);
 }
 
-/** 塾長: 講師ごとの回答件数（その月に承認された回答の数。日本時間の月） */
+/** 管理者: 講師ごとの回答件数（その月に承認された回答の数。日本時間の月） */
 export async function answerCounts(db: Db, month: string): Promise<AnswerCountsView> {
   const from = jstMonthStart(month);
   const to = jstMonthStart(shiftMonth(month, 1));

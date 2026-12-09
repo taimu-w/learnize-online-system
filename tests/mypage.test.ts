@@ -103,7 +103,7 @@ describe("マイページで自分の情報を変える", () => {
     expect((await db.studentProfile.findUniqueOrThrow({ where: { userId: ids.student.id } })).club).toBe("");
   });
 
-  it("CSVを取り込み直しても、志望校・部活・目標は消えない。塾長の画面にも出る", async () => {
+  it("CSVを取り込み直しても、志望校・部活・目標は消えない。管理者の画面にも出る", async () => {
     await student("PATCH", "/api/me/profile", { birthDate: "20100415", student: fields });
     const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "9999", password: "admin-pass" } });
     const cookie = `sid=${login.cookies.find((c) => c.name === "sid")!.value}`;
@@ -217,7 +217,7 @@ describe("メールアドレスの変更（確認コード）", () => {
     expect(r.json().error).toBe("MAIL_NOT_CONFIGURED");
   });
 
-  it("塾長はマイページのAPIを使わない", async () => {
+  it("管理者はマイページのAPIを使わない", async () => {
     const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: "9999", password: "admin-pass" } });
     const cookie = `sid=${res.cookies.find((c) => c.name === "sid")!.value}`;
     expect((await app.inject({ method: "GET", url: "/api/me/profile", headers: { cookie } })).statusCode).toBe(403);

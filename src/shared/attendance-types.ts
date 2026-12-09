@@ -46,12 +46,12 @@ export interface AttendanceRow {
   extensionMinutes: number;
   /** 自動の計算による勤怠の分 */
   autoMinutes: number;
-  /** 勤怠の分（塾長が直していればその値） */
+  /** 勤怠の分（管理者が直していればその値） */
   minutes: number;
-  /** 塾長が直した分（直していなければ null） */
+  /** 管理者が直した分（直していなければ null） */
   adminMinutes: number | null;
   adminReason: string;
-  /** 特別授業（塾長が登録したもの）。生徒の欄には授業の名前と人数が入る */
+  /** 特別授業（管理者が登録したもの）。生徒の欄には授業の名前と人数が入る */
   specialLesson: boolean;
 }
 
@@ -63,7 +63,7 @@ export interface AttendanceTotal {
   lessonCount: number;
   minutes: number;
   extensionMinutes: number;
-  /** 塾長が直した授業の数 */
+  /** 管理者が直した授業の数 */
   adminEditCount: number;
 }
 

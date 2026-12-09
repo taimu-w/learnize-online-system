@@ -1,5 +1,5 @@
 /**
- * 塾長: 週の予定表（日程調整）。自動調整・授業の追加と変更・確定。部品は schedule/（表 Board、切り替え BoardControls、計算 helpers.ts）
+ * 管理者: 週の予定表（日程調整）。自動調整・授業の追加と変更・確定。部品は schedule/（表 Board、切り替え BoardControls、計算 helpers.ts）
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -16,7 +16,7 @@ import { Empty, SideCard, Stat } from "./schedule/parts";
 import { BoardControls } from "./schedule/BoardControls";
 import { Board } from "./schedule/Board";
 
-/** 塾長: 自動調整 → 修正 → 確定 */
+/** 管理者: 自動調整 → 修正 → 確定 */
 export function SchedulePage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -68,7 +68,7 @@ export function SchedulePage() {
     }
   };
   const confirmAll = async () => {
-    if (!confirm(`${formatWeek(b.weekStart)}を確定しますか？\n\n確定後は講師・生徒の提出の変更が反映されなくなり、塾長だけが授業を変更できます。`)) return;
+    if (!confirm(`${formatWeek(b.weekStart)}を確定しますか？\n\n確定後は講師・生徒の提出の変更が反映されなくなり、管理者だけが授業を変更できます。`)) return;
     setBusy(true);
     try {
       const r = await api.admin.confirmSchedule(b.weekStart);
@@ -141,7 +141,7 @@ export function SchedulePage() {
         <Stat label="希望回数に届かない" value={`${shortfall.length}件`} tone={shortfall.length ? "amber" : undefined} />
         <Stat label="未提出の生徒" value={`${notSubmitted.length}人`} tone={notSubmitted.length ? "amber" : undefined} />
         <Stat label="シフトを使わない講師" value={`${unusedTeachers.length}人`} />
-        <Stat label="塾長へのメッセージ" value={`${messages.length}件`} tone={messages.length ? "sky" : undefined} />
+        <Stat label="管理者へのメッセージ" value={`${messages.length}件`} tone={messages.length ? "sky" : undefined} />
       </div>
 
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -190,13 +190,13 @@ export function SchedulePage() {
                 ))}
                 {unusedTeachers.map((t) => (
                   <li key={t.id}>
-                    講師 {L.full(t.id)} — <span className="text-slate-500">{t.offByAdmin ? "今週休み（塾長）" : "未提出"}</span>
+                    講師 {L.full(t.id)} — <span className="text-slate-500">{t.offByAdmin ? "今週休み（管理者）" : "未提出"}</span>
                   </li>
                 ))}
               </ul>
             )}
           </SideCard>
-          <SideCard title="塾長へのメッセージ">
+          <SideCard title="管理者へのメッセージ">
             {messages.length === 0 ? (
               <Empty />
             ) : (

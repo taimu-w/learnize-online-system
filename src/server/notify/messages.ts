@@ -148,7 +148,7 @@ export function beforeLessonReminder(who: "STUDENT" | "TEACHER", name: string, l
   };
 }
 
-/** 生徒の欠席連絡（講師・塾長へ） */
+/** 生徒の欠席連絡（講師・管理者へ） */
 export function absenceReported(who: "TEACHER" | "ADMIN", name: string | null, l: LessonInfo, reportedAt: Date, late: boolean, appUrl?: string) {
   return {
     subject: `【欠席連絡】${fmtDateTime(l.startAt)} ${l.subjectName} ${l.studentName}`,
@@ -190,7 +190,7 @@ export function emailChangedNotice(name: string, newEmail: string, appUrl?: stri
       [
         `アプリに登録しているメールアドレスを ${newEmail} に変更しました。`,
         "これからのお知らせは新しいアドレスに届きます。",
-        "心当たりがない場合は、塾長に連絡してください。",
+        "心当たりがない場合は、管理者に連絡してください。",
       ],
       appUrl,
     ),
@@ -226,7 +226,7 @@ export function questionMail(kind: QuestionMailKind, name: string | null, q: { c
     case "ANSWER_RETURNED":
       return {
         subject: `【質問】回答が差し戻されました（${q.studentName}さん）`,
-        text: compose(name, [`${q.studentName}さんの質問の回答が、塾長から差し戻されました。アプリで直す点を確認して、回答を出し直してください。`, "", asked, `・回答の期限: ${fmtDateTime(q.dueAt)}`], appUrl),
+        text: compose(name, [`${q.studentName}さんの質問の回答が、管理者から差し戻されました。アプリで直す点を確認して、回答を出し直してください。`, "", asked, `・回答の期限: ${fmtDateTime(q.dueAt)}`], appUrl),
       };
     case "ANSWER_APPROVED":
       return {

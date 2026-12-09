@@ -272,7 +272,7 @@ export function TeacherShiftPage() {
             )}
           </div>
 
-          <h3 className="mb-2 mt-5 font-bold">塾長へのメッセージ</h3>
+          <h3 className="mb-2 mt-5 font-bold">管理者へのメッセージ</h3>
           <textarea
             className="w-full rounded-md border border-slate-300 p-2 text-sm"
             rows={2}

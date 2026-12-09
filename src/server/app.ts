@@ -35,7 +35,8 @@ import { reflectionRoutes } from "./routes/reflections.js";
 import { questionRoutes } from "./routes/questions.js";
 import { noopNotifier, type Notifier } from "./notify/notifier.js";
 import { notConfiguredMailer, type Mailer } from "./notify/mailer.js";
-import type { Role } from "../shared/roles.js";
+import { canAdmin, type Role } from "../shared/roles.js";
+export { canAdmin };
 import { registerErrorHandler } from "./errors.js";
 
 declare module "fastify" {
@@ -86,13 +87,28 @@ export interface AppContext {
   hub: Hub;
 }
 
-/** ログインしていなければ 401、役割が違えば 403 にする */
-export function requireRole(...roles: Role[]) {
+/**
+ * ログインしていなければ 401、役割が違えば 403 にする。
+ * 管理者の画面のAPIは requireAdmin()（管理者権限を持つ講師も通す）を使う
+ */
+export function requireRole(...roles: Exclude<Role, "ADMIN">[]) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
     if (!req.currentUser) {
       return reply.code(401).send({ error: "UNAUTHORIZED", message: "ログインしてください" });
     }
-    if (roles.length > 0 && !roles.includes(req.currentUser.role)) {
+    if (roles.length > 0 && !(roles as Role[]).includes(req.currentUser.role)) {
+      return reply.code(403).send({ error: "FORBIDDEN", message: "この操作はできません" });
+    }
+  };
+}
+
+/** 管理画面のAPI用。ログインしていなければ 401、管理者権限がなければ 403 */
+export function requireAdmin() {
+  return async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!req.currentUser) {
+      return reply.code(401).send({ error: "UNAUTHORIZED", message: "ログインしてください" });
+    }
+    if (!canAdmin(req.currentUser)) {
       return reply.code(403).send({ error: "FORBIDDEN", message: "この操作はできません" });
     }
   };

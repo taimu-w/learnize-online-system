@@ -106,7 +106,7 @@ export const api = {
     deleteGroup: (id: string) => request<{ ok: true }>("DELETE", `/api/chat/groups/${id}`),
   },
   me: () => request<MeResponse>("GET", "/api/auth/me"),
-  /** 塾長は password、生徒・講師は birthDate */
+  /** 管理者は password、生徒・講師は birthDate */
   login: (input: { code: string; password?: string; birthDate?: string }) => request<MeResponse>("POST", "/api/auth/login", input),
   /** 初回登録（生徒・講師）: ひらがなの名前で本人確認し、生年月日を登録する */
   register: (input: { code: string; familyNameKana: string; givenNameKana: string; birthDate: string }) =>
@@ -145,8 +145,9 @@ export const api = {
     questions: () => request<StudentQuestion[]>("GET", "/api/student/questions"),
     ask: (body: string, attachmentIds: string[] = []) => request<{ id: string }>("POST", "/api/student/questions", { body, attachmentIds }),
   },
-  reflections: (q: { studentId?: string; subjectId?: string; mine?: boolean; before?: string } = {}) => {
+  reflections: (q: { studentId?: string; subjectId?: string; mine?: boolean; before?: string; admin?: boolean } = {}) => {
     const p = new URLSearchParams();
+    if (q.admin) p.set("admin", "1");
     if (q.studentId) p.set("studentId", q.studentId);
     if (q.subjectId) p.set("subjectId", q.subjectId);
     if (q.mine) p.set("mine", "1");

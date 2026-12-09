@@ -1,9 +1,9 @@
 /**
- * API（塾長）: 利用者の一覧・追加・変更・削除、CSV 取り込み、ロックの解除（/api/admin/users・/api/admin/import）
+ * API（管理者）: 利用者の一覧・追加・変更・削除、CSV 取り込み、ロックの解除（/api/admin/users・/api/admin/import）
  */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, type AppContext } from "../app.js";
 import { unlockUser } from "../auth/service.js";
 import { birthDateToYmd } from "../../shared/birthdate.js";
 import { normalizeInput, upsertUser, validateUserInput } from "../admin/users.js";
@@ -27,6 +27,7 @@ const UserBody = z.object({
   secondChoiceSchool: z.string().max(100).optional(),
   club: z.string().max(100).optional(),
   goal: z.string().max(1000).optional(),
+  isAdmin: z.boolean().optional(),
 });
 const ImportBody = z.object({ csv: z.string().max(1_000_000), commit: z.boolean() });
 
@@ -34,11 +35,11 @@ const invalid = (message: string) => badRequest(message, "INVALID_INPUT");
 const input = <S extends z.ZodType>(schema: S, value: unknown) => parseInput(schema, value, { message: "入力を確認してください", code: "INVALID_INPUT" });
 type IdParams = { Params: { id: string } };
 
-/** 塾長: 生徒・講師の一覧・登録・編集・削除・ロック解除・CSV取り込み */
+/** 管理者: 生徒・講師の一覧・登録・編集・削除・ロック解除・CSV取り込み */
 export const adminUserRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    app.addHook("preHandler", requireRole("ADMIN"));
+    app.addHook("preHandler", requireAdmin());
 
     app.get<{ Querystring: { role?: string } }>("/users", async (req): Promise<AdminUserRow[]> => {
       const role = req.query.role;
@@ -48,6 +49,7 @@ export const adminUserRoutes =
         orderBy: [{ role: "asc" }, { loginCode: "asc" }],
       });
       const now = ctx.clock();
+      const headId = (await ctx.db.appSettings.findUnique({ where: { id: 1 } }))?.headAdminId ?? null;
       return users.map((u) => ({
         id: u.id,
         role: u.role as AdminUserRow["role"],
@@ -67,6 +69,8 @@ export const adminUserRoutes =
         birthDate: birthDateToYmd(u.birthDate),
         registered: u.registeredAt !== null,
         locked: u.lockedUntil !== null && u.lockedUntil > now,
+        isAdmin: u.role === "TEACHER" && u.isAdmin,
+        isHead: u.id === headId,
       }));
     });
 
@@ -79,7 +83,7 @@ export const adminUserRoutes =
         errors.push(`ID ${user.loginCode} はすでに使われています`);
       }
       if (errors.length) throw invalid(errors.join("\n"));
-      const created = await upsertUser(ctx.db, body.role, user);
+      const created = await upsertUser(ctx.db, body.role, { ...user, isAdmin: body.isAdmin });
       return reply.code(201).send({ id: created.id });
     });
 
@@ -91,8 +95,15 @@ export const adminUserRoutes =
       const role = current.role;
       const user = normalizeInput({ ...body, loginCode: current.loginCode });
       const { errors } = validateUserInput(role, user);
+      if (body.isAdmin === false && current.isAdmin) {
+        // 自分の管理者権限は外せない（管理画面に入れなくなるのを防ぐ）
+        if (current.id === req.currentUser!.id) errors.push("自分の管理者権限は外せません。ほかの管理者に頼んでください");
+        else if ((await ctx.db.appSettings.findUnique({ where: { id: 1 } }))?.headAdminId === current.id) {
+          errors.push("塾長（管理者のトップ）の管理者権限は外せません。先に「曜日・時間・締め切り」で塾長をほかの講師に変えてください");
+        }
+      }
       if (errors.length) throw invalid(errors.join("\n"));
-      await upsertUser(ctx.db, role, user);
+      await upsertUser(ctx.db, role, { ...user, isAdmin: body.isAdmin });
       return { ok: true };
     });
 
@@ -101,6 +112,7 @@ export const adminUserRoutes =
       const { id } = req.params;
       const user = await ctx.db.user.findUnique({ where: { id } });
       if (!user || user.role === "ADMIN") throw notFound("生徒・講師が見つかりません");
+      if (user.id === req.currentUser!.id) throw invalid("自分自身は削除できません");
       await ctx.db.user.delete({ where: { id } });
       return { ok: true };
     });

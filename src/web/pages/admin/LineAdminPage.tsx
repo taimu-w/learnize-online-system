@@ -1,5 +1,5 @@
 /**
- * 塾長: LINE 連携（公式アカウントの設定の診断、自分の連携、生徒・講師の連携の状況）
+ * 管理者: LINE 連携（公式アカウントの設定の診断、自分の連携、生徒・講師の連携の状況）
  */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
@@ -9,7 +9,7 @@ import { LineLinkCard } from "../LineLinkCard";
 import { LINE_FREE_MONTHLY_LIMIT, type AdminLineView, type LineCheckView } from "../../../shared/line-types";
 import type { SettingsDto } from "../../../shared/admin-types";
 
-/** 塾長: LINE 公式アカウントの設定、自分の連携、生徒・講師の連携の状況 */
+/** 管理者: LINE 公式アカウントの設定、自分の連携、生徒・講師の連携の状況 */
 export function LineAdminPage() {
   const [v, setV] = useState<AdminLineView | null>(null);
   const [settings, setSettings] = useState<SettingsDto | null>(null);

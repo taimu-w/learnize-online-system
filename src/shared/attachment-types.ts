@@ -22,7 +22,7 @@ export interface AttachmentConfig {
   retentionDays: number;
 }
 
-/** 塾長に見せる使用量 */
+/** 管理者に見せる使用量 */
 export interface AttachmentUsage {
   enabled: boolean;
   /** いま R2 に置いている合計（バイト） */

@@ -1,6 +1,6 @@
 /**
  * 自習室（アバター空間）。アバターを動かして移動し、近づいた人と話せる（音声は P2P、同時に話せるのは設定の人数まで）。
- * 開いている時間は塾長が曜日ごとに設定。「ルームの入口」に、今日の自分のリフレクションのルームの扉が出る。
+ * 開いている時間は管理者が曜日ごとに設定。「ルームの入口」に、今日の自分のリフレクションのルームの扉が出る。
  * このファイルは入る前の画面（開いている時間・アバターの見た目・マイク）。中の画面は src/web/study/
  */
 import { useCallback, useEffect, useState } from "react";
@@ -51,7 +51,7 @@ export function StudySpacePage() {
       />
     );
 
-  const canEnter = v && (v.open || me.role === "ADMIN");
+  const canEnter = v && (v.open || me.isAdmin);
   return (
     <div className="min-h-[100dvh] bg-gradient-to-b from-sky-50 to-white px-4 py-6">
       <div className="mx-auto max-w-lg space-y-4">
@@ -107,7 +107,7 @@ export function StudySpacePage() {
                 >
                   自習室に入る
                 </button>
-                {!v.open && me.role === "ADMIN" && <p className="text-xs text-slate-500">塾長は開いていない時間も入れます（準備・確認用）。</p>}
+                {!v.open && me.isAdmin && <p className="text-xs text-slate-500">管理者は開いていない時間も入れます（準備・確認用）。</p>}
               </div>
             ) : null}
           </>

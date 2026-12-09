@@ -5,7 +5,7 @@ import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { UnreadBadge, useChatUnread } from "../chat/useChatUnread";
-import { AvatarSpaceIcon, ChatIcon, ClockIcon, CloseIcon, EditIcon, GridIcon, HomeIcon, NoteIcon, QuestionIcon, SettingsIcon } from "../icons";
+import { AvatarSpaceIcon, ChatIcon, ClockIcon, CloseIcon, EditIcon, GridIcon, HomeIcon, NoteIcon, PanelIcon, QuestionIcon, SettingsIcon } from "../icons";
 import { ROLE_LABEL } from "../../shared/roles";
 import { fullName } from "../../shared/names";
 
@@ -20,7 +20,7 @@ type NavItem = {
   chat?: boolean;
 };
 
-export function userNav(role: "STUDENT" | "TEACHER"): NavItem[] {
+export function userNav(role: "STUDENT" | "TEACHER", isAdmin = false): NavItem[] {
   const base = role === "STUDENT" ? "/student" : "/teacher";
   return [
     { to: base, label: "ホーム", title: "授業の予定", icon: HomeIcon, end: true, primary: true },
@@ -33,6 +33,8 @@ export function userNav(role: "STUDENT" | "TEACHER"): NavItem[] {
     { to: "/study", label: "自習室", title: "自習室", icon: AvatarSpaceIcon },
     ...(role === "TEACHER" ? [{ to: `${base}/attendance`, label: "勤怠", title: "勤怠", icon: ClockIcon }] : []),
     { to: `${base}/settings`, label: "設定", title: "設定", icon: SettingsIcon },
+    // 管理者権限を持つ講師は、ここから管理者の画面へ
+    ...(role === "TEACHER" && isAdmin ? [{ to: "/admin", label: "管理画面", title: "管理画面", icon: PanelIcon }] : []),
   ];
 }
 
@@ -49,7 +51,7 @@ export function HomeLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [pathname]);
   if (!me || me.role === "ADMIN") return null;
-  const items = userNav(me.role);
+  const items = userNav(me.role, me.isAdmin);
   const current = items.find((i) => matches(pathname, i));
   const primary = items.filter((i) => i.primary);
   const secondary = items.filter((i) => !i.primary);
@@ -63,6 +65,7 @@ export function HomeLayout() {
           <h1 className="truncate text-base font-bold">{current?.title ?? ""}</h1>
           <div className="flex shrink-0 items-center gap-1 text-xs text-slate-600">
             <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-800">{ROLE_LABEL[me.role]}</span>
+            {me.isAdmin && <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">管理者</span>}
             <span className="max-w-24 truncate">{fullName(me)}</span>
             <Link to={settings.to} aria-label="設定" className="ml-1 rounded-full p-1.5 text-lg text-slate-500 hover:bg-slate-100">
               <SettingsIcon />

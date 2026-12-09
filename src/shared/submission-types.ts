@@ -1,4 +1,4 @@
-/** 提出画面で使う型（講師・生徒・塾長で共通） */
+/** 提出画面で使う型（講師・生徒・管理者で共通） */
 
 export type Preference = "AVAILABLE" | "PREFERRED";
 export type StudentFilterKind = "ALL" | "ONLY" | "EXCEPT";
@@ -42,7 +42,7 @@ export interface TeacherSubmissionView {
   canEdit: boolean;
   /** 編集できない理由 */
   lockedReason: string | null;
-  /** 塾長がこの週を「今週休み」にしている */
+  /** 管理者がこの週を「今週休み」にしている */
   isOffByAdmin: boolean;
   slots: SlotDto[];
   /** 生徒指定で選べる担当生徒 */
@@ -83,7 +83,7 @@ export interface StudentSubmissionView {
   previousSlots: string[];
 }
 
-/** 塾長: 週の提出状況 */
+/** 管理者: 週の提出状況 */
 export interface SubmissionStatusView {
   weekStart: string;
   teacherDeadline: string;

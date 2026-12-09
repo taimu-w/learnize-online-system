@@ -71,7 +71,7 @@ export type ClientMsg =
   | { t: "wb"; op: WbOp }
   /** 描いている途中の線（ほかの人の画面に途中経過を出す。ボードには残さない）。null で消す */
   | { t: "wb-draft"; item: WbItem | null }
-  /** 全員のホワイトボードを同じページにする（講師・塾長） */
+  /** 全員のホワイトボードを同じページにする（講師・管理者） */
   | { t: "wb-goto"; page: number }
   | { t: "move"; x: number; y: number }
   | { t: "status"; quiet: boolean; status: string }

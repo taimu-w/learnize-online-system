@@ -3,7 +3,7 @@
  */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, requireRole, type AppContext } from "../app.js";
 import { parseInput } from "../errors.js";
 import {
   contacts,
@@ -30,7 +30,7 @@ const input = <S extends z.ZodType>(schema: S, value: unknown) => parseInput(sch
 
 type IdParams = { Params: { id: string } };
 
-/** チャット（生徒・講師・塾長の全員）。グループの作成・変更・削除は塾長だけ */
+/** チャット（生徒・講師・管理者の全員）。グループの作成・変更・削除は管理者だけ */
 export const chatRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -71,18 +71,18 @@ export const chatRoutes =
       return { ok: true };
     });
 
-    // ── グループ（塾長だけ） ──
-    app.post("/groups", { preHandler: requireRole("ADMIN") }, async (req) => {
+    // ── グループ（管理者だけ） ──
+    app.post("/groups", { preHandler: requireAdmin() }, async (req) => {
       const body = input(GroupInput, req.body);
       return { roomId: await createGroup(ctx.db, req.currentUser!, body, ctx.clock()) };
     });
 
-    app.put<IdParams>("/groups/:id", { preHandler: requireRole("ADMIN") }, async (req) => {
+    app.put<IdParams>("/groups/:id", { preHandler: requireAdmin() }, async (req) => {
       await updateGroup(ctx.db, req.params.id, input(GroupInput, req.body), ctx.clock());
       return { ok: true };
     });
 
-    app.delete<IdParams>("/groups/:id", { preHandler: requireRole("ADMIN") }, async (req) => {
+    app.delete<IdParams>("/groups/:id", { preHandler: requireAdmin() }, async (req) => {
       await deleteGroup(ctx.db, req.params.id);
       return { ok: true };
     });

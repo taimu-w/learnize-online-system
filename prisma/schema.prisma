@@ -16,8 +16,8 @@ datasource db {
 
 enum Role {
   STUDENT // 生徒（コード2桁）
-  TEACHER // 講師（コード3桁）
-  ADMIN // 塾長（コード4桁）
+  TEACHER // 講師（コード3桁）。isAdmin が true なら管理者（管理画面も使える）
+  ADMIN // 管理アカウント（コード4桁、環境変数で作る。授業はしない）
 }
 
 /// 生徒・講師・塾長の共通部分（ログイン情報と名前）
@@ -34,13 +34,17 @@ model User {
   failedLoginCount Int       @default(0)
   lockedUntil      DateTime?
 
-  familyName     String    @default("") // 姓
-  givenName      String    @default("") // 名
-  familyNameKana String    @default("") // ふりがな（みょうじ）
-  givenNameKana  String    @default("") // ふりがな（なまえ）
+  familyName     String        @default("") // 姓
+  givenName      String        @default("") // 名
+  familyNameKana String        @default("") // ふりがな（みょうじ）
+  givenNameKana  String        @default("") // ふりがな（なまえ）
   email          String? // 通知メールの宛先
+  /// 管理者権限（講師だけ）。true の講師は管理画面を使え、授業・シフト提出も普通の講師と同じにできる
+  isAdmin        Boolean       @default(false)
+  /// 塾長（管理者のトップ）に設定されている設定の行（AppSettings.headAdminId）
+  headOf         AppSettings[] @relation("HeadAdmin")
   /// 生年月日。生徒・講師はコード＋生年月日でログインする（塾長は使わない）。null ならログインできない
-  birthDate      DateTime? @db.Date
+  birthDate      DateTime?     @db.Date
 
   /// LINE の userId（公式アカウントと連携した人だけ。未連携なら null）。連携した人には一部の通知を LINE で送る
   lineUserId   String?   @unique
@@ -205,13 +209,14 @@ model AppSettings {
   maxWeeklyPerSubject Int @default(3)
 
   /// 授業当日の朝のリマインドの時刻
-  morningReminderTime         String @default("08:00")
+  morningReminderTime         String  @default("08:00")
   /// 授業の何分前にリマインドを送るか
-  lessonReminderMinutesBefore Int    @default(30)
-  /// 塾長への通知の宛先（空なら送らない）
-  adminEmail                  String @default("")
+  lessonReminderMinutesBefore Int     @default(30)
+  /// 塾長（管理者のトップ）。管理者権限を持つ講師から1人選ぶ。塾長への通知はこの講師に送る（2026-12-09）
+  headAdminId                 String?
+  headAdmin                   User?   @relation("HeadAdmin", fields: [headAdminId], references: [id], onDelete: SetNull)
   /// LINE 公式アカウントの友だち追加のURL（例: https://lin.ee/xxxx）。連携の案内に出す
-  lineFriendUrl               String @default("")
+  lineFriendUrl               String  @default("")
 
   /// 質問の回答の期限の目安（日）。過ぎたら塾長の画面に表示する
   questionDueDays Int @default(3)

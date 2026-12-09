@@ -1,5 +1,5 @@
 /**
- * 塾長: 授業の追加・変更・取消（ルールに合うかを先に確かめる）。週の表と空いている人は schedule/AvailabilityGrid.tsx
+ * 管理者: 授業の追加・変更・取消（ルールに合うかを先に確かめる）。週の表と空いている人は schedule/AvailabilityGrid.tsx
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -13,7 +13,7 @@ import { isActive, makeLabels, slotEndOf, STUDENT_STATE_LABEL } from "./schedule
 import { AvailabilityGrid, WhoIsFree } from "./schedule/AvailabilityGrid";
 
 /**
- * 塾長: リフレクション（授業）の追加・編集の画面。
+ * 管理者: リフレクション（授業）の追加・編集の画面。
  * 左で生徒・教科・講師を選び、右の週の表で「生徒も講師も空いている時間」を見ながら日時を選ぶ。
  * 時間帯は枠にとらわれず、日付・始まり・終わりを自由に決められる（表のマスを押すと、その枠の時刻が入る）。
  */

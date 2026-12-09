@@ -17,7 +17,7 @@ export interface OutboxItem {
   text: string;
   /** LINE と連携していれば LINE で送る通知か（仕様書「通知」の表。連携していなければメール） */
   preferLine?: boolean;
-  /** 塾長あて（userId を持たない）。LINE は塾長の連携先に送る */
+  /** 塾長あて（userId を持たない）。LINE は塾長（管理者のトップの講師）の連携先に送る */
   toAdmin?: boolean;
 }
 
@@ -35,7 +35,11 @@ export async function enqueue(db: Db, items: OutboxItem[], now: Date = new Date(
   if (wantLine.length > 0) {
     const ids = [...new Set(wantLine.map((i) => i.userId).filter((x): x is string => !!x))];
     for (const u of await db.user.findMany({ where: { id: { in: ids }, lineUserId: { not: null } } })) lineIds.set(u.id, u.lineUserId!);
-    if (wantLine.some((i) => i.toAdmin)) adminLine = (await db.user.findFirst({ where: { role: "ADMIN" } }))?.lineUserId ?? null;
+    // 塾長（管理者のトップに設定された講師）の LINE。未設定・未連携なら4桁の管理アカウントの LINE
+    if (wantLine.some((i) => i.toAdmin)) {
+      const s = await db.appSettings.findUnique({ where: { id: 1 }, include: { headAdmin: true } });
+      adminLine = s?.headAdmin?.lineUserId ?? (await db.user.findFirst({ where: { role: "ADMIN" } }))?.lineUserId ?? null;
+    }
   }
   const rows = items
     .map((i) => {

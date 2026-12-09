@@ -1,5 +1,5 @@
 /**
- * チャットの会話（1つの部屋）: メッセージの一覧（前の分も読める）、送信・編集・削除、添付、グループの編集（塾長）
+ * チャットの会話（1つの部屋）: メッセージの一覧（前の分も読める）、送信・編集・削除、添付、グループの編集（管理者）
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -146,7 +146,7 @@ export function ChatRoom({ roomId, basePath, onChanged }: { roomId: string; base
           <h2 className="truncate text-lg font-bold">{room.title}</h2>
           {isGroup && <p className="truncate text-xs text-slate-500">{room.members.map((m) => m.name).join("、")}</p>}
         </div>
-        {me?.role === "ADMIN" && isGroup && (
+        {me?.isAdmin && basePath.startsWith("/admin") && isGroup && (
           <div className="flex shrink-0 gap-1">
             <SmallButton variant="secondary" onClick={() => setEditGroup(!editGroup)}>
               編集

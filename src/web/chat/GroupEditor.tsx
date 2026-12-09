@@ -1,5 +1,5 @@
 /**
- * 塾長: グループのチャットを作る・直す（名前とメンバー）
+ * 管理者: グループのチャットを作る・直す（名前とメンバー）
  */
 import { useState } from "react";
 import { api } from "../api";
@@ -8,7 +8,7 @@ import { Notice, SmallButton } from "../ui";
 import { CHAT_GROUP_NAME_MAX_LENGTH, type ChatPerson, type ChatRoomSummary } from "../../shared/chat-types";
 import { RoleChip, usePeople } from "./PersonPicker";
 
-/** 塾長: グループを作る・直す */
+/** 管理者: グループを作る・直す */
 export function GroupEditor({
   room,
   onSaved,
@@ -31,7 +31,7 @@ export function GroupEditor({
       else n.add(id);
       return n;
     });
-  const everyone: ChatPerson[] = me ? [{ id: me.id, name: "自分（塾長）", role: "ADMIN" }, ...(people ?? [])] : (people ?? []);
+  const everyone: ChatPerson[] = me ? [{ id: me.id, name: "自分（管理者）", role: me.role }, ...(people ?? [])] : (people ?? []);
   const selectRole = (role: ChatPerson["role"]) =>
     setSelected((s) => new Set([...s, ...(people ?? []).filter((p) => p.role === role).map((p) => p.id)]));
 

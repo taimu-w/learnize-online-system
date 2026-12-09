@@ -106,7 +106,7 @@ describe("LINE 連携", () => {
     expect(((await student("GET", "/api/line/me")).json() as MyLineView).linked).toBe(false);
   });
 
-  it("同じ LINE で別の人のコードを送ると、付け替わる。塾長は連携の状況を見て外せる", async () => {
+  it("同じ LINE で別の人のコードを送ると、付け替わる。管理者は連携の状況を見て外せる", async () => {
     await link(student, "U-same");
     await link(teacher, "U-same");
     expect((await db.user.findUniqueOrThrow({ where: { id: ids.s1 } })).lineUserId).toBeNull();
@@ -146,7 +146,7 @@ describe("LINE 通知の振り分け", () => {
     expect((await logs()).map((x) => x.channel)).toEqual(["LINE", "LINE"]);
   });
 
-  it("欠席連絡: 講師と塾長へ（LINE 連携なら LINE。塾長はメールアドレスが空でも LINE で届く）", async () => {
+  it("欠席連絡: 講師と管理者へ（LINE 連携なら LINE。管理者はメールアドレスが空でも LINE で届く）", async () => {
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: "2026-12-14" });
     await db.notificationLog.deleteMany();
     await link(teacher, "U-teacher");
@@ -159,7 +159,7 @@ describe("LINE 通知の振り分け", () => {
     expect(l[0]!.body).toContain("直前の欠席");
   });
 
-  it("欠席連絡: 連携していなければメール（塾長はメールアドレスがあるときだけ）", async () => {
+  it("欠席連絡: 連携していなければメール（管理者はメールアドレスがあるときだけ）", async () => {
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: "2026-12-14" });
     await db.notificationLog.deleteMany();
     await student("POST", `/api/student/lessons/${ids.tomorrow}/absence`, {});
@@ -233,7 +233,7 @@ describe("LINE の設定の確認", () => {
     expect(lineFromEnv({ LINE_CHANNEL_SECRET: " ", LINE_CHANNEL_ACCESS_TOKEN: "t" }).configured).toBe(false);
   });
 
-  it("署名が合わなかったことを塾長の「設定を確かめる」に出す", async () => {
+  it("署名が合わなかったことを管理者の「設定を確かめる」に出す", async () => {
     await webhook([], "wrong-secret");
     let c = (await admin("GET", "/api/admin/line/check")).json();
     expect(c).toMatchObject({ configured: true, tokenOk: true, botName: "テスト塾" });

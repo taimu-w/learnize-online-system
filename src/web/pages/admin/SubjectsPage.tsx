@@ -1,5 +1,5 @@
 /**
- * 塾長: 教科（追加・名前・並び順・自動調整の対象か）
+ * 管理者: 教科（追加・名前・並び順・自動調整の対象か）
  */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
@@ -50,7 +50,7 @@ export function SubjectsPage() {
     <Card>
       <h3 className="mb-1 font-bold">教科</h3>
       <p className="mb-4 text-sm text-slate-600">
-        「自動調整」がオンの教科は、生徒が希望回数を入力し、自動調整で授業を組みます。オフの教科は、塾長が必要なときに手動で授業を追加します。
+        「自動調整」がオンの教科は、生徒が希望回数を入力し、自動調整で授業を組みます。オフの教科は、管理者が必要なときに手動で授業を追加します。
       </p>
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       <ul className="my-4 divide-y divide-slate-100">

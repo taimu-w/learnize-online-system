@@ -2,7 +2,7 @@
  * API: 質問機能（/api/student/questions・/api/teacher/questions・/api/admin/questions）
  */
 import type { FastifyPluginAsync } from "fastify";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, requireRole, type AppContext } from "../app.js";
 import { badRequest, parseInput } from "../errors.js";
 import {
   adminQuestions,
@@ -23,7 +23,7 @@ import type { AdminQuestionsView, AnswerCountsView, StaffQuestion, StudentQuesti
 
 type IdParams = { Params: { id: string } };
 
-/** 質問機能: 生徒 → 塾長が割り当て → 講師が回答 → 塾長が承認／差し戻し → 生徒に届く。各段階でメールを送る */
+/** 質問機能: 生徒 → 管理者が割り当て → 講師が回答 → 管理者が承認／差し戻し → 生徒に届く。各段階でメールを送る */
 export const questionRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -50,11 +50,11 @@ export const questionRoutes =
       return { ok: true };
     });
 
-    // ── 塾長 ──
-    app.get("/admin/questions", { preHandler: requireRole("ADMIN") }, async (): Promise<AdminQuestionsView> =>
+    // ── 管理者 ──
+    app.get("/admin/questions", { preHandler: requireAdmin() }, async (): Promise<AdminQuestionsView> =>
       adminQuestions(ctx.db, ctx.clock()),
     );
-    app.post<IdParams>("/admin/questions/:id/assign", { preHandler: requireRole("ADMIN") }, async (req) => {
+    app.post<IdParams>("/admin/questions/:id/assign", { preHandler: requireAdmin() }, async (req) => {
       const b = parseInput(AssignSchema, req.body, { message: "講師を選んでください" });
       const id = req.params.id;
       // 同じ講師に割り当て直したときは知らせない
@@ -63,13 +63,13 @@ export const questionRoutes =
       }
       return { ok: true };
     });
-    app.post<IdParams>("/admin/questions/:id/approve", { preHandler: requireRole("ADMIN") }, async (req) => {
+    app.post<IdParams>("/admin/questions/:id/approve", { preHandler: requireAdmin() }, async (req) => {
       const id = req.params.id;
       await approveAnswer(ctx.db, id, ctx.clock());
       await ctx.notifier.notify({ type: "ANSWER_APPROVED", questionId: id });
       return { ok: true };
     });
-    app.post<IdParams>("/admin/questions/:id/return", { preHandler: requireRole("ADMIN") }, async (req) => {
+    app.post<IdParams>("/admin/questions/:id/return", { preHandler: requireAdmin() }, async (req) => {
       const b = parseInput(ReturnSchema, req.body, { message: "直す点を書いてください" });
       const id = req.params.id;
       await returnAnswer(ctx.db, id, b.comment, ctx.clock());
@@ -78,7 +78,7 @@ export const questionRoutes =
     });
     app.get<{ Querystring: { month?: string } }>(
       "/admin/questions/counts",
-      { preHandler: requireRole("ADMIN") },
+      { preHandler: requireAdmin() },
       async (req): Promise<AnswerCountsView> => {
         const m = req.query.month;
         if (m !== undefined && !MONTH_KEY_RE.test(m)) throw badRequest("月の指定が正しくありません");

@@ -13,10 +13,10 @@ import { SubmissionError } from "./teacher.js";
 export const DEFAULT_REQUEST_COUNT = 1;
 
 function editState(ctx: WeekContext, now: Date, off: boolean) {
-  if (off) return { canEdit: false, lockedReason: "塾長がこの週を「今週休み」に設定しています。予定の提出は必要ありません。" };
+  if (off) return { canEdit: false, lockedReason: "管理者がこの週を「今週休み」に設定しています。予定の提出は必要ありません。" };
   if (now < ctx.studentOpen) return { canEdit: false, lockedReason: "まだ提出の期間ではありません。" };
   if (now >= ctx.studentDeadline) {
-    return { canEdit: false, lockedReason: "締め切りを過ぎたため、予定は変更できません。変更が必要なら塾長に連絡してください。" };
+    return { canEdit: false, lockedReason: "締め切りを過ぎたため、予定は変更できません。変更が必要なら管理者に連絡してください。" };
   }
   return { canEdit: true, lockedReason: null };
 }

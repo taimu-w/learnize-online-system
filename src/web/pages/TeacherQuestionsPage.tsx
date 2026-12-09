@@ -11,7 +11,7 @@ import { AnswerHistory, StatusBadge } from "./QuestionParts";
 import { AttachmentList, AttachmentPicker } from "../Attachments";
 import type { AttachmentDto } from "../../shared/attachment-types";
 
-/** 講師: 割り当てられた質問に回答する（塾長の確認後に生徒へ届く） */
+/** 講師: 割り当てられた質問に回答する（管理者の確認後に生徒へ届く） */
 export function TeacherQuestionsPage() {
   const [list, setList] = useState<StaffQuestion[] | null>(null);
   const [err, setErr] = useState("");
@@ -27,7 +27,7 @@ export function TeacherQuestionsPage() {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-bold">質問</h2>
-      <p className="text-sm text-slate-600">塾長が割り当てた質問です。回答は塾長が確認してから生徒に届きます（生徒には回答した講師の名前は出ません）。</p>
+      <p className="text-sm text-slate-600">管理者が割り当てた質問です。回答は管理者が確認してから生徒に届きます（生徒には回答した講師の名前は出ません）。</p>
       {err && <Notice kind="error">{err}</Notice>}
       {list.length === 0 ? (
         <Card>
@@ -80,7 +80,7 @@ function TeacherQuestionCard({ q, onChanged }: { q: StaffQuestion; onChanged: ()
           <p className="text-xs text-slate-500">{MATH_HINT}</p>
           {err && <Notice kind="error">{err}</Notice>}
           <SmallButton onClick={send} disabled={busy || !body.trim()}>
-            回答を塾長に送る
+            回答を管理者に送る
           </SmallButton>
         </div>
       )}

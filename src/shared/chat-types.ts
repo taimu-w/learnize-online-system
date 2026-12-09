@@ -22,7 +22,7 @@ export interface ChatRoomSummary {
   kind: ChatRoomKind;
   /** グループ名、1対1なら相手の名前 */
   title: string;
-  /** 自分が参加しているか（塾長は参加していない部屋も読める） */
+  /** 自分が参加しているか（管理者は参加していない部屋も読める） */
   isMember: boolean;
   members: ChatPerson[];
   lastMessage: { body: string; senderName: string; createdAt: string; deleted: boolean } | null;
@@ -35,9 +35,9 @@ export interface ChatMessageView {
   id: string;
   senderId: string;
   senderName: string;
-  /** 削除された発言は空（塾長には削除前の文を見せる） */
+  /** 削除された発言は空（管理者には削除前の文を見せる） */
   body: string;
-  /** 画像・PDF（削除された発言は空。塾長には見せる） */
+  /** 画像・PDF（削除された発言は空。管理者には見せる） */
   attachments: AttachmentDto[];
   createdAt: string;
   editedAt: string | null;
@@ -52,7 +52,7 @@ export interface ChatRoomView {
   messages: ChatMessageView[];
   /** これより前の発言がまだあるか */
   hasMore: boolean;
-  /** 発言できるか（参加していない塾長は読むだけ） */
+  /** 発言できるか（参加していない管理者は読むだけ） */
   canPost: boolean;
 }
 

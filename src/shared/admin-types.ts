@@ -1,5 +1,5 @@
 /**
- * 画面とサーバーで共通の型: 塾長の管理画面（利用者・CSV・教科・設定・担当）
+ * 画面とサーバーで共通の型: 管理画面（利用者・CSV・教科・設定・担当）
  */
 import type { Role } from "./roles.js";
 
@@ -25,6 +25,10 @@ export interface AdminUserRow {
   /** 一度でもログインしたか */
   registered: boolean;
   locked: boolean;
+  /** 管理者権限（講師だけ。生徒は常に false） */
+  isAdmin: boolean;
+  /** 塾長（管理者のトップ）か */
+  isHead: boolean;
 }
 
 /** 手動登録・編集の入力（生徒だけの項目は講師では無視） */
@@ -45,6 +49,10 @@ export interface UserInput {
   secondChoiceSchool?: string;
   club?: string;
   goal?: string;
+  /** 管理者権限（講師だけ。省略したら変えない。CSV取り込みでは変えない） */
+  isAdmin?: boolean;
+  /** 画面の表示用（管理者か）。サーバーは使わない */
+  isHead?: boolean;
 }
 
 export type CsvKind = "students" | "teachers";
@@ -95,8 +103,8 @@ export interface SettingsDto {
   maxWeeklyPerSubject: number;
   morningReminderTime: string;
   lessonReminderMinutesBefore: number;
-  /** 塾長への通知の宛先（空なら送らない） */
-  adminEmail: string;
+  /** 塾長（管理者のトップ）の講師のID。塾長への通知はこの講師に送る。null なら送らない */
+  headAdminId: string | null;
   /** LINE 公式アカウントの友だち追加のURL（空なら未設定） */
   lineFriendUrl: string;
   /** 質問の回答の期限の目安（日） */

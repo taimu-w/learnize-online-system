@@ -1,5 +1,5 @@
 /**
- * 塾長: 担当講師（生徒 × 教科 → 講師）
+ * 管理者: 担当講師（生徒 × 教科 → 講師）
  */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";

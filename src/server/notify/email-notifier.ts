@@ -1,6 +1,7 @@
 /**
  * 出来事（NotifyEvent）から、だれに何を送るかを決めて「送る予定」（outbox）に入れる
  */
+import { getHeadAdmin } from "../admin/settings.js";
 import type { Db } from "../db.js";
 import { fullName } from "../../shared/names.js";
 import { DAY_MS, toJst } from "../../shared/time.js";
@@ -12,9 +13,9 @@ import type { LessonInfo } from "./messages.js";
 /**
  * 出来事からメールを作り、送る予定に入れる（送るのは deliverPending）。
  * - 週の確定 → その週に授業がある生徒・講師
- * - 確定後の追加・変更・取消 → 生徒・講師・塾長。変更で担当が入れ替わったら前の人にも
+ * - 確定後の追加・変更・取消 → 生徒・講師・管理者。変更で担当が入れ替わったら前の人にも
  * - 欠席連絡 → 講師・塾長（LINE で知らせる。LINE 未連携ならメール）
- * - 質問機能 → 質問・回答の流れに沿って塾長・講師・生徒（メールだけ）
+ * - 質問機能 → 質問・回答の流れに沿って管理者・講師・生徒（メールだけ）
  * LINE と連携している人には、仕様書「通知」の表のとおり一部を LINE で送る（preferLine）:
  *   日程の確定、欠席連絡、当日の授業の追加・変更・取消。それ以外（日をまたぐ変更など）はメール
  */
@@ -39,8 +40,9 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
     };
   }
 
+  /** 塾長（管理者のトップに設定された講師）のメール。いなければ空 */
   async function adminEmail() {
-    return (await db.appSettings.findUniqueOrThrow({ where: { id: 1 } })).adminEmail;
+    return (await getHeadAdmin(db))?.email ?? "";
   }
 
   async function handle(e: NotifyEvent): Promise<OutboxItem[]> {
@@ -59,7 +61,7 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
       };
       const key = (who: string) => `${e.type.toLowerCase()}:${q.id}:${stamp}:${who}`;
       if (e.type === "QUESTION_SUBMITTED" || e.type === "ANSWER_SUBMITTED")
-        return [{ kind: e.type, dedupeKey: key("admin"), userId: null, to: settings.adminEmail, ...M.questionMail(e.type, null, info, appUrl) }];
+        return [{ kind: e.type, dedupeKey: key("admin"), userId: null, to: await adminEmail(), ...M.questionMail(e.type, null, info, appUrl) }];
       if (e.type === "ANSWER_APPROVED")
         return [{ kind: e.type, dedupeKey: key(q.student.id), userId: q.student.id, to: q.student.email ?? "", ...M.questionMail(e.type, fullName(q.student), info, appUrl) }];
       if (!q.teacher) return [];
@@ -136,7 +138,7 @@ export function emailNotifier(db: Db, opts: { appUrl?: string; clock?: () => Dat
       if (before.teacher.id !== after.teacher.id)
         items.push({ kind: "LESSON_CHANGED", dedupeKey: key(before.teacher.id), userId: before.teacher.id, to: before.teacher.email ?? "", preferLine, ...M.lessonRemovedFromYou("TEACHER", before.teacher.name, before, appUrl) });
     }
-    // 塾長: メールアドレスが空でも、LINE と連携していれば当日の変更は LINE で届く（宛先がなければ enqueue で除く）
+    // 管理者: メールアドレスが空でも、LINE と連携していれば当日の変更は LINE で届く（宛先がなければ enqueue で除く）
     items.push({ kind: `LESSON_${kind}`, dedupeKey: key("admin"), userId: null, to: await adminEmail(), preferLine, toAdmin: true, ...M.lessonChange(kind, "ADMIN", null, after, before, appUrl) });
     return items;
   }

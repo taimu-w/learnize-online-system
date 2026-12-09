@@ -1,4 +1,4 @@
-/** 塾長の「日程調整」画面（自動調整・修正・確定）でやりとりする形 */
+/** 管理者の「日程調整」画面（自動調整・修正・確定）でやりとりする形 */
 import type { SlotDto } from "./submission-types.js";
 
 export type WeekStatus = "OPEN" | "AUTO_SCHEDULED" | "CONFIRMED";

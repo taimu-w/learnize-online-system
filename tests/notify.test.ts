@@ -69,11 +69,13 @@ describe("メール: 確定と確定後の変更", () => {
     expect((await logs()).every((x) => x.status === "SENT" && x.sentAt)).toBe(true);
   });
 
-  it("確定後の変更: 生徒・講師・塾長に。講師が替わったら前の講師にも", async () => {
+  it("確定後の変更: 生徒・講師・管理者に。講師が替わったら前の講師にも", async () => {
     await admin("POST", "/api/admin/schedule/confirm", { weekStart: WEEK });
     await db.notificationLog.deleteMany();
     const s = (await admin("GET", "/api/admin/settings")).json();
-    await admin("PUT", "/api/admin/settings", { ...s, adminEmail: "owner@example.com" });
+    // 塾長（管理者のトップ）の講師のメールに送る
+    const owner = await db.user.create({ data: { role: "TEACHER", loginCode: "109", isAdmin: true, familyName: "塾長", givenName: "役", email: "owner@example.com" } });
+    expect((await admin("PUT", "/api/admin/settings", { ...s, headAdminId: owner.id })).statusCode).toBe(200);
     await admin("PATCH", `/api/admin/lessons/${ids.l1}`, {
       weekStart: WEEK,
       startAt: at("2026-12-14", "18:00").toISOString(),
@@ -134,7 +136,7 @@ describe("メール: 定時の通知", () => {
     expect(await run("2026-12-19T15:00:00+09:00")).toBe(0); // 締め切り後は送らない
   });
 
-  it("生徒の催促・未提出の連絡: 提出済み・「今週は休み」・塾長の休みには送らない", async () => {
+  it("生徒の催促・未提出の連絡: 提出済み・「今週は休み」・管理者の休みには送らない", async () => {
     const next = await getOrCreateWeek(db, "2026-12-21");
     await db.studentSubmission.create({ data: { weekId: next.id, studentId: ids.s2, submittedAt: new Date(), isOff: true } });
     await run("2026-12-20T15:00:00+09:00");
@@ -172,18 +174,23 @@ describe("メール: 定時の通知", () => {
   });
 });
 
+async function setHead(email: string) {
+  const boss = await db.user.create({ data: { role: "TEACHER", loginCode: "108", isAdmin: true, familyName: "塾長", givenName: "役", email } });
+  await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: boss.id } });
+}
+
 describe("テストメール", () => {
-  it("塾長のメールアドレスにすぐ送る。未設定や失敗は理由を返す", async () => {
+  it("管理者のメールアドレスにすぐ送る。未設定や失敗は理由を返す", async () => {
     const mailer = memoryMailer();
     const app2 = await buildApp({ db, clock, mailer });
     const admin2 = await adminClient(app2);
 
-    // 塾長のメールアドレスが空
+    // 塾長が未設定
     let res = await admin2("POST", "/api/admin/notifications/test", {});
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe("NO_ADMIN_EMAIL");
 
-    await db.appSettings.updateMany({ data: { adminEmail: "boss@example.com" } });
+    await setHead("boss@example.com");
     res = await admin2("POST", "/api/admin/notifications/test", {});
     expect(res.statusCode).toBe(200);
     expect(mailer.sent).toHaveLength(1);
@@ -198,7 +205,7 @@ describe("テストメール", () => {
   });
 
   it("メールが未設定なら送らない", async () => {
-    await db.appSettings.updateMany({ data: { adminEmail: "boss@example.com" } });
+    await setHead("boss@example.com");
     const res = await admin("POST", "/api/admin/notifications/test", {});
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe("MAIL_NOT_CONFIGURED");
@@ -206,8 +213,8 @@ describe("テストメール", () => {
 });
 
 describe("メール: 質問機能", () => {
-  it("質問 → 塾長、割り当て・差し戻し → 講師、回答 → 塾長、承認 → 生徒。生徒あてには講師名を出さない", async () => {
-    await db.appSettings.updateMany({ data: { adminEmail: "boss@example.com" } });
+  it("質問 → 管理者、割り当て・差し戻し → 講師、回答 → 管理者、承認 → 生徒。生徒あてには講師名を出さない", async () => {
+    await setHead("boss@example.com");
     const s1 = await userClient(app, "01");
     const t1 = await userClient(app, "101");
     const id = ((await s1("POST", "/api/student/questions", { body: "$x^2=4$ の解き方" })).json() as { id: string }).id;

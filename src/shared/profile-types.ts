@@ -57,7 +57,7 @@ export interface MyProfileUpdate {
 /**
  * マイページに出す自分の情報。
  * 自分で変えられるもの: 生年月日・メールアドレス（確認コード）、生徒は学校・学年・文理・志望校・部活・目標。
- * コード・名前・ふりがなは塾長が変える
+ * コード・名前・ふりがなは管理者が変える
  */
 export interface MyProfile {
   role: Exclude<Role, "ADMIN">;

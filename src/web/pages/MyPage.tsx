@@ -34,7 +34,7 @@ function Labeled({ label, hint, children }: { label: string; hint?: string; chil
   );
 }
 
-/** 選択肢に今の値が無いとき（塾長が別の書き方で入れたなど）は、今の値も選べるように足す */
+/** 選択肢に今の値が無いとき（管理者が別の書き方で入れたなど）は、今の値も選べるように足す */
 const withCurrent = (options: readonly string[], current: string) => (current && !options.includes(current) ? [...options, current] : options);
 
 /** 自分の情報を変えるフォーム。生年月日（生徒・講師）と、生徒だけの項目 */
@@ -120,7 +120,7 @@ function ProfileForm({ p, onSaved, onCancel }: { p: MyProfile; onSaved: (msg: st
 
 /**
  * 生徒・講師のマイページ。登録されている情報の確認と変更（生年月日、生徒は学校・学年・文理・志望校・部活・目標）、
- * メールアドレスの変更（確認コードで届くことを確かめる）。コード・名前・ふりがなは塾長が変える。
+ * メールアドレスの変更（確認コードで届くことを確かめる）。コード・名前・ふりがなは管理者が変える。
  */
 export function MyPage() {
   const [p, setP] = useState<MyProfile | null>(null);
@@ -228,7 +228,7 @@ export function MyPage() {
             />
           </div>
         ) : (
-          <p className="mt-3 text-xs text-slate-500">ログインコード・名前・ふりがなが違うときは、塾長に連絡してください。</p>
+          <p className="mt-3 text-xs text-slate-500">ログインコード・名前・ふりがなが違うときは、管理者に連絡してください。</p>
         )}
       </Card>
 

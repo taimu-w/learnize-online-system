@@ -1,9 +1,9 @@
 /**
  * 特別授業（仕様書: 日時・講師・対象生徒を自由に登録できる。10人程度。通話は Daily）。
- * - 登録・変更・取消は塾長だけ。対象の生徒と講師にメールで知らせる
+ * - 登録・変更・取消は管理者だけ。対象の生徒と講師にメールで知らせる
  * - 生徒は始まる前まで欠席の連絡ができる（1時間を切っても欠席扱い）。生徒が欠席しても講師の勤怠は減らさない
  * - ルームはリフレクションと同じ時間に開く（開始の少し前〜両方が退室した少し後。管理画面の設定）
- * - 入れるのは講師・対象の生徒（欠席の連絡をした生徒は入れない）・塾長。サーバーで確かめてから Daily のトークンを渡す
+ * - 入れるのは講師・対象の生徒（欠席の連絡をした生徒は入れない）・管理者。サーバーで確かめてから Daily のトークンを渡す
  * - 入退室はルームの画面からの合図で記録する（勤怠の延長と、Daily の無料枠の目安に使う）
  */
 import { z } from "zod";
@@ -25,7 +25,7 @@ import {
   type SpecialJoinResult,
   type SpecialRoomView,
 } from "../../shared/special-types.js";
-import type { Role } from "../../shared/roles.js";
+import { roleInRoom, type Role } from "../../shared/roles.js";
 import { AppError } from "../errors.js";
 import { dateKeySchema } from "../schemas.js";
 import { SUBJECT_ORDER } from "../admin/subjects.js";
@@ -128,7 +128,7 @@ export async function reportSpecialAbsence(db: Db, studentId: string, id: string
   const l = seat.specialLesson;
   if (l.cancelledAt) throw new SpecialError("この特別授業は取り消されました");
   if (seat.absenceReportedAt) throw new SpecialError("すでに欠席の連絡をしています");
-  if (now >= l.startAt) throw new SpecialError("授業が始まった後は欠席の連絡ができません。塾長に連絡してください");
+  if (now >= l.startAt) throw new SpecialError("授業が始まった後は欠席の連絡ができません。管理者に連絡してください");
   await db.specialLessonStudent.update({ where: { specialLessonId_studentId: { specialLessonId: id, studentId } }, data: { absenceReportedAt: now } });
   return { late: now.getTime() > l.startAt.getTime() - ABSENCE_DEADLINE_MINUTES * MINUTE_MS };
 }
@@ -153,9 +153,15 @@ type LoadedSpecial = NonNullable<Awaited<ReturnType<typeof loadSpecial>>>;
 const insideOf = (l: Pick<LoadedSpecial, "visits">) =>
   l.visits.filter((v) => v.leftAt === null).map((v) => ({ name: personName(v.user), role: v.role as Role }));
 
-function blockedReason(l: LoadedSpecial, user: Pick<User, "id" | "role">, w: RoomWindow): string | null {
+type RoomUser = Pick<User, "id" | "role" | "isAdmin">;
+
+/** 特別授業のルームでの立場（講師・生徒・見守りの管理者）。入れない人は null */
+const specialRoomRole = (l: LoadedSpecial, user: RoomUser) =>
+  roleInRoom(user, { teacherId: l.teacherId, studentIds: l.students.map((s) => s.studentId) });
+
+function blockedReason(l: LoadedSpecial, user: RoomUser, w: RoomWindow): string | null {
   const seat = l.students.find((s) => s.studentId === user.id);
-  if (user.role !== "ADMIN" && user.id !== l.teacherId && !seat) return "このルームには入れません";
+  if (specialRoomRole(l, user) === null) return "このルームには入れません";
   if (l.cancelledAt) return "この特別授業は取り消されました";
   if (seat?.absenceReportedAt) return "欠席の連絡をした特別授業です";
   if (w.state === "before") {
@@ -165,9 +171,9 @@ function blockedReason(l: LoadedSpecial, user: Pick<User, "id" | "role">, w: Roo
   return null;
 }
 
-const isMember = (l: LoadedSpecial, user: Pick<User, "id" | "role">) => user.role === "ADMIN" || user.id === l.teacherId || l.students.some((s) => s.studentId === user.id);
+const isMember = (l: LoadedSpecial, user: RoomUser) => specialRoomRole(l, user) !== null;
 
-export async function specialRoomView(db: Db, daily: DailyProvider, user: Pick<User, "id" | "role">, id: string, now: Date): Promise<SpecialRoomView> {
+export async function specialRoomView(db: Db, daily: DailyProvider, user: RoomUser, id: string, now: Date): Promise<SpecialRoomView> {
   await closeStaleSpecialVisits(db, now);
   const l = await loadSpecial(db, id);
   if (!l) throw new RoomError(404, "特別授業が見つかりません");
@@ -185,20 +191,23 @@ export async function specialRoomView(db: Db, daily: DailyProvider, user: Pick<U
     opensAt: w.opensAt.toISOString(),
     closesAt: w.closesAt?.toISOString() ?? null,
     blockedReason: blockedReason(l, user, w),
+    myRole: specialRoomRole(l, user)!,
     dailyConfigured: daily.configured,
     inside: insideOf(l),
   };
 }
 
 /** ルームに入る: 入れるか確かめ、Daily のルームとトークンを用意し、入室を記録する */
-export async function joinSpecial(db: Db, daily: DailyProvider, user: Pick<User, "id" | "role" | "familyName" | "givenName">, id: string, now: Date): Promise<SpecialJoinResult> {
+export async function joinSpecial(db: Db, daily: DailyProvider, account: Pick<User, "id" | "role" | "isAdmin" | "familyName" | "givenName">, id: string, now: Date): Promise<SpecialJoinResult> {
   await closeStaleSpecialVisits(db, now);
   const l = await loadSpecial(db, id);
   if (!l) throw new RoomError(404, "特別授業が見つかりません");
   const w = roomWindow(l, l.visits, await getSpaceSettings(db), now);
-  const reason = blockedReason(l, user, w);
-  if (reason) throw new RoomError(isMember(l, user) ? 409 : 403, reason);
-  if (!daily.configured) throw new RoomError(503, "特別授業のルームは準備中です（Daily の設定がまだです）。塾長に連絡してください");
+  const reason = blockedReason(l, account, w);
+  if (reason) throw new RoomError(isMember(l, account) ? 409 : 403, reason);
+  // このルームでの立場（自分の特別授業でない管理者は ADMIN＝見守り）
+  const user = { ...account, role: specialRoomRole(l, account)! };
+  if (!daily.configured) throw new RoomError(503, "特別授業のルームは準備中です（Daily の設定がまだです）。管理者に連絡してください");
   const roomName = l.dailyRoomName ?? `learnize-${l.id}`;
   const expiresAt = new Date(Math.max(l.endAt.getTime(), now.getTime()) + DAILY_ROOM_GRACE_MS);
   const url = await daily.ensureRoom(roomName, { expiresAt, maxParticipants: DAILY_MAX_PARTICIPANTS });
@@ -206,7 +215,7 @@ export async function joinSpecial(db: Db, daily: DailyProvider, user: Pick<User,
   const token = await daily.token({
     roomName,
     userId: user.id,
-    userName: user.role === "ADMIN" ? "塾長" : personName(user as { familyName: string; givenName: string; role: Role }),
+    userName: user.role === "ADMIN" ? (account.role === "ADMIN" ? "管理者" : `管理者 ${personName(account as { familyName: string; givenName: string; role: Role })}`) : personName(user as { familyName: string; givenName: string; role: Role }),
     owner: user.role === "TEACHER",
     screenshare: user.role === "TEACHER",
     videoOff: user.role === "ADMIN",
@@ -239,7 +248,7 @@ const minutesOf = (visits: { enteredAt: Date; leftAt: Date | null }[], now: Date
     }, 0) / MINUTE_MS,
   );
 
-/** 塾長: 期間の特別授業（日本時間の日付、to を含む）と、今月の通話の目安 */
+/** 管理者: 期間の特別授業（日本時間の日付、to を含む）と、今月の通話の目安 */
 export async function adminSpecials(db: Db, daily: DailyProvider, from: string, to: string, now: Date): Promise<AdminSpecialView> {
   await closeStaleSpecialVisits(db, now);
   const settings = await getSpaceSettings(db);

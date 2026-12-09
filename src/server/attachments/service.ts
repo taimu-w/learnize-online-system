@@ -2,6 +2,7 @@
  * 添付（画像・PDF）: 上限の確認、種類の判定、アップロードの記録、質問・チャットへのひも付け、保存期間を過ぎたものの削除。
  * 上限の考え方は docs/r2-setup.md
  */
+import { canAdmin, type Role } from "../../shared/roles.js";
 import { randomUUID } from "node:crypto";
 import type { Db } from "../db.js";
 import type { FileStore } from "./store.js";
@@ -99,7 +100,7 @@ export async function saveUpload(
       tx.attachment.count({ where: { createdAt: { gte: monthStart(now) } } }),
     ]);
     if ((stored._sum.size ?? 0) + input.body.byteLength > s.attachmentStorageLimitMB * MB) {
-      throw new AttachmentError("添付を置ける量の上限に達しています。古い添付が消えるまで（最大" + s.attachmentRetentionDays + "日）お待ちください。塾長に連絡してください", 507);
+      throw new AttachmentError("添付を置ける量の上限に達しています。古い添付が消えるまで（最大" + s.attachmentRetentionDays + "日）お待ちください。管理者に連絡してください", 507);
     }
     if (monthly >= MONTHLY_FILE_LIMIT) {
       throw new AttachmentError("今月の添付の数が上限に達しました。来月から付けられます", 507);
@@ -133,10 +134,10 @@ export async function checkOwnUnlinked(db: Db, uploaderId: string, ids: string[]
 }
 
 /**
- * 見てよいか: 塾長、置いた本人、質問の生徒、いま割り当てられている講師、承認された回答なら質問の生徒、
- * チャットの発言ならその部屋の参加者（削除された発言の添付は塾長と本人だけ）
+ * 見てよいか: 管理者、置いた本人、質問の生徒、いま割り当てられている講師、承認された回答なら質問の生徒、
+ * チャットの発言ならその部屋の参加者（削除された発言の添付は管理者と本人だけ）
  */
-export async function findViewable(db: Db, viewer: { id: string; role: string }, id: string) {
+export async function findViewable(db: Db, viewer: { id: string; role: Role; isAdmin?: boolean }, id: string) {
   const a = await db.attachment.findUnique({
     where: { id },
     include: {
@@ -146,7 +147,7 @@ export async function findViewable(db: Db, viewer: { id: string; role: string },
     },
   });
   if (!a) return null;
-  if (viewer.role === "ADMIN" || a.uploaderId === viewer.id) return a;
+  if (canAdmin(viewer) || a.uploaderId === viewer.id) return a;
   if (a.question) {
     if (a.question.studentId === viewer.id || a.question.teacherId === viewer.id) return a;
   }

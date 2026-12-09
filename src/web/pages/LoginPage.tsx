@@ -1,5 +1,5 @@
 /**
- * ログインの画面（生徒・講師はログインコードと生年月日、塾長はパスワード）
+ * ログインの画面（生徒・講師はログインコードと生年月日、管理者はパスワード）
  */
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -10,7 +10,7 @@ import { roleFromLoginCode } from "../../shared/roles";
 
 /**
  * ログイン画面（全員共通）。コードの桁数で役割を判別し、
- * 生徒（2桁）・講師（3桁）は生年月日、塾長（4桁）はパスワードを入れる。
+ * 生徒（2桁）・講師（3桁）は生年月日、管理アカウント（4桁）はパスワードを入れる。
  * 生徒・講師で生年月日がまだ登録されていなければ、初回登録の画面に案内する。
  */
 export function LoginPage() {

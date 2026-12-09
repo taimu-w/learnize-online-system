@@ -4,7 +4,7 @@
 import type { Db } from "../db.js";
 import { checkOwnUnlinked, toDto } from "../attachments/service.js";
 import { personName } from "../../shared/names.js";
-import type { Role } from "../../shared/roles.js";
+import { canAdmin, type Role } from "../../shared/roles.js";
 import {
   CHAT_GROUP_NAME_MAX_LENGTH,
   CHAT_MESSAGE_MAX_LENGTH,
@@ -27,6 +27,7 @@ export class ChatError extends AppError {
 interface Me {
   id: string;
   role: Role;
+  isAdmin?: boolean;
 }
 
 type PersonRow = { id: string; role: Role; familyName: string; givenName: string };
@@ -77,7 +78,7 @@ function summarize(room: RoomRow, me: Me, unread: number): ChatRoomSummary {
   let title = room.name;
   if (room.kind === "DIRECT") {
     const others = members.filter((m) => m.id !== me.id);
-    // 塾長が他の人どうしの部屋を見るときは2人の名前を並べる
+    // 管理者が他の人どうしの部屋を見るときは2人の名前を並べる
     title = isMember
       ? others.map(personName).join("、") || "（削除された利用者）"
       : members.map(personName).join(" と ");
@@ -102,9 +103,9 @@ function summarize(room: RoomRow, me: Me, unread: number): ChatRoomSummary {
   };
 }
 
-/** 部屋の一覧。塾長が all を付けると、参加していない部屋も含める（塾長は内容を読める） */
+/** 部屋の一覧。管理者が all を付けると、参加していない部屋も含める（管理者は内容を読める） */
 export async function listRooms(db: Db, me: Me, opts: { all?: boolean } = {}): Promise<ChatRoomSummary[]> {
-  const all = opts.all && me.role === "ADMIN";
+  const all = opts.all && canAdmin(me);
   const [rooms, unread] = await Promise.all([
     db.chatRoom.findMany({
       where: all ? {} : { members: { some: { userId: me.id } } },
@@ -123,19 +124,19 @@ export async function unreadTotal(db: Db, userId: string): Promise<number> {
   return total;
 }
 
-/** 部屋を読める人か確かめる。参加者か塾長 */
+/** 部屋を読める人か確かめる。参加者か管理者 */
 async function readableRoom(db: Db, me: Me, roomId: string): Promise<RoomRow> {
   const room = await loadRoom(db, roomId);
   if (!room) throw new ChatError(404, "チャットが見つかりません");
   const isMember = room.members.some((m) => m.userId === me.id);
-  if (!isMember && me.role !== "ADMIN") throw new ChatError(404, "チャットが見つかりません");
+  if (!isMember && !canAdmin(me)) throw new ChatError(404, "チャットが見つかりません");
   return room;
 }
 
 /**
  * 部屋の発言（新しい方から CHAT_PAGE_SIZE 件。before を付けるとその発言より前）。
- * 参加者が最新の発言を開いたら既読にする（参加していない塾長が読んでも既読にはしない）。
- * 削除された発言は、塾長にだけ削除前の文と添付を見せる
+ * 参加者が最新の発言を開いたら既読にする（参加していない管理者が読んでも既読にはしない）。
+ * 削除された発言は、管理者にだけ削除前の文と添付を見せる
  */
 export async function roomView(db: Db, me: Me, roomId: string, now: Date, before?: string): Promise<ChatRoomView> {
   const room = await readableRoom(db, me, roomId);
@@ -162,7 +163,7 @@ export async function roomView(db: Db, me: Me, roomId: string, now: Date, before
   const page = rows.slice(0, CHAT_PAGE_SIZE).reverse();
   // 既読の数は、最新の状態（自分が今読んだことも含む）で数える
   const members = await db.chatMember.findMany({ where: { roomId } });
-  const showDeleted = me.role === "ADMIN";
+  const showDeleted = canAdmin(me);
   const messages: ChatMessageView[] = page.map((m) => ({
     id: m.id,
     senderId: m.senderId,
@@ -212,7 +213,7 @@ export async function editMessage(db: Db, me: Me, messageId: string, body: strin
   await db.chatMessage.update({ where: { id: messageId }, data: { body: text, editedAt: now } });
 }
 
-/** 自分の発言を消す。生徒・講師には「削除されました」と出す。本文と添付は残し、塾長は読める */
+/** 自分の発言を消す。生徒・講師には「削除されました」と出す。本文と添付は残し、管理者は読める */
 export async function deleteMessage(db: Db, me: Me, messageId: string, now: Date) {
   await ownMessage(db, me, messageId);
   await db.chatMessage.update({ where: { id: messageId }, data: { deletedAt: now } });
@@ -265,7 +266,7 @@ async function validGroup(db: Db, input: ChatGroupInput) {
   return { name, ids };
 }
 
-/** 塾長: グループを作る */
+/** 管理者: グループを作る */
 export async function createGroup(db: Db, me: Me, input: ChatGroupInput, now: Date): Promise<string> {
   const { name, ids } = await validGroup(db, input);
   const room = await db.chatRoom.create({
@@ -286,7 +287,7 @@ async function groupRoom(db: Db, roomId: string) {
   return room;
 }
 
-/** 塾長: グループの名前とメンバーを変える。新しく入った人は、入る前の発言を未読にしない */
+/** 管理者: グループの名前とメンバーを変える。新しく入った人は、入る前の発言を未読にしない */
 export async function updateGroup(db: Db, roomId: string, input: ChatGroupInput, now: Date) {
   const room = await groupRoom(db, roomId);
   const { name, ids } = await validGroup(db, input);
@@ -300,7 +301,7 @@ export async function updateGroup(db: Db, roomId: string, input: ChatGroupInput,
   ]);
 }
 
-/** 塾長: グループを消す（発言もすべて消える） */
+/** 管理者: グループを消す（発言もすべて消える） */
 export async function deleteGroup(db: Db, roomId: string) {
   await groupRoom(db, roomId);
   await db.chatRoom.delete({ where: { id: roomId } });

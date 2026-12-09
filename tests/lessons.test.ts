@@ -81,7 +81,7 @@ describe("自分の授業と欠席連絡", () => {
     expect(notifier.events.filter((e) => e.type === "ABSENCE_REPORTED")).toHaveLength(2);
     // 講師にも欠席が見える
     expect((await myLessons(teacher, "teacher")).every((l) => l.status === "ABSENT")).toBe(true);
-    // 塾長の表でも欠席
+    // 管理者の表でも欠席
     const board = (await admin("GET", `/api/admin/schedule?week=${WEEK}`)).json();
     expect(board.lessons.every((l: { status: string }) => l.status === "ABSENT")).toBe(true);
   });

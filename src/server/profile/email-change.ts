@@ -56,7 +56,7 @@ export async function startEmailChange(
     throw new AppError("今のメールアドレスと同じです", 400, "SAME_EMAIL");
   }
   if (!mailer.configured) {
-    throw new AppError("いまはメールを送れないため、変更できません。塾長に連絡してください", 503, "MAIL_NOT_CONFIGURED");
+    throw new AppError("いまはメールを送れないため、変更できません。管理者に連絡してください", 503, "MAIL_NOT_CONFIGURED");
   }
   const prev = user.emailVerification;
   if (prev && now.getTime() - prev.sentAt.getTime() < EMAIL_RESEND_INTERVAL_MS) {

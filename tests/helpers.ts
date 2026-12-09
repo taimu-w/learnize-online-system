@@ -32,7 +32,7 @@ export async function setupTestApp(opts: { store?: FileStore; daily?: DailyProvi
   return { db, clock, app, notifier };
 }
 
-/** テストの前にデータを空にし、塾長とダミーの生徒・講師を作る（実名は使わない） */
+/** テストの前にデータを空にし、管理者とダミーの生徒・講師を作る（実名は使わない） */
 export async function resetData(db: Db) {
   await db.$executeRawUnsafe(
     `TRUNCATE "User", "Subject", "Week", "AppSettings", "SpaceSettings", "JobRun" CASCADE`,
@@ -69,7 +69,7 @@ export async function resetData(db: Db) {
 
 type InjectApp = Awaited<ReturnType<typeof setupTestApp>>["app"];
 
-/** 塾長でログインし、Cookie付きでリクエストする関数を返す */
+/** 管理者でログインし、Cookie付きでリクエストする関数を返す */
 export async function adminClient(app: InjectApp) {
   const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: { code: ADMIN.code, password: ADMIN.password } });
   const sid = res.cookies.find((c) => c.name === "sid")!.value;

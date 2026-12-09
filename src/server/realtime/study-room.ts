@@ -1,8 +1,9 @@
 /**
  * 自習室（アバター空間）。アバターを動かし、近くの人と話せる（音声は P2P）。
  * 話せるグループはサーバーが決め（同時に話せるのは設定の人数まで）、同じグループの人どうしだけ合図を中継する。
- * 開いている時間は管理画面の設定（曜日ごと）。塾長は時間外でも入れる（準備・確認のため）
+ * 開いている時間は管理画面の設定（曜日ごと）。管理者は時間外でも入れる（準備・確認のため）
  */
+import { canAdmin } from "../../shared/roles.js";
 import type { ClientMsg, PeerInfo, ChannelKey, AvatarLook } from "../../shared/realtime-types.js";
 import { blocked, clampToMap, SPAWN, TALK_RADIUS, zoneAt } from "../../shared/study-map.js";
 import type { Client, Hub, Space } from "./hub.js";
@@ -59,7 +60,7 @@ export class StudyRoom implements Space {
     const settings = await getSpaceSettings(this.hub.db);
     this.maxTalkers = settings.studyRoomMaxTalkers;
     const status = studyRoomStatus(settings.studyRoomHours, now);
-    if (!status.open && c.user.role !== "ADMIN") {
+    if (!status.open && !canAdmin(c.account)) {
       const next = status.nextOpensAt ? `（次は ${status.nextOpensAt.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })} から）` : "";
       c.send({ t: "error", code: "NOT_OPEN", message: `自習室は今は閉まっています${next}` });
       return;
@@ -168,7 +169,7 @@ export class StudyRoom implements Space {
     const status = studyRoomStatus(settings.studyRoomHours, now);
     if (!status.open) {
       for (const c of [...this.clients.values()]) {
-        if (c.user.role === "ADMIN") continue;
+        if (canAdmin(c.account)) continue;
         c.space = null;
         await this.remove(c, now);
         c.send({ t: "closed", reason: `自習室は閉まる時間になりました（${hhmm(now)}）。おつかれさまでした` });

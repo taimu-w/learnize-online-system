@@ -49,7 +49,7 @@ describe("提出内容から自動調整の入力を作る", () => {
     }
     await db.assignment.create({ data: { studentId: ids.s1, subjectId: math.id, teacherId: ids.t2 } });
     await db.assignment.create({ data: { studentId: ids.s1, subjectId: eng.id, teacherId: ids.t2 } });
-    // 講師1: 月17:00・17:30（17:30 は「希望」、生徒2以外）。講師2: 塾長が今週休み
+    // 講師1: 月17:00・17:30（17:30 は「希望」、生徒2以外）。講師2: 管理者が今週休み
     await db.teacherSubmission.create({
       data: {
         weekId: week.id,

@@ -2,7 +2,7 @@
  * チャットで既読が付かないまま時間がたった人へのお知らせ（メール → LINE）
  */
 import type { Db } from "../db.js";
-import { getSettings } from "../admin/settings.js";
+import { getHeadAdmin, getSettings } from "../admin/settings.js";
 import { enqueue, type OutboxItem } from "../notify/outbox.js";
 import { personName } from "../../shared/names.js";
 import { chatUnread } from "../notify/messages.js";
@@ -20,10 +20,12 @@ interface UnreadRow {
  * チャットで既読が付かないまま時間がたった人に知らせる（定時の処理で1分ごとに呼ぶ）。
  * - 設定の時間（初期値24時間）たったらメール、さらに設定の時間（初期値48時間）たったら LINE（LINE 未連携ならメール）
  * - 部屋ごとに「最後に読んだ時から」1回ずつ。チャットを開くと数え直す（dedupeKey に最後に読んだ時刻を入れる）
- * - 削除された発言と自分の発言は数えない。塾長が参加していない部屋は対象外（読むだけのため）
+ * - 削除された発言と自分の発言は数えない。管理者が参加していない部屋は対象外（読むだけのため）
  */
 export async function enqueueChatUnread(db: Db, now: Date, appUrl?: string): Promise<number> {
   const s = await getSettings(db);
+  // 4桁の管理アカウントあての分は、塾長（管理者のトップの講師）のメールに送る
+  const headEmail = (await getHeadAdmin(db))?.email ?? "";
   const emailBefore = new Date(now.getTime() - s.chatUnreadEmailHours * HOUR_MS);
   const rows = await db.$queryRaw<UnreadRow[]>`
     SELECT cm."roomId", cm."userId", cm."lastReadAt", MIN(m."createdAt") AS oldest, COUNT(*)::bigint AS count
@@ -50,7 +52,7 @@ export async function enqueueChatUnread(db: Db, now: Date, appUrl?: string): Pro
     const room = roomById.get(r.roomId);
     if (!user || !room) continue;
     const isAdmin = user.role === "ADMIN";
-    const to = isAdmin ? s.adminEmail : (user.email ?? "");
+    const to = isAdmin ? headEmail : (user.email ?? "");
     const title =
       room.kind === "GROUP"
         ? `グループ「${room.name}」`

@@ -78,6 +78,18 @@ describe("振り返りの記入", () => {
     expect(tv.lessons.find((l) => l.id === ids.l2)!.previousNote).toMatchObject({ text: "" });
   });
 
+  it("管理者権限を持つ講師: 管理者の画面（admin=1）では全体と授業報告が見え、講師の画面では講師として見える", async () => {
+    expect((await t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, report: "報告1" })).statusCode).toBe(200);
+    const get = async (q: string) => (await t2("GET", `/api/reflections${q}`)).json() as { items: { lessonId: string; teacher: { report: string | null } | null; canWriteTeacher: boolean }[] };
+    // 権限がなければ admin=1 でも講師として見る（ほかの講師の授業報告は見えない）
+    expect((await get("?admin=1")).items.find((i) => i.lessonId === ids.l1)?.teacher?.report ?? null).toBeNull();
+    await db.user.update({ where: { loginCode: "102" }, data: { isAdmin: true } });
+    expect((await get("?admin=1")).items.find((i) => i.lessonId === ids.l1)!.teacher!.report).toBe("報告1");
+    expect((await get("")).items.find((i) => i.lessonId === ids.l1)?.teacher?.report ?? null).toBeNull();
+    // 自分の授業は講師の画面で書ける
+    expect((await get("")).items.find((i) => i.lessonId === ids.l3)!.canWriteTeacher).toBe(true);
+  });
+
   it("講師は振り返りで延長時間を入れる。勤怠に入る", async () => {
     const put = (body: object) => t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, ...body });
     expect((await put({ extensionMinutes: 15 })).statusCode).toBe(200);
@@ -101,12 +113,12 @@ describe("振り返りの記入", () => {
     expect(att.actualEndAt).toBeNull();
   });
 
-  it("塾長が勤怠を直した授業は、延長時間を変えられない（振り返りは保存できる）", async () => {
+  it("管理者が勤怠を直した授業は、延長時間を変えられない（振り返りは保存できる）", async () => {
     await t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, extensionMinutes: 10 });
     expect((await admin("PUT", `/api/admin/attendance/${ids.l1}`, { minutes: 60, reason: "通信不良" })).statusCode).toBe(200);
     expect((await list(t1)).items.find((i) => i.lessonId === ids.l1)!.extension).toMatchObject({ minutes: 10, locked: true, adminLocked: true });
     const r = await t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, extensionMinutes: 20 });
-    expect(r.json().message).toContain("塾長が勤怠を直した");
+    expect(r.json().message).toContain("管理者が勤怠を直した");
     expect((await t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, comment: "直した" })).statusCode).toBe(200);
     expect((await t1("PUT", `/api/teacher/reflections/${ids.l1}`, { ...teacherInput, extensionMinutes: 10 })).statusCode).toBe(200);
   });
@@ -152,7 +164,7 @@ describe("振り返りを見られる人", () => {
     expect((await list(t2, "?mine=1")).items.map((i) => i.lessonId)).toEqual([ids.l3]);
   });
 
-  it("塾長: すべて見える。生徒・教科で絞り込める", async () => {
+  it("管理者: すべて見える。生徒・教科で絞り込める", async () => {
     const v = await list(admin);
     expect(v.items.map((i) => i.lessonId).sort()).toEqual([ids.l1, ids.l3].sort());
     expect(v.items.find((i) => i.lessonId === ids.l1)!.teacher!.report).toBe("集中していた");

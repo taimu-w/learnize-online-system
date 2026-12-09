@@ -1,5 +1,5 @@
 /**
- * ログイン・初回登録・ロックの解除。生徒・講師はログインコード＋生年月日、塾長はログインコード＋パスワード。
+ * ログイン・初回登録・ロックの解除。生徒・講師はログインコード＋生年月日、管理者はログインコード＋パスワード。
  * 失敗が続いたら一定時間ロックする。仕様は docs/spec/02-auth.md
  */
 import type { Db } from "../db.js";
@@ -51,7 +51,7 @@ async function findByCode(db: Db, code: string): Promise<User | null> {
 }
 
 /**
- * ログインする。塾長はパスワード、生徒・講師は生年月日（"YYYY-MM-DD" などの書き方）で確かめる。
+ * ログインする。管理者はパスワード、生徒・講師は生年月日（"YYYY-MM-DD" などの書き方）で確かめる。
  * 間違いは役割に関係なく数え、10回連続で30分ロックする。
  */
 export async function login(
@@ -75,7 +75,7 @@ export async function login(
   if (role === "ADMIN") {
     matched = !!user.passwordHash && (await verifyPassword(user.passwordHash, input.password ?? ""));
   } else {
-    // 生年月日が無い＝初回登録がまだ（塾長がCSVなどで生年月日を入れていれば、初回登録なしでログインできる）
+    // 生年月日が無い＝初回登録がまだ（管理者がCSVなどで生年月日を入れていれば、初回登録なしでログインできる）
     if (!user.birthDate) return { ok: false, error: "NEEDS_REGISTRATION" };
     matched = birthDateToYmd(user.birthDate) === birthDate;
   }
@@ -133,7 +133,7 @@ export async function registerFirstTime(
   return { ok: true, user: fresh, token };
 }
 
-/** 塾長による生徒・講師のロック解除 */
+/** 管理者による生徒・講師のロック解除 */
 export async function unlockUser(db: Db, userId: string): Promise<boolean> {
   const user = await db.user.findUnique({ where: { id: userId } });
   if (!user || user.role === "ADMIN") return false;

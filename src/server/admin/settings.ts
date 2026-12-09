@@ -41,7 +41,7 @@ export const SettingsSchema = z
     attachmentRetentionDays: z.number().int().min(1, "添付の保存日数は1日以上にしてください").max(14, "添付の保存日数は14日までです"),
     chatUnreadEmailHours: z.number().int().min(1, "チャットのメールは1時間以上にしてください").max(168, "チャットのメールは168時間（7日）までです"),
     chatUnreadLineHours: z.number().int().min(1, "チャットの LINE は1時間以上にしてください").max(168, "チャットの LINE は168時間（7日）までです"),
-    adminEmail: z.union([z.literal(""), z.string().trim().email("塾長のメールアドレスの形が正しくありません")]),
+    headAdminId: z.string().nullable(),
   })
   .superRefine((s, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message });
@@ -74,6 +74,20 @@ export async function getSettings(db: Db): Promise<SettingsDto> {
   const s = await db.appSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
   const { id: _id, updatedAt: _u, ...dto } = s;
   return { ...dto, lessonWeekdays: [...dto.lessonWeekdays].sort() };
+}
+
+/** 塾長（管理者のトップ）の講師。いなければ null */
+export async function getHeadAdmin(db: Db) {
+  const s = await db.appSettings.findUnique({ where: { id: 1 }, include: { headAdmin: true } });
+  return s?.headAdmin ?? null;
+}
+
+/** 塾長に選べるか（管理者権限を持つ講師だけ）。だめなら理由を返す */
+export async function checkHeadAdmin(db: Db, id: string | null): Promise<string | null> {
+  if (id === null) return null;
+  const u = await db.user.findUnique({ where: { id } });
+  if (!u || u.role !== "TEACHER" || !u.isAdmin) return "塾長には、管理者権限を持つ講師を選んでください";
+  return null;
 }
 
 export async function updateSettings(db: Db, input: SettingsDto): Promise<SettingsDto> {

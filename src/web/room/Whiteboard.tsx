@@ -47,7 +47,7 @@ export function Whiteboard({
   /** ほかの人の描いている途中の線 */
   drafts: Map<string, WbItem>;
   selfId: string;
-  /** 「全員をこのページへ」を出す（講師・塾長） */
+  /** 「全員をこのページへ」を出す（講師・管理者） */
   canLead: boolean;
   onLead: (page: number) => void;
 }) {

@@ -1,5 +1,5 @@
 /**
- * 特別授業のルーム（講師・対象の生徒・塾長。通話は Daily）。
+ * 特別授業のルーム（講師・対象の生徒・管理者。通話は Daily）。
  * 入る前の画面で入れるか確かめ、サーバーから受け取った期限の短いトークンで Daily の画面を埋め込む。
  * 入退室は、この画面からの「まだいます」の合図（30秒ごと）と、出るときの合図で記録する（勤怠の延長と、無料枠の目安）
  */
@@ -107,7 +107,7 @@ export function SpecialRoomPage() {
 
   return (
     <div className="mx-auto max-w-lg space-y-4 px-4 py-6">
-      <Link to={backPath(me.role)} className="text-sm text-sky-700 hover:underline">
+      <Link to={backPath(view?.myRole ?? me.role)} className="text-sm text-sky-700 hover:underline">
         ← もどる
       </Link>
       {error && <Notice kind="error">{error}</Notice>}
@@ -125,12 +125,12 @@ export function SpecialRoomPage() {
           </p>
           {view.inside.length > 0 && (
             <p className="mt-2 text-xs text-slate-500">
-              いまルームにいる人: {view.inside.map((p) => (p.role === "ADMIN" ? "塾長" : `${p.name}（${ROLE_LABEL[p.role]}）`)).join("、")}
+              いまルームにいる人: {view.inside.map((p) => (p.role === "ADMIN" ? "管理者" : `${p.name}（${ROLE_LABEL[p.role]}）`)).join("、")}
             </p>
           )}
           <div className="mt-4">
             {!view.dailyConfigured ? (
-              <Notice kind="info">特別授業のルームは準備中です（ビデオ通話の設定がまだです）。塾長に連絡してください。</Notice>
+              <Notice kind="info">特別授業のルームは準備中です（ビデオ通話の設定がまだです）。管理者に連絡してください。</Notice>
             ) : view.blockedReason ? (
               <Notice kind="info">{view.blockedReason}</Notice>
             ) : (
@@ -145,7 +145,7 @@ export function SpecialRoomPage() {
           </div>
           <ul className="mt-4 list-disc space-y-1 pl-5 text-xs text-slate-500">
             <li>録画はしません。</li>
-            <li>画面共有は講師だけが使えます。{me.role === "ADMIN" && "塾長はカメラを切って入ります。"}</li>
+            <li>画面共有は講師だけが使えます。{view?.myRole === "ADMIN" && "管理者はカメラを切って入ります。"}</li>
             <li>入ったあと、カメラとマイクの使用を許可してください。</li>
             <li>終わったら「退室する」を押してください（ルームの入退室が勤怠の延長に使われます）。</li>
           </ul>

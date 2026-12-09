@@ -1,6 +1,6 @@
 /**
  * リフレクションのルームの中の画面。
- * 上の帯（時間・塾長の入室・接続）、お知らせ（前の授業が延びた・次の生徒が待っている）、
+ * 上の帯（時間・管理者の入室・接続）、お知らせ（前の授業が延びた・次の生徒が待っている）、
  * 大きく出すもの（ホワイトボード・ビデオ・画面共有）、ビデオの列、チャット、下のボタン。接続は useLessonCall.ts
  */
 import { useEffect, useMemo, useState } from "react";
@@ -127,7 +127,7 @@ export function RoomCall({ lessonId, role, initial, onEnd }: { lessonId: string;
           <div className="truncate text-xs text-slate-400">{info ? `講師 ${info.teacherName}　生徒 ${info.studentName}` : ""}</div>
         </div>
         {timeLabel && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${endAt !== null && now >= endAt ? "bg-amber-500/30 text-amber-100" : "bg-slate-700"}`}>{timeLabel}</span>}
-        {adminInside && <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-xs font-semibold">塾長が入室しています</span>}
+        {adminInside && <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-xs font-semibold">管理者が入室しています</span>}
         {status !== "open" && <span className="shrink-0 rounded-full bg-amber-600 px-2 py-0.5 text-xs">{status === "reconnecting" ? "つなぎ直しています…" : "接続中…"}</span>}
       </header>
 

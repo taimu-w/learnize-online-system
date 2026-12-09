@@ -1,5 +1,5 @@
 /**
- * 塾長: 質問の割り当て・回答の承認と差し戻し・講師ごとの回答件数
+ * 管理者: 質問の割り当て・回答の承認と差し戻し・講師ごとの回答件数
  */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
@@ -19,7 +19,7 @@ import {
 
 type Tab = "open" | "done";
 
-/** 塾長: 質問の割り当て・回答の承認／差し戻し・講師ごとの回答件数 */
+/** 管理者: 質問の割り当て・回答の承認／差し戻し・講師ごとの回答件数 */
 export function QuestionsPage() {
   const [view, setView] = useState<AdminQuestionsView | null>(null);
   const [tab, setTab] = useState<Tab>("open");

@@ -106,8 +106,8 @@ export function TeacherForm({ item, onDone }: { item: ReflectionItem; onDone: (i
         </div>
       </div>
       <MathTextarea label="生徒へのコメント（生徒本人も見られます）" value={comment} onChange={setComment} />
-      <MathTextarea label="次回引き継ぎ（講師全員と塾長が見られます）" value={handover} onChange={setHandover} />
-      <MathTextarea label="授業報告（あなたと塾長だけが見られます）" value={report} onChange={setReport} />
+      <MathTextarea label="次回引き継ぎ（講師全員と管理者が見られます）" value={handover} onChange={setHandover} />
+      <MathTextarea label="授業報告（あなたと管理者だけが見られます）" value={report} onChange={setReport} />
       <div>
         <span className="mb-1 block text-sm font-medium text-slate-700">延長時間（予定より長引いたとき。勤怠に入ります）</span>
         {ext?.locked ? (
@@ -117,10 +117,10 @@ export function TeacherForm({ item, onDone }: { item: ReflectionItem; onDone: (i
               <>
                 （ルームの退室時刻から自動で入れました
                 {ext.delayMinutes > 0 && <>。前の授業が延びるなどで {ext.delayMinutes}分遅れて始まった分は、延長に数えていません</>}
-                。違うときは塾長に連絡してください）
+                。違うときは管理者に連絡してください）
               </>
             ) : (
-              "（塾長が勤怠を直した授業です。変えたいときは塾長に連絡してください）"
+              "（管理者が勤怠を直した授業です。変えたいときは管理者に連絡してください）"
             )}
           </p>
         ) : (

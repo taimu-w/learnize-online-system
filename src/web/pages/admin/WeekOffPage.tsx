@@ -1,5 +1,5 @@
 /**
- * 塾長: 今週休みの生徒・講師
+ * 管理者: 今週休みの生徒・講師
  */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";

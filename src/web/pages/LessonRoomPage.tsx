@@ -1,5 +1,5 @@
 /**
- * リフレクションの専用ルーム（担当の講師と生徒。塾長も入れる）。
+ * リフレクションの専用ルーム（担当の講師と生徒。管理者も入れる）。
  * ビデオ・音声（P2P）、ホワイトボード（LaTeX 可）、ルームのチャット、画面共有（講師だけ）。
  * 録画・スナップショットはしない。ホワイトボードとチャットは保存しない（ルームが閉じると消える）。
  * このファイルは入る前の画面。中の画面と接続は src/web/lesson-room/
@@ -27,6 +27,11 @@ export function LessonRoomPage() {
   const [ended, setEnded] = useState<string | null>(null);
   const [wantMic, setWantMic] = useState(true);
   const [wantCam, setWantCam] = useState(me?.role !== "ADMIN");
+  // 見守りの管理者（自分の授業でない管理者の講師も）は、最初はカメラを切る
+  const watching = view?.myRole === "ADMIN";
+  useEffect(() => {
+    if (watching) setWantCam(false);
+  }, [watching]);
 
   const load = useCallback(() => {
     api.rooms
@@ -41,19 +46,21 @@ export function LessonRoomPage() {
   usePolling(load, 15_000, !joined);
 
   if (!me) return null;
+  /** このルームでの立場（自分の授業でない管理者は ADMIN） */
+  const role = view?.myRole ?? me.role;
   if (ended)
     return (
-      <EndedScreen role={me.role} reason={ended} lessonId={lessonId} onRejoin={() => {
+      <EndedScreen role={role} reason={ended} lessonId={lessonId} onRejoin={() => {
         setEnded(null);
         load();
       }} />
     );
-  if (joined && view) return <RoomCall lessonId={lessonId} role={me.role} initial={{ mic: wantMic, cam: wantCam }} onEnd={(r) => { setJoined(false); setEnded(r); }} />;
+  if (joined && view) return <RoomCall lessonId={lessonId} role={role} initial={{ mic: wantMic, cam: wantCam }} onEnd={(r) => { setJoined(false); setEnded(r); }} />;
 
   return (
     <div className="min-h-[100dvh] bg-slate-900 px-4 py-6 text-white">
       <div className="mx-auto max-w-lg space-y-4">
-        <Link to={roomBackPath(me.role)} className="text-sm text-slate-300 hover:text-white">
+        <Link to={roomBackPath(role)} className="text-sm text-slate-300 hover:text-white">
           ← 戻る
         </Link>
         <h1 className="text-xl font-bold">リフレクションのルーム</h1>
@@ -76,7 +83,7 @@ export function LessonRoomPage() {
               </div>
             </div>
             <Preview mic={wantMic} cam={wantCam} onMic={setWantMic} onCam={setWantCam} />
-            {view.flow.teacherElsewhere && me.role !== "TEACHER" && !view.inside.some((p) => p.role === "TEACHER") && (
+            {view.flow.teacherElsewhere && role !== "TEACHER" && !view.inside.some((p) => p.role === "TEACHER") && (
               <p className="rounded-lg bg-amber-500/20 px-3 py-2 text-sm text-amber-100">
                 講師は前の授業（{jstHHMM(view.flow.teacherElsewhere.startAt)}〜）が延びています。入室して少しお待ちください。
               </p>
@@ -88,7 +95,7 @@ export function LessonRoomPage() {
                 入室する
               </button>
             )}
-            {me.role === "ADMIN" && <p className="text-xs text-slate-400">塾長が入室すると、講師と生徒の画面に「塾長が入室しています」と出ます。録画・スナップショットはしません。</p>}
+            {role === "ADMIN" && <p className="text-xs text-slate-400">管理者が入室すると、講師と生徒の画面に「管理者が入室しています」と出ます。録画・スナップショットはしません。</p>}
             <p className="text-xs text-slate-400">
               ルームには開始の少し前から入れます。終了時刻を過ぎて講師と生徒の両方が退室すると、しばらくして閉じます。ホワイトボードとチャットは保存されません。
             </p>

@@ -1,8 +1,8 @@
 /**
- * API: 特別授業（塾長の登録・変更・取消、生徒・講師の一覧・欠席・ルームの入退室）
+ * API: 特別授業（管理者の登録・変更・取消、生徒・講師の一覧・欠席・ルームの入退室）
  */
 import type { FastifyPluginAsync } from "fastify";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, requireRole, type AppContext } from "../app.js";
 import { parseInput } from "../errors.js";
 import {
   adminSpecials,
@@ -24,15 +24,15 @@ import type { AdminSpecialView, MySpecialDto, SpecialJoinResult, SpecialRoomView
 type IdParams = { Params: { id: string } };
 type VisitParams = { Params: { visitId: string } };
 
-/** 特別授業（登録は塾長。ルームは講師・対象の生徒・塾長） */
+/** 特別授業（登録は管理者。ルームは講師・対象の生徒・管理者） */
 export const specialRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    // ── 塾長 ──
+    // ── 管理者 ──
     // 一覧の期間: 省略時は1週間前から60日分
     app.get<{ Querystring: { from?: string; to?: string } }>(
       "/admin/specials",
-      { preHandler: requireRole("ADMIN") },
+      { preHandler: requireAdmin() },
       async (req): Promise<AdminSpecialView> => {
         const now = ctx.clock();
         const q = req.query;
@@ -41,24 +41,24 @@ export const specialRoutes =
         return adminSpecials(ctx.db, ctx.daily, from, to, now);
       },
     );
-    app.post("/admin/specials", { preHandler: requireRole("ADMIN") }, async (req) => {
+    app.post("/admin/specials", { preHandler: requireAdmin() }, async (req) => {
       const l = await createSpecial(ctx.db, parseInput(SpecialInputSchema, req.body));
       await ctx.notifier.notify({ type: "SPECIAL_LESSON", kind: "ADDED", specialLessonId: l.id });
       return { id: l.id };
     });
-    app.put<IdParams>("/admin/specials/:id", { preHandler: requireRole("ADMIN") }, async (req) => {
+    app.put<IdParams>("/admin/specials/:id", { preHandler: requireAdmin() }, async (req) => {
       const id = req.params.id;
       const r = await updateSpecial(ctx.db, id, parseInput(SpecialInputSchema, req.body));
       await ctx.notifier.notify({ type: "SPECIAL_LESSON", kind: "CHANGED", specialLessonId: id, ...r });
       return { ok: true };
     });
-    app.post<IdParams>("/admin/specials/:id/cancel", { preHandler: requireRole("ADMIN") }, async (req) => {
+    app.post<IdParams>("/admin/specials/:id/cancel", { preHandler: requireAdmin() }, async (req) => {
       const id = req.params.id;
       await cancelSpecial(ctx.db, id, ctx.clock());
       await ctx.notifier.notify({ type: "SPECIAL_LESSON", kind: "CANCELLED", specialLessonId: id });
       return { ok: true };
     });
-    app.delete<IdParams>("/admin/specials/:id", { preHandler: requireRole("ADMIN") }, async (req) => {
+    app.delete<IdParams>("/admin/specials/:id", { preHandler: requireAdmin() }, async (req) => {
       await deleteSpecial(ctx.db, req.params.id);
       return { ok: true };
     });

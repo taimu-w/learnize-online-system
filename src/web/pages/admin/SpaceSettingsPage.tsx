@@ -1,5 +1,5 @@
 /**
- * 塾長: ルーム・自習室の設定
+ * 管理者: ルーム・自習室の設定
  */
 import { useEffect, useState } from "react";
 import { api } from "../../api";
@@ -9,7 +9,7 @@ import type { SpaceSettingsDto } from "../../../shared/room-types";
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-/** 塾長: 専用ルーム（入れる時間・閉じる時間）と自習室（曜日ごとの開く時間・同時に話せる人数）の設定 */
+/** 管理者: 専用ルーム（入れる時間・閉じる時間）と自習室（曜日ごとの開く時間・同時に話せる人数）の設定 */
 export function SpaceSettingsPage() {
   const [s, setS] = useState<SpaceSettingsDto | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
@@ -103,7 +103,7 @@ export function SpaceSettingsPage() {
           人まで
         </label>
         <p className="mt-2 text-xs text-slate-500">
-          仕様の初期値: 毎日 15:00〜22:00、同時に話せるのは3人まで（通話は P2P なので、人数を増やすと端末と回線の負担が増えます）。閉める時刻になると、自習室にいる人は自動で出されます（塾長を除く）。
+          仕様の初期値: 毎日 15:00〜22:00、同時に話せるのは3人まで（通話は P2P なので、人数を増やすと端末と回線の負担が増えます）。閉める時刻になると、自習室にいる人は自動で出されます（管理者を除く）。
         </p>
       </Card>
 

@@ -8,7 +8,7 @@ import { Card, Notice, SmallButton } from "../ui";
 import type { MyLineView } from "../../shared/line-types";
 import { usePolling } from "../usePolling";
 
-/** 自分の LINE 連携（生徒・講師・塾長で共通）。友だち追加 → コードを出す → LINE でコードを送る */
+/** 自分の LINE 連携（生徒・講師・管理者で共通）。友だち追加 → コードを出す → LINE でコードを送る */
 export function LineLinkCard({ role }: { role: "STUDENT" | "TEACHER" | "ADMIN" }) {
   const [v, setV] = useState<MyLineView | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
@@ -81,7 +81,7 @@ export function LineLinkCard({ role }: { role: "STUDENT" | "TEACHER" | "ADMIN" }
                 友だち追加
               </a>
             ) : (
-              <span className="text-slate-500">（友だち追加のURLを塾長が準備中です）</span>
+              <span className="text-slate-500">（友だち追加のURLを管理者が準備中です）</span>
             )}
           </li>
           <li>

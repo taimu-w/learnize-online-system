@@ -59,7 +59,7 @@ export interface ReflectionQuery {
  * 振り返りの一覧（新しい授業から）。
  * - 生徒: 自分の授業（始まった確定の授業）
  * - 講師: 自分の授業と、ほかの講師の授業のうち振り返りが書かれたもの（講師全員が見られる）
- * - 塾長: すべての授業（始まった確定の授業）
+ * - 管理者: すべての授業（始まった確定の授業）
  */
 export async function listReflections(db: Db, viewer: Viewer, now: Date, q: ReflectionQuery): Promise<ReflectionListView> {
   const where: Prisma.LessonWhereInput = {
@@ -166,7 +166,7 @@ function toItem(l: LessonWithReflections, viewer: Viewer, now: Date, prevs: Less
     teacherName: isStudent ? "" : fullName(l.teacher),
     student: sr ? { good: sr.good, bad: sr.bad, updatedAt: sr.updatedAt.toISOString() } : null,
     teacher,
-    // 延長時間は、その授業の講師と塾長だけ
+    // 延長時間は、その授業の講師と管理者だけ
     extension:
       viewer.role === "ADMIN" || (viewer.role === "TEACHER" && l.teacherId === viewer.id)
         ? extensionView(l, now, prevs)

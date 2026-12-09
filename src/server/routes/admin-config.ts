@@ -1,10 +1,10 @@
 /**
- * API（塾長）: 教科・担当・設定・週の休み・自習室の設定（/api/admin/...）
+ * API（管理者）: 教科・担当・設定・週の休み・自習室の設定（/api/admin/...）
  */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { requireRole, type AppContext } from "../app.js";
-import { getSettings, SettingsSchema, updateSettings } from "../admin/settings.js";
+import { requireAdmin, type AppContext } from "../app.js";
+import { checkHeadAdmin, getSettings, SettingsSchema, updateSettings } from "../admin/settings.js";
 import { findWeek, getOrCreateWeek } from "../admin/weeks.js";
 import { SUBJECT_ORDER } from "../admin/subjects.js";
 import { fullName } from "../../shared/names.js";
@@ -21,11 +21,11 @@ const WeekOffBody = z.object({ weekStart: WeekParam, userIds: z.array(z.string()
 const invalid = (message: string) => badRequest(message, "INVALID_INPUT");
 const input = <S extends z.ZodType>(schema: S, value: unknown, message: string) => parseInput(schema, value, { message, code: "INVALID_INPUT" });
 
-/** 塾長: 教科・担当・設定・今週休み */
+/** 管理者: 教科・担当・設定・今週休み */
 export const adminConfigRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    app.addHook("preHandler", requireRole("ADMIN"));
+    app.addHook("preHandler", requireAdmin());
 
     // ── 教科 ──
     app.get("/subjects", async (): Promise<SubjectRow[]> => ctx.db.subject.findMany({ orderBy: SUBJECT_ORDER }));
@@ -101,6 +101,8 @@ export const adminConfigRoutes =
     app.put("/settings", async (req) => {
       const body = SettingsSchema.safeParse(req.body);
       if (!body.success) throw invalid([...new Set(body.error.issues.map((i) => i.message))].join("\n"));
+      const headError = await checkHeadAdmin(ctx.db, body.data.headAdminId);
+      if (headError) throw invalid(headError);
       return updateSettings(ctx.db, body.data);
     });
 

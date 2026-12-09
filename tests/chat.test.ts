@@ -65,7 +65,7 @@ describe("1対1のチャット", () => {
     const r1 = await openDirect(student, ids.t1);
     const r2 = await openDirect(teacher, ids.s1);
     expect(r2).toBe(r1);
-    // 生徒どうし、講師と塾長も
+    // 生徒どうし、講師と管理者も
     await openDirect(student, ids.s2);
     await openDirect(teacher, ids.admin);
     const contacts = (await student("GET", "/api/chat/contacts")).json() as ChatContactsView;
@@ -119,6 +119,22 @@ describe("1対1のチャット", () => {
   });
 });
 
+describe("管理者権限を持つ講師", () => {
+  it("管理者の画面（all=1）では、ほかの人どうしの部屋も読める。権限がなければ自分の部屋だけ", async () => {
+    const room = await openDirect(student, ids.s2);
+    const ids_ = async () => ((await teacher("GET", "/api/chat/rooms?all=1")).json().rooms as { id: string }[]).map((r) => r.id);
+    expect(await ids_()).not.toContain(room);
+    expect((await teacher("GET", `/api/chat/rooms/${room}`)).statusCode).toBe(404);
+    await db.user.update({ where: { id: ids.t1 }, data: { isAdmin: true } });
+    expect(await ids_()).toContain(room);
+    expect((await teacher("GET", `/api/chat/rooms/${room}`)).statusCode).toBe(200);
+    // 講師の画面（all なし）では自分の部屋だけ
+    expect(((await teacher("GET", "/api/chat/rooms")).json().rooms as { id: string }[]).map((r) => r.id)).not.toContain(room);
+    // グループも作れる
+    expect((await teacher("POST", "/api/chat/groups", { name: "講師会", memberIds: [ids.t1, ids.s1] })).statusCode).toBe(200);
+  });
+});
+
 describe("編集と削除", () => {
   it("自分の発言だけ直せる。消すと生徒・講師には本文が見えず、塾長には見える", async () => {
     const room = await openDirect(student, ids.t1);
@@ -136,7 +152,7 @@ describe("編集と削除", () => {
     tv = await view(teacher, room);
     expect(tv.messages[0]).toMatchObject({ body: "", deleted: true });
     expect((await view(student, room)).messages[0]).toMatchObject({ body: "", deleted: true });
-    // 塾長は削除前の文を読める
+    // 管理者は削除前の文を読める
     expect((await view(admin, room)).messages[0]).toMatchObject({ body: "なおした", deleted: true });
     // 消したものは直せない
     expect((await student("PATCH", `/api/chat/messages/${m}`, { body: "y" })).statusCode).toBe(400);
@@ -151,8 +167,8 @@ describe("編集と削除", () => {
   });
 });
 
-describe("グループ（塾長だけが作れる）", () => {
-  it("塾長が作り、メンバーが読み書きできる。既読は人数で出る", async () => {
+describe("グループ（管理者だけが作れる）", () => {
+  it("管理者が作り、メンバーが読み書きできる。既読は人数で出る", async () => {
     expect((await teacher("POST", "/api/chat/groups", { name: "講師", memberIds: [ids.t1, ids.s1] })).statusCode).toBe(403);
     const res = await admin("POST", "/api/chat/groups", { name: "数学の連絡", memberIds: [ids.admin, ids.t1, ids.s1, ids.s2] });
     expect(res.statusCode).toBe(200);
@@ -199,7 +215,7 @@ describe("グループ（塾長だけが作れる）", () => {
   });
 });
 
-describe("塾長は内容を読める", () => {
+describe("管理者は内容を読める", () => {
   it("参加していない部屋も一覧に出て読めるが、書けず、既読にもならない", async () => {
     const room = await openDirect(student, ids.t1);
     await post(student, room, "先生へ");
@@ -214,7 +230,7 @@ describe("塾長は内容を読める", () => {
     expect(v.messages[0].body).toBe("先生へ");
     expect(v.messages[0].readCount).toBe(0);
     expect((await admin("POST", `/api/chat/rooms/${room}/messages`, { body: "x" })).statusCode).toBe(403);
-    // 塾長以外は all を付けても自分の部屋だけ
+    // 管理者以外は all を付けても自分の部屋だけ
     const t = (await student2("GET", "/api/chat/rooms?all=1")).json() as ChatRoomsView;
     expect(t.rooms).toEqual([]);
   });
@@ -277,7 +293,7 @@ async function upload(who: string): Promise<AttachmentDto> {
 const see = (who: string, id: string) => app.inject({ method: "GET", url: `/api/attachments/${id}`, headers: { cookie: `sid=${sids[who]}` } });
 
 describe("チャットの添付", () => {
-  it("画像だけでも送れ、参加者と塾長だけが見られる。使用量は質問の添付と共通", async () => {
+  it("画像だけでも送れ、参加者と管理者だけが見られる。使用量は質問の添付と共通", async () => {
     const room = await openDirect(student, ids.t1);
     const a = await upload("01");
     tick();
@@ -295,7 +311,7 @@ describe("チャットの添付", () => {
     expect(usage.monthlyFiles).toBe(1);
   });
 
-  it("塾長もチャットに添付できる", async () => {
+  it("管理者もチャットに添付できる", async () => {
     const room = (await admin("POST", "/api/chat/groups", { name: "A", memberIds: [ids.admin, ids.s1] })).json().roomId;
     const a = await upload("admin");
     expect((await admin("POST", `/api/chat/rooms/${room}/messages`, { body: "資料です", attachmentIds: [a.id] })).statusCode).toBe(200);
@@ -311,7 +327,7 @@ describe("チャットの添付", () => {
     expect((await student("POST", `/api/chat/rooms/${room}/messages`, { body: "", attachmentIds: [] })).statusCode).toBe(400);
   });
 
-  it("削除した発言の添付は、塾長と本人だけが見られる", async () => {
+  it("削除した発言の添付は、管理者と本人だけが見られる", async () => {
     const room = await openDirect(student, ids.t1);
     const a = await upload("01");
     const m = (await student("POST", `/api/chat/rooms/${room}/messages`, { body: "x", attachmentIds: [a.id] })).json().id;
@@ -383,14 +399,14 @@ describe("既読が付かないときのお知らせ", () => {
     expect(await enqueueChatUnread(db, clock())).toBe(1);
   });
 
-  it("消した発言は数えない。参加していない塾長には送らない。グループの塾長には塾長のアドレスへ", async () => {
+  it("消した発言は数えない。参加していない管理アカウントには送らない。グループの管理アカウントには塾長（管理者のトップの講師）のアドレスへ", async () => {
     const room = await openDirect(student, ids.t1);
     const m = await post(student, room, "x");
     await student("DELETE", `/api/chat/messages/${m}`);
-    const s = (await admin("GET", "/api/admin/settings")).json();
-    await admin("PUT", "/api/admin/settings", { ...s, adminEmail: "boss@example.com" });
+    const boss = await db.user.create({ data: { role: "TEACHER", loginCode: "108", isAdmin: true, familyName: "塾長", givenName: "役", email: "boss@example.com" } });
+    await db.appSettings.update({ where: { id: 1 }, data: { headAdminId: boss.id } });
     const g = (await admin("POST", "/api/chat/groups", { name: "連絡", memberIds: [ids.admin, ids.s1] })).json().roomId;
-    await post(student, g, "塾長へ");
+    await post(student, g, "管理者へ");
     clock.advance(25 * HOUR);
     expect(await enqueueChatUnread(db, clock())).toBe(1);
     const l = await logs();

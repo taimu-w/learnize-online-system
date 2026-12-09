@@ -16,7 +16,10 @@ import { personName } from "../../shared/names.js";
 
 export interface Client {
   id: string;
-  user: Pick<User, "id" | "role" | "familyName" | "givenName">;
+  /** ログインしている人 */
+  account: Pick<User, "id" | "role" | "isAdmin" | "familyName" | "givenName">;
+  /** 今いる場所での立場（授業のルームでは、自分の授業でない管理者は ADMIN＝見守り）。入るたびに決め直す */
+  user: Pick<User, "id" | "role" | "isAdmin" | "familyName" | "givenName">;
   name: string;
   media: MediaState;
   space: Space | null;
@@ -58,9 +61,10 @@ export class Hub {
     private log: (msg: string, err?: unknown) => void = () => {},
   ) {}
 
-  createClient(user: Client["user"], send: (msg: ServerMsg) => void, close: () => void): Client {
+  createClient(user: Client["account"], send: (msg: ServerMsg) => void, close: () => void): Client {
     return {
       id: randomUUID().slice(0, 12),
+      account: user,
       user,
       name: personName(user as { familyName: string; givenName: string; role: Role }),
       media: noMedia(),
@@ -126,6 +130,7 @@ export class Hub {
   private async join(c: Client, key: ChannelKey, media: MediaState, now: Date) {
     await this.leaveCurrent(c, now);
     c.media = { ...media, screen: null };
+    c.user = c.account;
     try {
       if (key === "study") {
         let s = this.spaces.get("study") as StudyRoom | undefined;
@@ -137,7 +142,8 @@ export class Hub {
         return;
       }
       const lessonId = key.slice("lesson:".length);
-      const { info, lesson } = await checkLessonRoomAccess(this.db, c.user, lessonId, now);
+      const { info, lesson, role } = await checkLessonRoomAccess(this.db, c.account, lessonId, now);
+      c.user = { ...c.account, role };
       let s = this.spaces.get(key) as LessonRoom | undefined;
       if (!s) {
         s = new LessonRoom(this, info, lesson.teacherId);
@@ -162,7 +168,7 @@ export class Hub {
     await this.leaveCurrent(c, this.clock());
   }
 
-  /** ルームに今入っている人（塾長の状況画面・入る前の画面に出す） */
+  /** ルームに今入っている人（管理者の状況画面・入る前の画面に出す） */
   insideOf = (lessonId: string) => {
     const s = this.spaces.get(`lesson:${lessonId}`);
     return s ? [...s.clients.values()].map((c) => ({ name: c.name, role: c.user.role })) : [];

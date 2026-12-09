@@ -28,7 +28,7 @@ export interface SpecialStudentDto {
   absenceReportedAt: string | null;
 }
 
-/** 塾長の一覧の1行 */
+/** 管理者の一覧の1行 */
 export interface AdminSpecialDto {
   id: string;
   title: string;
@@ -89,6 +89,8 @@ export interface SpecialRoomView {
   opensAt: string;
   closesAt: string | null;
   blockedReason: string | null;
+  /** このルームでの自分の立場（自分の特別授業でない管理者は ADMIN＝見守り） */
+  myRole: Role;
   dailyConfigured: boolean;
   inside: { name: string; role: Role }[];
 }

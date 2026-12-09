@@ -1,12 +1,12 @@
 /**
- * 塾長の提出状況: 週ごとに、だれが提出した・していないか
+ * 管理者の提出状況: 週ごとに、だれが提出した・していないか
  */
 import type { Db } from "../db.js";
 import { weekContext } from "./context.js";
 import { fullName } from "../../shared/names.js";
 import type { SubmissionStatusView } from "../../shared/submission-types.js";
 
-/** 塾長: 週の提出状況（講師・生徒ごとの提出日時・枠の数・メッセージ） */
+/** 管理者: 週の提出状況（講師・生徒ごとの提出日時・枠の数・メッセージ） */
 export async function submissionStatus(db: Db, weekStart: string): Promise<SubmissionStatusView> {
   const wc = await weekContext(db, weekStart);
   // 週がまだ無い（誰も提出していない）ときは、どの提出にも当たらない id で引く

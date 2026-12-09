@@ -1,9 +1,9 @@
 /**
- * API（塾長）: 週の予定表、自動調整、授業の追加・変更・取消、週の確定（/api/admin/schedule・/api/admin/lessons）
+ * API（管理者）: 週の予定表、自動調整、授業の追加・変更・取消、週の確定（/api/admin/schedule・/api/admin/lessons）
  */
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, type AppContext } from "../app.js";
 import { badRequest, parseInput } from "../errors.js";
 import { dateKeySchema } from "../schemas.js";
 import { resolveWeek } from "../submission/context.js";
@@ -11,7 +11,7 @@ import { snapshot } from "../notify/notifier.js";
 import { checkLesson, confirmWeek, createLesson, deleteLesson, getBoard, runAutoSchedule, updateLesson } from "../schedule/service.js";
 
 const Week = dateKeySchema();
-/** 塾長が追加・変更する授業（startAt・endAt は ISO の日時。endAt を省くと1枠分） */
+/** 管理者が追加・変更する授業（startAt・endAt は ISO の日時。endAt を省くと1枠分） */
 const Draft = z.object({
   weekStart: Week,
   startAt: z.string().datetime({ offset: true }),
@@ -32,11 +32,11 @@ const draftOf = (value: unknown) => {
   return { ...d, startAt: iso(d.startAt), endAt: d.endAt && iso(d.endAt) };
 };
 
-/** 塾長: 自動調整・修正・確定。確定後の追加・変更・取消は、生徒・講師に知らせる */
+/** 管理者: 自動調整・修正・確定。確定後の追加・変更・取消は、生徒・講師に知らせる */
 export const adminScheduleRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
-    app.addHook("preHandler", requireRole("ADMIN"));
+    app.addHook("preHandler", requireAdmin());
     /** 本文の weekStart（月曜）を確かめる */
     const weekOf = (value: unknown) => {
       const r = WeekBody.safeParse(value);

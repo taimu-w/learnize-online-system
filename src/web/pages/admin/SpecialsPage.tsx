@@ -1,5 +1,5 @@
 /**
- * 塾長: 特別授業の登録・変更・取消
+ * 管理者: 特別授業の登録・変更・取消
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -22,7 +22,7 @@ const toForm = (l: AdminSpecialDto): SpecialInput => ({
 });
 const STATE_LABEL = { before: "開く前", open: "開いている", closed: "閉じた" } as const;
 
-/** 塾長: 特別授業の登録・変更・取消（日時・講師・対象の生徒を自由に） */
+/** 管理者: 特別授業の登録・変更・取消（日時・講師・対象の生徒を自由に） */
 export function SpecialsPage() {
   const [v, setV] = useState<AdminSpecialView | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);

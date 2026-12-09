@@ -1,5 +1,5 @@
 /**
- * 塾長: 勤怠の一覧・修正・CSV の書き出し
+ * 管理者: 勤怠の一覧・修正・CSV の書き出し
  */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
@@ -9,7 +9,7 @@ import { ATTENDANCE_RULE_LABEL, formatMinutes, type AttendanceRow, type Attendan
 import { jstHHMM, jstMonthKey, monthDateRange, shiftMonth } from "../../../shared/time";
 
 
-/** 塾長: 講師の勤怠。期間で集計し、直し（理由必須）と CSV 出力ができる */
+/** 管理者: 講師の勤怠。期間で集計し、直し（理由必須）と CSV 出力ができる */
 export function AttendancePage() {
   const thisMonth = jstMonthKey(new Date());
   const [period, setPeriod] = useState(() => monthDateRange(shiftMonth(thisMonth, -1)));
@@ -63,7 +63,7 @@ export function AttendancePage() {
                 <th className="text-right">授業の数</th>
                 <th className="text-right">勤怠</th>
                 <th className="text-right">うち延長</th>
-                <th className="text-right">塾長の修正</th>
+                <th className="text-right">管理者の修正</th>
               </tr>
             </thead>
             <tbody>

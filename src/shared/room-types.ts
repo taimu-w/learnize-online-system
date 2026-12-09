@@ -36,6 +36,8 @@ export interface LessonRoomView {
   closesAt: string | null;
   /** 入れない理由（入れるなら null） */
   blockedReason: string | null;
+  /** このルームでの自分の立場（自分の授業でない管理者は ADMIN＝見守り） */
+  myRole: Role;
   /** 今入っている人 */
   inside: { name: string; role: Role }[];
   /** 前後の授業の様子（前の授業が延びて講師がまだ来られない など） */
@@ -49,7 +51,7 @@ export interface RoomVisitDto {
   leftAt: string | null;
 }
 
-/** 塾長: リフレクションのルームの状況（1日分） */
+/** 管理者: リフレクションのルームの状況（1日分） */
 export interface AdminRoomRow {
   lessonId: string;
   startAt: string;

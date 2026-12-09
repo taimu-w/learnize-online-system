@@ -1,5 +1,5 @@
 /**
- * 塾長の予定表: 週の表示、自動調整の実行、授業の追加・変更・取消、週の確定。
+ * 管理者の予定表: 週の表示、自動調整の実行、授業の追加・変更・取消、週の確定。
  * 確定後の変更は通知する。仕様は docs/spec/06-confirm-and-changes.md
  */
 import type { Db } from "../db.js";
@@ -59,7 +59,7 @@ async function loadWeek(db: Db, weekStart: string) {
 type WeekData = Awaited<ReturnType<typeof loadWeek>>;
 
 /**
- * 塾長が手で入れる授業を確かめる。時間帯は枠にとらわれず自由に決められる（重なりは時間帯で調べる）。
+ * 管理者が手で入れる授業を確かめる。時間帯は枠にとらわれず自由に決められる（重なりは時間帯で調べる）。
  * 保存を止める: 時間帯の形（終わりが開始より後・同じ日・この週）、講師・生徒の重複、部屋数、同じ日に同じ教科2回、担当でない講師、週の上限
  * 警告だけ: 枠の時間と違う、講師・生徒が提出していない時間、希望回数より多い、講師の生徒指定に反する
  */
@@ -104,7 +104,7 @@ function checkDraft(d: WeekData, draft: LessonDraft, excludeId?: string): Lesson
   if (!slot || end.getTime() - start.getTime() !== slotMs) warnings.push(`決まった枠（${s.slotMinutes}分）と違う時間帯です`);
   const tSub = d.tSubs.find((x) => x.teacherId === draft.teacherId);
   const tSlots = tSub?.submittedAt ? tSub.slots.filter((x) => overlaps(x.startAt, range(x.startAt).end, start, end)) : [];
-  if (d.offIds.has(draft.teacherId)) warnings.push("講師は今週休み（塾長の設定）です");
+  if (d.offIds.has(draft.teacherId)) warnings.push("講師は今週休み（管理者の設定）です");
   if (!coveredBy(tSlots.map((x) => range(x.startAt)), start, end)) warnings.push("講師が提出していない時間です");
   if (
     tSlots.some((x) => {
@@ -114,7 +114,7 @@ function checkDraft(d: WeekData, draft: LessonDraft, excludeId?: string): Lesson
   )
     warnings.push("講師の生徒指定（この生徒のみ／この生徒以外）に合いません");
   const sSub = d.sSubs.find((x) => x.studentId === draft.studentId);
-  if (d.offIds.has(draft.studentId)) warnings.push("生徒は今週休み（塾長の設定）です");
+  if (d.offIds.has(draft.studentId)) warnings.push("生徒は今週休み（管理者の設定）です");
   else if (!sSub?.submittedAt) warnings.push("生徒は予定を提出していません");
   else if (sSub.isOff) warnings.push("生徒は「今週は休み」を提出しています");
   else if (!coveredBy(sSub.slots.map((x) => range(x.startAt)), start, end)) warnings.push("生徒が行ける時間に入っていません");

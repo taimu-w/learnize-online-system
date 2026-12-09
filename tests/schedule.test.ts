@@ -75,7 +75,7 @@ const draft = (o: Partial<Record<"startAt" | "studentId" | "subjectId" | "teache
   ...o,
 });
 
-describe("塾長の日程調整", () => {
+describe("管理者の日程調整", () => {
   it("自動調整を実行すると「仮」の授業ができ、取れなかった生徒が出る", async () => {
     const run = await admin("POST", "/api/admin/schedule/run", { weekStart: WEEK });
     expect(run.statusCode).toBe(200);

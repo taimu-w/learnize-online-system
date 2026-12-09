@@ -61,7 +61,7 @@ describe("勤怠の計算（仕様書のルール）", () => {
     const late = computeAttendance({ ...base, status: "ABSENT", absenceReportedAt: at("2026-12-14", "16:01") });
     expect(late).toMatchObject({ rule: "LATE_ABSENCE", minutes: 30 });
   });
-  it("特別授業は欠席しても減らさない。取消は0分。塾長の修正が優先", () => {
+  it("特別授業は欠席しても減らさない。取消は0分。管理者の修正が優先", () => {
     expect(computeAttendance({ ...base, kind: "SPECIAL", status: "ABSENT", absenceReportedAt: at("2026-12-13", "10:00") })).toMatchObject({ rule: "SPECIAL_ABSENCE", minutes: 30 });
     expect(computeAttendance({ ...base, status: "CANCELLED" })).toMatchObject({ rule: "CANCELLED", minutes: 0 });
     expect(computeAttendance({ ...base, status: "CANCELLED", attendance: { actualEndAt: null, adminMinutes: 30 } })).toMatchObject({ minutes: 30, autoMinutes: 0 });
@@ -102,7 +102,7 @@ describe("勤怠の画面とAPI", () => {
     expect((await put(teacher, 10, absent.id)).statusCode).toBe(409);
   });
 
-  it("塾長は理由を付けて直せる。直した授業は講師が延長時間を変えられない。自動に戻せる", async () => {
+  it("管理者は理由を付けて直せる。直した授業は講師が延長時間を変えられない。自動に戻せる", async () => {
     const l = await mk(at("2026-12-13", "20:00"));
     const put = (body: object) => admin("PUT", `/api/admin/attendance/${l.id}`, body);
     expect((await put({ minutes: 60, reason: "" })).json().message).toContain("理由");
@@ -111,7 +111,7 @@ describe("勤怠の画面とAPI", () => {
     expect(v.rows[0]).toMatchObject({ minutes: 60, autoMinutes: 30, adminMinutes: 60, adminReason: "通信不良で延長" });
     expect(v.totals.find((t) => t.teacherCode === "101")).toMatchObject({ minutes: 60, adminEditCount: 1 });
     expect(v.totals.find((t) => t.teacherCode === "102")).toMatchObject({ minutes: 0, lessonCount: 0 });
-    expect((await teacher("PUT", `/api/teacher/reflections/${l.id}`, { understanding: null, comment: "", handover: "", report: "", extensionMinutes: 15 })).json().message).toContain("塾長が勤怠を直した");
+    expect((await teacher("PUT", `/api/teacher/reflections/${l.id}`, { understanding: null, comment: "", handover: "", report: "", extensionMinutes: 15 })).json().message).toContain("管理者が勤怠を直した");
     expect((await put({ minutes: null })).statusCode).toBe(200);
     v = (await admin("GET", "/api/admin/attendance?from=2026-12-01&to=2026-12-31")).json() as AttendanceView;
     expect(v.rows[0]).toMatchObject({ minutes: 30, adminMinutes: null, adminReason: "" });
@@ -211,7 +211,7 @@ describe("ルームの入退室から延長を自動で決める（Q41）", () =
     expect(rb.actualStartAt).toBe(at("2026-12-14", "17:11").toISOString());
   });
 
-  it("途中で切れて入り直しても、最後にそろっていた時刻まで。塾長は数えない", () => {
+  it("途中で切れて入り直しても、最後にそろっていた時刻まで。管理者は数えない", () => {
     const r = roomTimes(
       lesson,
       [v("TEACHER", "17:00", "17:50"), v("STUDENT", "17:00", "17:12"), v("STUDENT", "17:13", "17:38"), v("ADMIN", "17:00", "18:30")],

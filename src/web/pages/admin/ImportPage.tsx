@@ -1,5 +1,5 @@
 /**
- * 塾長: CSV 取り込み（確かめてから取り込む）
+ * 管理者: CSV 取り込み（確かめてから取り込む）
  */
 import { useState } from "react";
 import { api } from "../../api";

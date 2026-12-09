@@ -17,7 +17,7 @@ export interface TeacherReflectionDto {
   comment: string;
   /** 次回引き継ぎ（生徒には見せない → 生徒が見るときは null） */
   handover: string | null;
-  /** 授業報告（書いた講師と塾長だけ → それ以外は null） */
+  /** 授業報告（書いた講師と管理者だけ → それ以外は null） */
   report: string | null;
   /** 書いた講師の名前（生徒が見るときは空） */
   teacherName: string;
@@ -38,8 +38,8 @@ export interface ReflectionItem {
   student: StudentReflectionDto | null;
   teacher: TeacherReflectionDto | null;
   /**
-   * 延長時間（その授業の講師と塾長だけ。それ以外は null）。勤怠に入る
-   * locked: 講師は変えられない（ルームの記録から自動で入れた、または塾長が勤怠を直した）
+   * 延長時間（その授業の講師と管理者だけ。それ以外は null）。勤怠に入る
+   * locked: 講師は変えられない（ルームの記録から自動で入れた、または管理者が勤怠を直した）
    * source: ROOM = ルームの入退室から自動、TEACHER = 講師の入力
    * delayMinutes: 開始の遅れ（前の授業が延びたときなど。延長には数えない）
    */
@@ -54,7 +54,7 @@ export interface ReflectionListView {
   items: ReflectionItem[];
   /** 続きを読むときに before に渡す値（なければ null） */
   nextBefore: string | null;
-  /** 絞り込みの選択肢（講師・塾長のみ。生徒は空） */
+  /** 絞り込みの選択肢（講師・管理者のみ。生徒は空） */
   students: { id: string; name: string }[];
   subjects: { id: string; name: string }[];
 }

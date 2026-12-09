@@ -65,7 +65,7 @@ export async function reportAbsence(db: Db, studentId: string, lessonId: string,
   if (!lesson || lesson.studentId !== studentId) throw new LessonError("授業が見つかりません");
   if (lesson.status === "ABSENT") throw new LessonError("すでに欠席の連絡をしています");
   if (lesson.status !== "CONFIRMED") throw new LessonError("この授業は欠席の連絡ができません");
-  if (now >= lesson.startAt) throw new LessonError("授業が始まった後は欠席の連絡ができません。塾長に連絡してください");
+  if (now >= lesson.startAt) throw new LessonError("授業が始まった後は欠席の連絡ができません。管理者に連絡してください");
   const updated = await db.lesson.update({
     where: { id: lessonId },
     data: { status: "ABSENT", absenceReportedAt: now },

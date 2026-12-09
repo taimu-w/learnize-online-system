@@ -1,5 +1,5 @@
 /**
- * 塾長の画面の枠（左のメニュー。スマホでは開閉する）と、メニューの中身（ADMIN_NAV）
+ * 管理者の画面の枠（左のメニュー。スマホでは開閉する）と、メニューの中身（ADMIN_NAV）
  */
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
@@ -26,11 +26,12 @@ import {
   UsersIcon,
   VideoIcon,
   DoorIcon,
+  HomeIcon,
 } from "../../icons";
 
 type Item = { to: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; chat?: boolean };
 
-/** 塾長のメニュー。よく使うものを上に、設定は下にまとめる */
+/** 管理者のメニュー。よく使うものを上に、設定は下にまとめる */
 export const ADMIN_NAV: { group: string; items: Item[] }[] = [
   {
     group: "毎週の作業",
@@ -85,7 +86,7 @@ function titleOf(pathname: string): string {
 const COLLAPSE_KEY = "admin-nav-collapsed";
 
 /**
- * 塾長の画面の枠（PC前提）。
+ * 管理者の画面の枠（PC前提）。
  * 広い画面: 左のメニュー（たためる）。狭い画面: ☰ で開くメニュー。表を広く使えるようにする。
  */
 export function AdminLayout() {
@@ -99,7 +100,7 @@ export function AdminLayout() {
   const title = titleOf(pathname);
 
   const nav = (compact: boolean) => (
-    <nav aria-label="塾長のメニュー" className="flex-1 space-y-5 overflow-y-auto px-2 py-4">
+    <nav aria-label="管理者のメニュー" className="flex-1 space-y-5 overflow-y-auto px-2 py-4">
       {ADMIN_NAV.map((g) => (
         <div key={g.group}>
           {!compact && <div className="mb-1 px-3 text-[11px] font-semibold tracking-wide text-slate-400">{g.group}</div>}
@@ -139,8 +140,18 @@ export function AdminLayout() {
     <div className="border-t border-slate-200 p-2">
       {!compact && me && (
         <div className="px-3 py-1 text-xs text-slate-500">
-          塾長 {me.familyName} {me.givenName}
+          管理者 {me.familyName} {me.givenName}
         </div>
+      )}
+      {me?.role === "TEACHER" && (
+        <NavLink
+          to="/teacher"
+          title="講師の画面へ"
+          className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 ${compact ? "justify-center" : ""}`}
+        >
+          <HomeIcon className="text-lg" />
+          {!compact && "講師の画面へ"}
+        </NavLink>
       )}
       <button
         type="button"

@@ -92,7 +92,7 @@ export function useLessonCall(lessonId: string, initial: { mic: boolean; cam: bo
         case "peer-join":
           setPeers((ps) => [...ps.filter((p) => p.id !== m.peer.id), m.peer]);
           meshRef.current?.connect(m.peer.id);
-          if (m.peer.role === "ADMIN") setNotice("塾長が入室しました");
+          if (m.peer.role === "ADMIN") setNotice("管理者が入室しました");
           return;
         case "peer-leave":
           setPeers((ps) => ps.filter((p) => p.id !== m.id));

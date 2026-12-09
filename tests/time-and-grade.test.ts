@@ -78,7 +78,7 @@ describe("学年の自動更新", () => {
     expect(promoteGrade(from).next).toBe(to);
   });
 
-  it("形が違う値は変えずに、塾長に知らせる印を付ける", () => {
+  it("形が違う値は変えずに、管理者に知らせる印を付ける", () => {
     expect(promoteGrade("高1")).toEqual({ next: "高1", changed: false, unknown: true });
     expect(promoteGrade("")).toEqual({ next: "", changed: false, unknown: false });
   });

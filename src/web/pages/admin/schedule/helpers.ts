@@ -8,7 +8,7 @@ import { coveredBy, jstHHMM, MINUTE_MS, overlaps } from "../../../../shared/time
 export const isActive = (l: BoardLesson) => l.status === "TENTATIVE" || l.status === "CONFIRMED";
 
 export const WEEK_STATUS_LABEL = { OPEN: "受付中（まだ自動調整していません）", AUTO_SCHEDULED: "仮（自動調整済み・未確定）", CONFIRMED: "確定済み" } as const;
-export const STUDENT_STATE_LABEL = { SUBMITTED: "提出済み", OFF: "今週は休み（本人）", OFF_BY_ADMIN: "今週休み（塾長）", NOT_SUBMITTED: "未提出" } as const;
+export const STUDENT_STATE_LABEL = { SUBMITTED: "提出済み", OFF: "今週は休み（本人）", OFF_BY_ADMIN: "今週休み（管理者）", NOT_SUBMITTED: "未提出" } as const;
 
 /** 講師ごとの色（Tailwind はクラス名をそのまま書く必要があるので、組で持つ） */
 const COLORS = [

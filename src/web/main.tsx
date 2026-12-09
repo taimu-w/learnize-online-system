@@ -1,5 +1,5 @@
 /**
- * 画面の入口。ルーティング（生徒 /student、講師 /teacher、塾長 /admin、ルーム /room など）と、ログイン・役割の確認
+ * 画面の入口。ルーティング（生徒 /student、講師 /teacher、管理者 /admin、ルーム /room など）と、ログイン・役割の確認
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -46,6 +46,15 @@ function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;
   if (!me) return <Navigate to="/login" replace />;
   if (me.role !== role) return <Navigate to={homePath(me.role)} replace />;
+  return <>{children}</>;
+}
+
+/** 管理者の画面: 4桁の管理アカウント、または管理者権限を持つ講師 */
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { me, loading } = useAuth();
+  if (loading) return <p className="p-8 text-center text-slate-500">読み込み中…</p>;
+  if (!me) return <Navigate to="/login" replace />;
+  if (!me.isAdmin) return <Navigate to={homePath(me.role)} replace />;
   return <>{children}</>;
 }
 
@@ -96,7 +105,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="me" element={<Navigate to="/teacher/settings" replace />} />
             <Route path="line" element={<Navigate to="/teacher/settings" replace />} />
           </Route>
-          <Route path="/admin" element={<RequireRole role="ADMIN"><AdminLayout /></RequireRole>}>
+          <Route path="/admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
             <Route index element={<Navigate to="/admin/schedule" replace />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="import" element={<ImportPage />} />

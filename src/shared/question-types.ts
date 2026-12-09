@@ -13,7 +13,7 @@ export function studentStatusOf(s: QuestionStatusCode): StudentQuestionStatus {
   return "解答中";
 }
 
-/** 塾長・講師に見せる状況 */
+/** 管理者・講師に見せる状況 */
 export const QUESTION_STATUS_LABEL: Record<QuestionStatusCode, string> = {
   SUBMITTED: "未割り当て",
   ASSIGNED: "回答待ち",
@@ -48,7 +48,7 @@ export interface AnswerHistoryItem {
   attachments: AttachmentDto[];
 }
 
-/** 講師・塾長が見る質問 */
+/** 講師・管理者が見る質問 */
 export interface StaffQuestion {
   id: string;
   body: string;

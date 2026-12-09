@@ -48,7 +48,7 @@ export function TeacherAttendancePage() {
         </Card>
       )}
       <p className="text-xs text-slate-500">
-        授業が予定より長引いたときは、「振り返り」タブの講師の欄で延長時間を入れてください。勤怠に延長として入ります。塾長が直した授業は変えられません（塾長に連絡してください）。
+        授業が予定より長引いたときは、「振り返り」タブの講師の欄で延長時間を入れてください。勤怠に延長として入ります。管理者が直した授業は変えられません（管理者に連絡してください）。
       </p>
       {v && v.rows.length === 0 && (
         <Card>
@@ -79,7 +79,7 @@ function Row({ r }: { r: AttendanceRow }) {
           {r.delayMinutes > 0 && <div className="text-xs text-slate-500">{r.delayMinutes}分遅れて開始（前の授業の延長など。延長には数えません）</div>}
           {r.extensionSource === "ROOM" && r.extensionMinutes > 0 && <div className="text-xs text-slate-500">延長はルームの退室時刻から</div>}
           <div className="mt-1 text-xs text-slate-500">{ATTENDANCE_RULE_LABEL[r.rule]}</div>
-          {r.adminMinutes !== null && <div className="mt-1 text-xs text-sky-700">塾長が直しました: {r.adminReason}</div>}
+          {r.adminMinutes !== null && <div className="mt-1 text-xs text-sky-700">管理者が直しました: {r.adminReason}</div>}
         </div>
         <div className="shrink-0 text-right text-lg font-bold">{formatMinutes(r.minutes)}</div>
       </div>

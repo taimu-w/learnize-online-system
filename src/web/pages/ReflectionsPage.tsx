@@ -1,5 +1,5 @@
 /**
- * 振り返りの画面（生徒・講師・塾長で共通。役割ごとに見られる項目はサーバーが出し分ける）。
+ * 振り返りの画面（生徒・講師・管理者で共通。役割ごとに見られる項目はサーバーが出し分ける）。
  * 1つの授業の振り返り（表示と記入）は src/web/reflections/ReflectionCard.tsx
  */
 import { useCallback, useEffect, useState } from "react";
@@ -13,10 +13,10 @@ import { ReflectionCard } from "../reflections/ReflectionCard";
 type Filters = { studentId: string; subjectId: string; mine: boolean };
 
 /**
- * 振り返り（生徒・講師・塾長で共通の画面）。
+ * 振り返り（生徒・講師・管理者で共通の画面）。
  * - 生徒: 自分の授業の振り返りを書く・見る
  * - 講師: 自分の授業の振り返りを書く。ほかの講師の授業の振り返りも見られる
- * - 塾長: すべて見る（書かない）
+ * - 管理者: すべて見る（書かない）
  */
 export function ReflectionsPage({ role }: { role: Role }) {
   const [view, setView] = useState<ReflectionListView | null>(null);
@@ -27,7 +27,7 @@ export function ReflectionsPage({ role }: { role: Role }) {
   const load = useCallback(() => {
     setErr("");
     api
-      .reflections(filters)
+      .reflections({ ...filters, admin: role === "ADMIN" })
       .then(setView)
       .catch((e) => setErr(e.message));
   }, [filters]);
@@ -37,7 +37,7 @@ export function ReflectionsPage({ role }: { role: Role }) {
     if (!view?.nextBefore) return;
     setLoadingMore(true);
     try {
-      const next = await api.reflections({ ...filters, before: view.nextBefore });
+      const next = await api.reflections({ ...filters, admin: role === "ADMIN", before: view.nextBefore });
       setView({ ...next, items: [...view.items, ...next.items] });
     } catch (e) {
       setErr((e as Error).message);
@@ -59,7 +59,7 @@ export function ReflectionsPage({ role }: { role: Role }) {
           授業が始まった後に書けます。記入は任意で、あとから直せます。
           {role === "STUDENT" && "「できなかったところ」は次の授業の前に表示されます。"}
           {role === "TEACHER" &&
-            "「次回引き継ぎ」は次の授業の前に表示されます。「授業報告」は塾長とあなただけが見られます。授業が長引いたときは、延長時間を入れると勤怠に入ります。"}
+            "「次回引き継ぎ」は次の授業の前に表示されます。「授業報告」は管理者とあなただけが見られます。授業が長引いたときは、延長時間を入れると勤怠に入ります。"}
         </p>
       )}
       {role !== "STUDENT" && (

@@ -23,7 +23,7 @@ const RULE_LABEL: Record<AttendanceRule, string> = {
 /** 明細（授業1行ずつ） */
 export function detailCsv(v: AttendanceView): string {
   return toCsv([
-    ["日付", "開始", "予定終了", "実際の開始", "開始の遅れ（分）", "実際の終了", "延長の記録", "講師コード", "講師", "生徒コード", "生徒", "教科", "種類", "状態", "勤怠の扱い", "予定の分", "延長の分", "自動の分", "塾長の修正（分）", "勤怠の分", "修正の理由"],
+    ["日付", "開始", "予定終了", "実際の開始", "開始の遅れ（分）", "実際の終了", "延長の記録", "講師コード", "講師", "生徒コード", "生徒", "教科", "種類", "状態", "勤怠の扱い", "予定の分", "延長の分", "自動の分", "管理者の修正（分）", "勤怠の分", "修正の理由"],
     ...v.rows.map((r) => [
       toJst(new Date(r.startAt)).dateKey,
       jstHHMM(r.startAt),
@@ -53,7 +53,7 @@ export function detailCsv(v: AttendanceView): string {
 /** 講師ごとの合計 */
 export function summaryCsv(v: AttendanceView): string {
   return toCsv([
-    ["期間", "講師コード", "講師", "授業の数", "勤怠の分", "勤怠の時間", "延長の分", "塾長の修正の数"],
+    ["期間", "講師コード", "講師", "授業の数", "勤怠の分", "勤怠の時間", "延長の分", "管理者の修正の数"],
     ...v.totals.map((t) => [
       `${v.from}〜${v.to}`,
       t.teacherCode,

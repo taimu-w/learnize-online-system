@@ -3,7 +3,7 @@
  */
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import type { WebSocket } from "@fastify/websocket";
-import { requireRole, type AppContext } from "../app.js";
+import { requireAdmin, requireRole, type AppContext } from "../app.js";
 import { parseInput } from "../errors.js";
 import { adminRooms, lessonRoomView, myOpenRooms } from "../rooms/service.js";
 import { getSpaceSettings, SpaceSettingsSchema, updateSpaceSettings } from "../space/settings.js";
@@ -28,7 +28,7 @@ function isSameOrigin(req: FastifyRequest): boolean {
   }
 }
 
-/** ルーム・自習室・アバター（ログインしている全員）と、塾長のルームの状況・設定 */
+/** ルーム・自習室・アバター（ログインしている全員）と、管理者のルームの状況・設定 */
 export const roomRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
@@ -63,8 +63,8 @@ export const roomRoutes =
       return avatarOf(ctx.db, req.currentUser!);
     });
 
-    // ── 塾長 ──
-    app.get<{ Querystring: { date?: string } }>("/admin/rooms", { preHandler: requireRole("ADMIN") }, async (req): Promise<AdminRoomsView> => {
+    // ── 管理者 ──
+    app.get<{ Querystring: { date?: string } }>("/admin/rooms", { preHandler: requireAdmin() }, async (req): Promise<AdminRoomsView> => {
       const now = ctx.clock();
       const q = req.query.date;
       const date = q && DATE_KEY_RE.test(q) ? q : toJst(now).dateKey;
@@ -77,8 +77,8 @@ export const roomRoutes =
       };
     });
 
-    app.get("/admin/space-settings", { preHandler: requireRole("ADMIN") }, async (): Promise<SpaceSettingsDto> => getSpaceSettings(ctx.db));
-    app.put("/admin/space-settings", { preHandler: requireRole("ADMIN") }, async (req) =>
+    app.get("/admin/space-settings", { preHandler: requireAdmin() }, async (): Promise<SpaceSettingsDto> => getSpaceSettings(ctx.db));
+    app.put("/admin/space-settings", { preHandler: requireAdmin() }, async (req) =>
       updateSpaceSettings(ctx.db, parseInput(SpaceSettingsSchema, req.body)),
     );
 

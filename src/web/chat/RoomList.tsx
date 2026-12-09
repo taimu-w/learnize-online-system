@@ -1,6 +1,6 @@
 /**
- * チャットの部屋の一覧（自分が入っている部屋。塾長には、ほかの人どうしの部屋も読むだけで出す）。
- * 1対1を始める・グループを作る（塾長）もここから
+ * チャットの部屋の一覧（自分が入っている部屋。管理者には、ほかの人どうしの部屋も読むだけで出す）。
+ * 1対1を始める・グループを作る（管理者）もここから
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -29,7 +29,8 @@ export function RoomList({
   onChanged: () => void;
 }) {
   const { me } = useAuth();
-  const isAdmin = me?.role === "ADMIN";
+  // 管理者の画面（/admin/chat）でだけ、ほかの人どうしの部屋も出す（管理者権限を持つ講師の講師の画面では出さない）
+  const isAdmin = !!me?.isAdmin && basePath.startsWith("/admin");
   const navigate = useNavigate();
   const [rooms, setRooms] = useState<ChatRoomSummary[] | null>(null);
   const [error, setError] = useState("");

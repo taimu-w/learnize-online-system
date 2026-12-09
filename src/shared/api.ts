@@ -7,6 +7,8 @@ import type { Role } from "./roles.js";
 export interface MeResponse {
   id: string;
   role: Role;
+  /** 管理画面を使えるか（管理者権限のある講師、または初期設定用の管理アカウント） */
+  isAdmin: boolean;
   loginCode: string;
   familyName: string;
   givenName: string;
@@ -16,7 +18,7 @@ export interface MeResponse {
 export type AuthErrorCode =
   | "INVALID_INPUT" // 入力の形がおかしい
   | "INVALID_BIRTH_DATE" // 生年月日の書き方が読めない
-  | "INVALID_CREDENTIALS" // コードかパスワード（塾長）・生年月日（生徒・講師）・ふりがな（初回登録）が違う
+  | "INVALID_CREDENTIALS" // コードかパスワード（管理者）・生年月日（生徒・講師）・ふりがな（初回登録）が違う
   | "NEEDS_REGISTRATION" // 初回登録がまだ（生年月日が登録されていない）
   | "ALREADY_REGISTERED" // 初回登録は済んでいる
   | "LOCKED" // ロック中

@@ -1,6 +1,6 @@
 /**
- * リフレクションのルーム: 入室の条件（サーバー側で確認する）と入退室の記録、塾長の状況画面。
- * 入れるのは、その授業の講師と生徒、塾長だけ。確定した授業（欠席・取消は入れない）
+ * リフレクションのルーム: 入室の条件（サーバー側で確認する）と入退室の記録、管理者の状況画面。
+ * 入れるのは、その授業の講師と生徒、管理者だけ。確定した授業（欠席・取消は入れない）
  */
 import type { Db } from "../db.js";
 import type { User } from "../../generated/prisma/client.js";
@@ -8,7 +8,7 @@ import { personName } from "../../shared/names.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { roomWindow, type RoomWindow } from "./window.js";
 import { addDays, jstDayStart, jstHHMM, MINUTE_MS, toJst } from "../../shared/time.js";
-import type { Role } from "../../shared/roles.js";
+import { roleInRoom, type Role } from "../../shared/roles.js";
 import type { AdminRoomRow, LessonRoomView, RoomStateDto } from "../../shared/room-types.js";
 import type { LessonFlow, LessonRoomInfo } from "../../shared/realtime-types.js";
 import { AppError } from "../errors.js";
@@ -24,9 +24,16 @@ export class RoomError extends AppError {
   }
 }
 
-/** その授業のルームに入れる人か（講師・生徒・塾長） */
-const isParticipant = (l: { teacherId: string; studentId: string }, user: Pick<User, "id" | "role">) =>
-  user.role === "ADMIN" || user.id === l.teacherId || user.id === l.studentId;
+type RoomUser = Pick<User, "id" | "role" | "isAdmin">;
+
+/**
+ * その授業のルームでの立場（講師・生徒・見守りの管理者）。入れない人は null。
+ * 管理者権限を持つ講師も、自分の授業でなければ「管理者」（ADMIN）として入る（勤怠や講師の在室に数えない）
+ */
+export const lessonRoomRole = (l: { teacherId: string; studentId: string }, user: RoomUser) =>
+  roleInRoom(user, { teacherId: l.teacherId, studentIds: [l.studentId] });
+
+const isParticipant = (l: { teacherId: string; studentId: string }, user: RoomUser) => lessonRoomRole(l, user) !== null;
 
 async function loadLesson(db: Db, lessonId: string) {
   return db.lesson.findUnique({
@@ -48,7 +55,7 @@ export function lessonInfo(l: LoadedLesson): LessonRoomInfo {
 }
 
 /** 入れない理由（入れるなら null）。誰が入れるか・いつ入れるかをここで決める */
-function blockedReason(l: LoadedLesson, user: Pick<User, "id" | "role">, w: RoomWindow): string | null {
+function blockedReason(l: LoadedLesson, user: RoomUser, w: RoomWindow): string | null {
   if (!isParticipant(l, user)) return "このルームには入れません";
   if (l.status === "ABSENT") return "この授業は欠席の連絡があったため、ルームは使えません";
   if (l.status === "CANCELLED") return "この授業は取り消されたため、ルームは使えません";
@@ -59,18 +66,18 @@ function blockedReason(l: LoadedLesson, user: Pick<User, "id" | "role">, w: Room
 }
 
 /** 入室できるか確かめる。できなければ RoomError */
-export async function checkLessonRoomAccess(db: Db, user: Pick<User, "id" | "role">, lessonId: string, now: Date) {
+export async function checkLessonRoomAccess(db: Db, user: RoomUser, lessonId: string, now: Date) {
   const l = await loadLesson(db, lessonId);
   if (!l) throw new RoomError(404, "授業が見つかりません");
   const settings = await getSpaceSettings(db);
   const w = roomWindow(l, l.roomVisits, settings, now);
   const reason = blockedReason(l, user, w);
   if (reason) throw new RoomError(isParticipant(l, user) ? 409 : 403, reason);
-  return { lesson: l, info: lessonInfo(l), window: w };
+  return { lesson: l, info: lessonInfo(l), window: w, role: lessonRoomRole(l, user)! };
 }
 
 /** 入る前の画面の情報（入れない場合も理由を返す。関係のない人には 403） */
-export async function lessonRoomView(db: Db, user: Pick<User, "id" | "role">, lessonId: string, now: Date, insideOf: InsideOf, flowOf: FlowOf = noFlow): Promise<LessonRoomView> {
+export async function lessonRoomView(db: Db, user: RoomUser, lessonId: string, now: Date, insideOf: InsideOf, flowOf: FlowOf = noFlow): Promise<LessonRoomView> {
   const l = await loadLesson(db, lessonId);
   if (!l) throw new RoomError(404, "授業が見つかりません");
   if (!isParticipant(l, user)) throw new RoomError(403, "このルームには入れません");
@@ -82,11 +89,13 @@ export async function lessonRoomView(db: Db, user: Pick<User, "id" | "role">, le
     opensAt: w.opensAt.toISOString(),
     closesAt: w.closesAt?.toISOString() ?? null,
     blockedReason: blockedReason(l, user, w),
+    myRole: lessonRoomRole(l, user)!,
     inside: insideOf(l.id),
     flow: flowOf(l.id, l.teacherId, l.startAt.toISOString()),
   };
 }
 
+/** 入室を記録する。user.role はルームでの立場（lessonRoomRole） */
 export async function openVisit(db: Db, lessonId: string, user: Pick<User, "id" | "role">, now: Date) {
   const v = await db.lessonRoomVisit.create({ data: { lessonId, userId: user.id, role: user.role, enteredAt: now } });
   return v.id;
@@ -110,7 +119,7 @@ export function studentLeftAfterEnd(l: { endAt: Date; roomVisits: { role: Role; 
   return last > l.endAt.getTime() ? new Date(last) : null;
 }
 
-/** 塾長: その日（日本時間）のリフレクションのルームの状況 */
+/** 管理者: その日（日本時間）のリフレクションのルームの状況 */
 export async function adminRooms(db: Db, dateKey: string, now: Date, insideOf: InsideOf): Promise<AdminRoomRow[]> {
   const settings = await getSpaceSettings(db);
   const lessons = await db.lesson.findMany({

@@ -81,7 +81,7 @@ describe("質問の流れ", () => {
     expect(await mine(s2)).toEqual([]);
   });
 
-  it("担当でない講師は回答できない。生徒・講師は塾長の操作ができない", async () => {
+  it("担当でない講師は回答できない。生徒・講師は管理者の操作ができない", async () => {
     const id = await ask(s1);
     await admin("POST", `/api/admin/questions/${id}/assign`, { teacherId: ids.t1 });
     expect((await t2("POST", `/api/teacher/questions/${id}/answer`, { body: "a" })).statusCode).toBe(409);
@@ -107,7 +107,7 @@ describe("質問の流れ", () => {
 });
 
 describe("期限の目安と回答件数", () => {
-  it("期限の目安（初期値3日）を過ぎた未承認の質問は塾長に表示する。日数は設定で変えられる", async () => {
+  it("期限の目安（初期値3日）を過ぎた未承認の質問は管理者に表示する。日数は設定で変えられる", async () => {
     await ask(s1);
     clock.advance(3 * DAY - 60_000);
     expect((await adminView()).questions[0]!.overdue).toBe(false);

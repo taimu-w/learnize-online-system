@@ -28,7 +28,7 @@ export function roomWindow(
   now: Date,
 ): RoomWindow {
   const opensAt = new Date(lesson.startAt.getTime() - settings.roomOpenMinutesBefore * MINUTE_MS);
-  // 塾長の入退室は閉じる判定に使わない（生徒と講師の両方が退室した後）
+  // 管理者の入退室は閉じる判定に使わない（生徒と講師の両方が退室した後）
   const members = visits.filter((v) => v.role !== "ADMIN");
   const someoneInside = members.some((v) => v.leftAt === null);
   if (someoneInside) return { state: now < opensAt ? "before" : "open", opensAt, closesAt: null };
