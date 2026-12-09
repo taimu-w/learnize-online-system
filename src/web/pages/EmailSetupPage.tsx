@@ -26,6 +26,19 @@ export function EmailSetupPage() {
     return () => clearInterval(t);
   }, []);
   const canResend = now - sentAt >= 60_000;
+  // 画面を開き直したとき（コードのメールを見に行って戻ったときなど）は、送ったコードの確認を続けられるようにする
+  const needsEmail = !!me?.needsEmail;
+  useEffect(() => {
+    if (!needsEmail) return;
+    api.myPage
+      .profile()
+      .then((p) => {
+        if (!p.pendingEmail) return;
+        setSentTo((cur) => cur ?? p.pendingEmail!.email);
+        setSentAt((cur) => cur || Date.parse(p.pendingEmail!.resendAvailableAt) - 60_000);
+      })
+      .catch(() => undefined);
+  }, [needsEmail]);
 
   if (loading) return null;
   if (!me) return <Navigate to="/login" replace />;
