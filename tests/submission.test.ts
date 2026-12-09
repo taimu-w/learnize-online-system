@@ -332,3 +332,53 @@ describe("管理者: 提出状況", () => {
     expect((await t1("GET", "/api/student/submission")).statusCode).toBe(403);
   });
 });
+
+describe("提出の後で、選べる枠・担当が変わったとき", () => {
+  const open = () => clock.set(new Date("2026-12-12T16:00:00+09:00")); // 土曜16:00
+
+  it("生徒: 管理者が講師を今週休みにして選べなくなった枠は、提出の画面から外れ、出し直せる", async () => {
+    await t1("PUT", "/api/teacher/submission", teacherBody([slot(MON_17)]));
+    await t2("PUT", "/api/teacher/submission", teacherBody([slot(TUE_18)]));
+    open();
+    expect((await s1("PUT", "/api/student/submission", studentBody([MON_17, TUE_18]))).statusCode).toBe(200);
+    // 講師2が急に休みになった
+    expect((await admin("PUT", "/api/admin/week-offs", { weekStart: WEEK, userIds: [ids.t2] })).statusCode).toBe(200);
+    const v = (await s1("GET", "/api/student/submission")).json();
+    expect(v.current.slots).toEqual([MON_17]);
+    const again = await s1("PUT", "/api/student/submission", studentBody(v.current.slots, { requests: v.current.requests }));
+    expect(again.statusCode).toBe(200);
+  });
+
+  it("生徒: 希望回数の上限が下がったら、保存した回数は上限に合わせて出す", async () => {
+    await t1("PUT", "/api/teacher/submission", teacherBody([slot(MON_17)]));
+    open();
+    await s1("PUT", "/api/student/submission", studentBody([MON_17], { requests: { [ids.math]: 3, [ids.eng]: 1 } }));
+    await db.appSettings.update({ where: { id: 1 }, data: { maxWeeklyPerSubject: 2 } });
+    const v = (await s1("GET", "/api/student/submission")).json();
+    expect(v.current.requests).toEqual({ [ids.math]: 2, [ids.eng]: 1 });
+    expect((await s1("PUT", "/api/student/submission", studentBody(v.current.slots, { requests: v.current.requests }))).statusCode).toBe(200);
+  });
+
+  it("講師: 担当から外れた生徒は、生徒指定とメッセージから外れ、出し直せる（その生徒だけあてのメッセージは消える）", async () => {
+    await t1(
+      "PUT",
+      "/api/teacher/submission",
+      teacherBody([slot(MON_17, { studentFilter: "ONLY", studentIds: [ids.s1, ids.s2] }), slot(TUE_18, { studentFilter: "EXCEPT", studentIds: [ids.s2] })], {
+        messages: [
+          { body: "二人へ", studentIds: [ids.s1, ids.s2] },
+          { body: "生徒2だけへ", studentIds: [ids.s2] },
+        ],
+      }),
+    );
+    // 生徒2の数学の担当を外す
+    await db.assignment.deleteMany({ where: { studentId: ids.s2, teacherId: ids.t1 } });
+    const v = (await t1("GET", "/api/teacher/submission")).json();
+    const byStart = Object.fromEntries(v.current.slots.map((s: { startAt: string }) => [s.startAt, s]));
+    expect(byStart[MON_17]).toMatchObject({ studentFilter: "ONLY", studentIds: [ids.s1] });
+    // 「生徒2以外」は、生徒2が外れたら「全員OK」と同じ
+    expect(byStart[TUE_18]).toMatchObject({ studentFilter: "ALL", studentIds: [] });
+    expect(v.current.messages).toEqual([{ body: "二人へ", studentIds: [ids.s1] }]);
+    const again = await t1("PUT", "/api/teacher/submission", teacherBody(v.current.slots, { messages: v.current.messages }));
+    expect(again.statusCode).toBe(200);
+  });
+});

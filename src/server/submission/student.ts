@@ -68,9 +68,12 @@ export async function getStudentSubmission(db: Db, studentId: string, weekStart:
     .map((s) => shiftToThisWeek(s.startAt, weekStart, ctx.settings))
     .filter((k): k is string => k !== null && visible.has(k));
 
-  // 希望回数の初期値は1回（まだ入力していない教科）
+  // 希望回数の初期値は1回（まだ入力していない教科）。保存した後で上限が下がったら、上限に合わせる（そのままだと出し直せない）
   const requests: Record<string, number> = {};
-  for (const s of subjects) requests[s.id] = sub?.requests.find((r) => r.subjectId === s.id)?.count ?? DEFAULT_REQUEST_COUNT;
+  for (const s of subjects) {
+    const saved = sub?.requests.find((r) => r.subjectId === s.id)?.count ?? DEFAULT_REQUEST_COUNT;
+    requests[s.id] = Math.min(saved, ctx.settings.maxWeeklyPerSubject);
+  }
 
   return {
     weekStart,
@@ -87,7 +90,9 @@ export async function getStudentSubmission(db: Db, studentId: string, weekStart:
     current: {
       isOff: sub?.isOff ?? false,
       messageToAdmin: sub?.messageToAdmin ?? "",
-      slots: (sub?.slots ?? []).map((s) => s.startAt.toISOString()).filter((k) => ctx.slotSet.has(k)),
+      // 提出した後で選べなくなった枠（講師が今週休みになった・担当が変わったなど）は出さない。
+      // 出すと画面では外せず、出し直しが「選べない枠」で断られてしまう
+      slots: (sub?.slots ?? []).map((s) => s.startAt.toISOString()).filter((k) => ctx.slotSet.has(k) && visible.has(k)),
       requests,
     },
     previousSlots,
