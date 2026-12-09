@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { Card, Notice, SmallButton, TextInput } from "../../ui";
 import type { SettingsDto } from "../../../shared/admin-types";
+import { NOTIFY_KINDS } from "../../../shared/notification-kinds";
 import { dayOffsetLabel, slotTimesOfDay, WEEKDAY_LABELS } from "../../../shared/time";
 
 type OffsetKey = {
@@ -37,6 +38,8 @@ export function SettingsPage() {
 
   const update = <K extends keyof SettingsDto>(k: K, v: SettingsDto[K]) => setS({ ...s, [k]: v });
   const slots = slotTimesOfDay(s);
+  const toggleKind = (k: "emailOffKinds" | "lineOffKinds", kind: string, on: boolean) =>
+    update(k, on ? s[k].filter((x) => x !== kind) : [...s[k], kind]);
 
   async function save() {
     setBusy(true);
@@ -119,6 +122,70 @@ export function SettingsPage() {
             ))}
           </tbody>
         </table>
+      </Card>
+
+      <Card>
+        <h3 className="mb-1 font-bold">通知のON・OFF</h3>
+        <p className="mb-3 text-xs text-slate-500">
+          チェックを外した通知は送りません。いちばん上の「すべて」を外すと、その方法の通知を全部止めます（種類ごとの設定は残ります）。
+        </p>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+              <th className="py-2 font-normal">通知</th>
+              <th className="py-2 font-normal">宛先</th>
+              <th className="w-20 py-2 text-center font-normal">メール</th>
+              <th className="w-20 py-2 text-center font-normal">LINE</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b border-slate-100 bg-slate-50">
+              <td className="py-2 font-semibold" colSpan={2}>
+                すべて
+              </td>
+              <td className="py-2 text-center">
+                <input type="checkbox" aria-label="メール通知（すべて）" checked={s.emailEnabled} onChange={(e) => update("emailEnabled", e.target.checked)} />
+              </td>
+              <td className="py-2 text-center">
+                <input type="checkbox" aria-label="LINE通知（すべて）" checked={s.lineEnabled} onChange={(e) => update("lineEnabled", e.target.checked)} />
+              </td>
+            </tr>
+            {NOTIFY_KINDS.map((k) => (
+              <tr key={k.key} className="border-b border-slate-100 last:border-0">
+                <td className="py-2">{k.label}</td>
+                <td className="py-2 text-xs text-slate-500">{k.to}</td>
+                <td className="py-2 text-center">
+                  {k.email ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`${k.label}（メール）`}
+                      disabled={!s.emailEnabled}
+                      checked={s.emailEnabled && !s.emailOffKinds.includes(k.key)}
+                      onChange={(e) => toggleKind("emailOffKinds", k.key, e.target.checked)}
+                    />
+                  ) : (
+                    <span className="text-xs text-slate-400">—</span>
+                  )}
+                </td>
+                <td className="py-2 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label={`${k.label}（LINE）`}
+                    disabled={!s.lineEnabled}
+                    checked={s.lineEnabled && !s.lineOffKinds.includes(k.key)}
+                    onChange={(e) => toggleKind("lineOffKinds", k.key, e.target.checked)}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-slate-500">
+          生徒の欠席連絡はメールでは送りません（LINEで知らせる予定）。
+        </p>
+        <Notice kind="info">
+          LINE通知はまだ使えません（LINE連携は後のリリースで作ります）。ここでのLINEの設定は保存され、LINE連携ができたときに使われます。
+        </Notice>
       </Card>
 
       <Card>

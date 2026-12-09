@@ -80,6 +80,14 @@ export interface SettingsDto {
   lessonReminderMinutesBefore: number;
   /** 塾長への通知の宛先（空なら送らない） */
   adminEmail: string;
+  /** メール通知を送るか（全体） */
+  emailEnabled: boolean;
+  /** メールで送らない通知の種類（NOTIFY_KINDS の key） */
+  emailOffKinds: string[];
+  /** LINE通知を送るか（全体。LINE連携は後のリリース。それまでは保存だけ） */
+  lineEnabled: boolean;
+  /** LINEで送らない通知の種類 */
+  lineOffKinds: string[];
 }
 
 export interface AssignmentsDto {

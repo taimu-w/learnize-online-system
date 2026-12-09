@@ -172,6 +172,49 @@ describe("メール: 定時の通知", () => {
   });
 });
 
+describe("通知のON・OFF", () => {
+  it("種類ごとにメールをOFFにすると、その種類だけ記録も送信もしない（確定後の変更は追加・変更・取消をまとめて切り替え）", async () => {
+    const s = (await admin("GET", "/api/admin/settings")).json();
+    expect(s).toMatchObject({ emailEnabled: true, emailOffKinds: [], lineEnabled: false, lineOffKinds: [] });
+    const res = await admin("PUT", "/api/admin/settings", { ...s, emailOffKinds: ["LESSON_CHANGE"] });
+    expect(res.statusCode).toBe(200);
+    await admin("POST", "/api/admin/schedule/confirm", { weekStart: WEEK });
+    expect((await logs()).every((x) => x.kind === "WEEK_CONFIRMED")).toBe(true);
+    await db.notificationLog.deleteMany();
+    expect((await admin("DELETE", `/api/admin/lessons/${ids.l2}`)).statusCode).toBe(200);
+    const patch = { weekStart: WEEK, startAt: at("2026-12-14", "18:00").toISOString(), studentId: ids.s1, subjectId: ids.math, teacherId: ids.t2 };
+    expect((await admin("PATCH", `/api/admin/lessons/${ids.l1}`, patch)).statusCode).toBe(200);
+    expect(await logs()).toHaveLength(0);
+    // ONに戻すと送る
+    await admin("PUT", "/api/admin/settings", { ...s, emailOffKinds: [] });
+    expect((await admin("PATCH", `/api/admin/lessons/${ids.l1}`, { ...patch, teacherId: ids.t1 })).statusCode).toBe(200);
+    expect((await logs()).map((x) => x.kind)).toContain("LESSON_CHANGED");
+  });
+
+  it("メール全体をOFFにすると何も送らない。送信待ちのものも送らずに「SWITCHED_OFF」", async () => {
+    await admin("POST", "/api/admin/schedule/confirm", { weekStart: WEEK });
+    expect(await logs()).toHaveLength(3);
+    const s = (await admin("GET", "/api/admin/settings")).json();
+    await admin("PUT", "/api/admin/settings", { ...s, emailEnabled: false });
+    const mailer = memoryMailer();
+    expect(await deliverPending(db, mailer, clock())).toBe(0);
+    expect(mailer.sent).toHaveLength(0);
+    expect((await logs()).every((x) => x.status === "SWITCHED_OFF")).toBe(true);
+    await db.notificationLog.deleteMany();
+    await db.lesson.updateMany({ data: { status: "CONFIRMED" } });
+    expect(await enqueueReminders(db, new Date("2026-12-14T16:30:00+09:00"))).toBe(0);
+    // 戻すと送る（種類ごとの設定は残る）
+    await admin("PUT", "/api/admin/settings", { ...s, emailEnabled: true, emailOffKinds: ["MORNING_REMINDER", "NO_SUBMISSION_NOTICE"] });
+    await enqueueReminders(db, new Date("2026-12-14T16:31:00+09:00"));
+    expect((await logs()).map((x) => x.kind)).toEqual(["BEFORE_LESSON", "BEFORE_LESSON"]);
+  });
+
+  it("知らない種類は保存できない", async () => {
+    const s = (await admin("GET", "/api/admin/settings")).json();
+    expect((await admin("PUT", "/api/admin/settings", { ...s, lineOffKinds: ["UNKNOWN"] })).statusCode).toBe(400);
+  });
+});
+
 describe("テストメール", () => {
   it("塾長のメールアドレスにすぐ送る。未設定や失敗は理由を返す", async () => {
     const mailer = memoryMailer();

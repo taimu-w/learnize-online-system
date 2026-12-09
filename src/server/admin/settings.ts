@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Db } from "../db.js";
 import type { SettingsDto } from "../../shared/admin-types.js";
+import { NOTIFY_KIND_KEYS } from "../../shared/notification-kinds.js";
 import { parseHHMM, slotTimesOfDay, weekPoint } from "../../shared/time.js";
 
 const hhmm = z.string().refine((s) => parseHHMM(s) !== null, "時刻は HH:mm の形で入力してください");
@@ -29,6 +30,10 @@ export const SettingsSchema = z
     morningReminderTime: hhmm,
     lessonReminderMinutesBefore: z.number().int().min(5).max(180),
     adminEmail: z.union([z.literal(""), z.string().trim().email("塾長のメールアドレスの形が正しくありません")]),
+    emailEnabled: z.boolean(),
+    emailOffKinds: z.array(z.enum(NOTIFY_KIND_KEYS)),
+    lineEnabled: z.boolean(),
+    lineOffKinds: z.array(z.enum(NOTIFY_KIND_KEYS)),
   })
   .superRefine((s, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message });
@@ -61,7 +66,12 @@ export async function getSettings(db: Db): Promise<SettingsDto> {
 }
 
 export async function updateSettings(db: Db, input: SettingsDto): Promise<SettingsDto> {
-  const data = { ...input, lessonWeekdays: [...new Set(input.lessonWeekdays)].sort() };
+  const data = {
+    ...input,
+    lessonWeekdays: [...new Set(input.lessonWeekdays)].sort(),
+    emailOffKinds: [...new Set(input.emailOffKinds)],
+    lineOffKinds: [...new Set(input.lineOffKinds)],
+  };
   await db.appSettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
   return getSettings(db);
 }

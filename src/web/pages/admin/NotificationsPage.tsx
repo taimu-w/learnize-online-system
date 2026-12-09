@@ -20,6 +20,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   PENDING: { label: "送信待ち", cls: "text-sky-700" },
   FAILED: { label: "失敗", cls: "font-semibold text-red-700" },
   NOT_CONFIGURED: { label: "未送信（Gmail未設定）", cls: "text-slate-500" },
+  SWITCHED_OFF: { label: "未送信（メール通知OFF）", cls: "text-slate-500" },
 };
 
 /** 塾長: 通知（メール）の記録 */

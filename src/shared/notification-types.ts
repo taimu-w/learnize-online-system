@@ -7,7 +7,7 @@ export interface NotificationRow {
   body: string;
   createdAt: string;
   sentAt: string | null;
-  status: "PENDING" | "SENT" | "FAILED" | "NOT_CONFIGURED";
+  status: "PENDING" | "SENT" | "FAILED" | "NOT_CONFIGURED" | "SWITCHED_OFF";
   error: string | null;
 }
 

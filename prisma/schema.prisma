@@ -153,6 +153,14 @@ model AppSettings {
   /// 塾長への通知の宛先（空なら送らない。Q10回答: 管理画面で設定）
   adminEmail                  String @default("")
 
+  /// 通知のON・OFF（管理画面で切り替え）。全体のスイッチと、通知の種類ごとのOFFの一覧
+  /// 種類は src/shared/notification-kinds.ts の NOTIFY_KINDS。一覧に無い種類はON（新しい種類は最初からON）
+  emailEnabled  Boolean  @default(true)
+  emailOffKinds String[] @default([])
+  /// LINE通知は後のリリースで作る。それまでは保存だけして、送らない
+  lineEnabled   Boolean  @default(false)
+  lineOffKinds  String[] @default([])
+
   updatedAt DateTime @updatedAt
 }
 
@@ -349,7 +357,7 @@ model NotificationLog {
   body      String    @default("")
   createdAt DateTime  @default(now())
   sentAt    DateTime?
-  /// PENDING（送る前）/ SENT / FAILED（3回失敗）/ NOT_CONFIGURED（Gmail未設定のため送っていない）
+  /// PENDING（送る前）/ SENT / FAILED（3回失敗）/ NOT_CONFIGURED（Gmail未設定のため送っていない）/ SWITCHED_OFF（送る前にメール通知をOFFにした）
   status    String    @default("PENDING")
   attempts  Int       @default(0)
   error     String?

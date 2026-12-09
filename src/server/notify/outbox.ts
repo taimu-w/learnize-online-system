@@ -1,5 +1,6 @@
 import type { Db } from "../db.js";
 import type { Mailer } from "./mailer.js";
+import { emailAllowed } from "../../shared/notification-kinds.js";
 
 export interface OutboxItem {
   kind: string;
@@ -14,9 +15,14 @@ export interface OutboxItem {
 /** 送るまでに何回まで試すか */
 export const MAX_ATTEMPTS = 3;
 
-/** 送る予定として記録する（同じ key がすでにあれば何もしない）。新しく入った数を返す */
+/**
+ * 送る予定として記録する（同じ key がすでにあれば何もしない）。新しく入った数を返す。
+ * 管理画面でメールをOFFにした種類（または全体OFF）は記録もしない。
+ */
 export async function enqueue(db: Db, items: OutboxItem[], now: Date = new Date()): Promise<number> {
-  const rows = items.filter((i) => i.to);
+  if (items.length === 0) return 0;
+  const sw = await db.appSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+  const rows = items.filter((i) => i.to && emailAllowed(sw, i.kind));
   if (rows.length === 0) return 0;
   const r = await db.notificationLog.createMany({
     data: rows.map((i) => ({
@@ -36,11 +42,18 @@ export async function enqueue(db: Db, items: OutboxItem[], now: Date = new Date(
 /**
  * 送る前のものを送る。失敗したら次の機会にもう一度（最大3回）。
  * Gmail が未設定なら送らず「NOT_CONFIGURED」にする（後から設定しても、古い通知はまとめて送らない）。
+ * 送る前に管理画面でメールをOFFにした種類は送らず「SWITCHED_OFF」にする。
  */
 export async function deliverPending(db: Db, mailer: Mailer, now: Date) {
   const pending = await db.notificationLog.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, take: 100 });
+  if (pending.length === 0) return 0;
+  const sw = await db.appSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
   let sent = 0;
   for (const n of pending) {
+    if (!emailAllowed(sw, n.kind)) {
+      await db.notificationLog.update({ where: { id: n.id }, data: { status: "SWITCHED_OFF" } });
+      continue;
+    }
     if (!mailer.configured) {
       await db.notificationLog.update({ where: { id: n.id }, data: { status: "NOT_CONFIGURED" } });
       continue;
