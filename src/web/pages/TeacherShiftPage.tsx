@@ -1,13 +1,14 @@
 /**
  * 講師のシフトの提出の画面（入れる枠と、枠ごとの生徒の指定）
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { formatDateTime, formatWeek } from "../format";
-import { cellClass, SlotGrid } from "../SlotGrid";
+import { cellClass, SlotGrid, timeLeft, useLeaveGuard } from "../SlotGrid";
 import { Button, Card, Notice, SmallButton } from "../ui";
 import type {
+  SlotDto,
   StudentFilterKind,
   TeacherMessageInput,
   TeacherSlotInput,
@@ -22,6 +23,18 @@ const MODES: { mode: Mode; label: string }[] = [
 ];
 const FILTER_LABEL: Record<StudentFilterKind, string> = { ALL: "全員OK", ONLY: "この生徒のみ", EXCEPT: "この生徒以外" };
 
+/** 変更があるかを比べるための形（枠は時刻の順に並べてから比べる） */
+const snapshot = (slots: Map<string, TeacherSlotInput>, messages: TeacherMessageInput[], messageToAdmin: string) =>
+  JSON.stringify({
+    slots: [...slots.values()].sort((a, b) => a.startAt.localeCompare(b.startAt)).map((x) => ({ ...x, studentIds: [...x.studentIds].sort() })),
+    messages,
+    messageToAdmin,
+  });
+
+/** タップしたときの次の状態（空 → 可能 → 希望 → 空） */
+type Cell = "NONE" | "AVAILABLE" | "PREFERRED";
+const nextCell = (c: Cell): Cell => (c === "NONE" ? "AVAILABLE" : c === "AVAILABLE" ? "PREFERRED" : "NONE");
+
 /** 講師のシフト提出（スマホでも使う） */
 export function TeacherShiftPage() {
   const [view, setView] = useState<TeacherSubmissionView | null>(null);
@@ -32,6 +45,10 @@ export function TeacherShiftPage() {
   const [filterTarget, setFilterTarget] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState("");
+  /** マウスでなぞるときに、最初のマスで決めた状態 */
+  const paintTo = useRef<Cell>("AVAILABLE");
+  const filterPanel = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
   const load = useCallback((week?: string) => {
@@ -39,6 +56,7 @@ export function TeacherShiftPage() {
       .submission(week)
       .then((v) => {
         setView(v);
+        setSaved(snapshot(new Map(v.current.slots.map((s) => [s.startAt, s])), v.current.messages, v.current.messageToAdmin));
         setSlots(new Map(v.current.slots.map((s) => [s.startAt, s])));
         setMessages(v.current.messages);
         setMessageToAdmin(v.current.messageToAdmin);
@@ -47,24 +65,80 @@ export function TeacherShiftPage() {
       .catch((e) => setMsg({ text: e.message, err: true }));
   }, []);
   useEffect(() => load(), [load]);
+  const dirty = !!view && view.canEdit && snapshot(slots, messages, messageToAdmin) !== saved;
+  useLeaveGuard(dirty && !busy);
+  // 生徒指定の欄を開いたら、見える所まで動かす（スマホでは表の下に出るため）
+  useEffect(() => {
+    if (filterTarget) filterPanel.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [filterTarget]);
 
   if (!view) return msg ? <Notice kind="error">{msg.text}</Notice> : <p className="text-slate-500">読み込み中…</p>;
   const editable = view.canEdit;
 
+  const cellOf = (m: Map<string, TeacherSlotInput>, startAt: string): Cell => m.get(startAt)?.preference ?? "NONE";
+
+  /** 枠を指定の状態にする（生徒指定は、可能・希望の間は引き継ぐ） */
+  function setCell(m: Map<string, TeacherSlotInput>, startAt: string, to: Cell) {
+    const cur = m.get(startAt);
+    if (to === "NONE") m.delete(startAt);
+    else m.set(startAt, cur ? { ...cur, preference: to } : { startAt, preference: to, studentFilter: "ALL", studentIds: [] });
+  }
+
   function tap(startAt: string) {
     if (!editable) return;
-    const next = new Map(slots);
-    const cur = next.get(startAt);
     if (mode === "FILTER") {
-      if (cur) setFilterTarget(startAt);
+      if (slots.has(startAt)) setFilterTarget(startAt);
       return;
     }
-    // 空 → 可能 → 希望 → 取り消し（空）の順に切り替える。生徒指定は可能・希望の間は引き継ぐ
-    if (!cur) next.set(startAt, { startAt, preference: "AVAILABLE", studentFilter: "ALL", studentIds: [] });
-    else if (cur.preference === "AVAILABLE") next.set(startAt, { ...cur, preference: "PREFERRED" });
-    else {
-      next.delete(startAt);
-      if (filterTarget === startAt) setFilterTarget(null);
+    const next = new Map(slots);
+    const to = nextCell(cellOf(slots, startAt));
+    setCell(next, startAt, to);
+    if (to === "NONE" && filterTarget === startAt) setFilterTarget(null);
+    setSlots(next);
+  }
+
+  /**
+   * 曜日・時刻の見出し: まとめて切り替える。
+   * 空のマスがあれば空のマスを「可能」に → すべて入っていて「可能」があればすべて「希望」に → すべて「希望」なら取り消す
+   */
+  function tapGroup(group: SlotDto[]) {
+    if (!editable || mode === "FILTER") return;
+    const targets = group.map((x) => x.startAt);
+    const cells = targets.map((t) => cellOf(slots, t));
+    const next = new Map(slots);
+    if (cells.includes("NONE")) targets.forEach((t) => cellOf(slots, t) === "NONE" && setCell(next, t, "AVAILABLE"));
+    else if (cells.includes("AVAILABLE")) targets.forEach((t) => setCell(next, t, "PREFERRED"));
+    else targets.forEach((t) => setCell(next, t, "NONE"));
+    if (filterTarget && !next.has(filterTarget)) setFilterTarget(null);
+    setSlots(next);
+  }
+
+  const drag =
+    editable && mode === "TAP"
+      ? {
+          begin: (startAt: string) => {
+            paintTo.current = nextCell(cellOf(slots, startAt));
+            const next = new Map(slots);
+            setCell(next, startAt, paintTo.current);
+            setSlots(next);
+            return true;
+          },
+          over: (startAt: string) =>
+            setSlots((prev) => {
+              const next = new Map(prev);
+              setCell(next, startAt, paintTo.current);
+              return next;
+            }),
+        }
+      : undefined;
+
+  /** 開いている生徒指定を、同じ日（or すべて）の可能・希望の枠にも使う */
+  function copyFilter(from: TeacherSlotInput, sameDay: boolean) {
+    const day = view!.slots.find((x) => x.startAt === from.startAt)?.dateKey;
+    const next = new Map(slots);
+    for (const [k, v] of slots) {
+      if (sameDay && view!.slots.find((x) => x.startAt === k)?.dateKey !== day) continue;
+      next.set(k, { ...v, studentFilter: from.studentFilter, studentIds: [...from.studentIds] });
     }
     setSlots(next);
   }
@@ -76,6 +150,7 @@ export function TeacherShiftPage() {
   }
 
   async function submit() {
+    if (slots.size === 0 && !confirm("入れる枠が1つも選ばれていません。この週は授業に入れない、として提出しますか？")) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -99,7 +174,10 @@ export function TeacherShiftPage() {
           aria-label="提出する週"
           className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
           value={view.weekStart}
-          onChange={(e) => load(e.target.value)}
+          onChange={(e) => {
+            if (dirty && !confirm("提出していない変更があります。別の週に切り替えると、変更は消えます。切り替えますか？")) return;
+            load(e.target.value);
+          }}
         >
           {view.weekOptions.map((w) => (
             <option key={w} value={w}>
@@ -112,6 +190,9 @@ export function TeacherShiftPage() {
       <Card>
         <p className="text-sm">
           締め切り: <strong>{formatDateTime(view.deadline)}</strong>
+          {editable && timeLeft(view.deadline) && (
+            <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{timeLeft(view.deadline)}</span>
+          )}
         </p>
         <p className="mt-1 text-sm">
           {view.submittedAt ? (
@@ -144,12 +225,14 @@ export function TeacherShiftPage() {
               <p className="mb-2 text-xs text-slate-500">
                 {mode === "FILTER"
                   ? "生徒を指定したい枠（可能・希望のマス）をタップしてください。"
-                  : "マスをタップするごとに「可能」→「希望」→ 取り消し と切り替わります。「希望」は生徒には見えません。"}
+                  : "マスをタップするごとに「可能」→「希望」→ 取り消し と切り替わります。曜日・時刻を押すと、その列・行をまとめて切り替えます。PC ではマウスでなぞってもまとめて入れられます。「希望」は生徒には見えません。"}
               </p>
             </>
           )}
           <SlotGrid
             slots={view.slots}
+            onPickGroup={editable && mode === "TAP" ? tapGroup : undefined}
+            drag={drag}
             renderCell={(s) => {
               const cur = slots.get(s.startAt);
               const kind = !cur ? "empty" : cur.preference === "PREFERRED" ? "strong" : "on";
@@ -162,10 +245,15 @@ export function TeacherShiftPage() {
               );
             }}
           />
-          <p className="mt-2 text-xs text-slate-500">可＝可能、希＝希望、●＝生徒指定あり</p>
+          <p className="mt-2 text-xs text-slate-500">
+            可＝可能、希＝希望、●＝生徒指定あり
+            <span className="ml-2 font-semibold text-slate-700">
+              可能 {[...slots.values()].filter((x) => x.preference === "AVAILABLE").length}枠・希望 {[...slots.values()].filter((x) => x.preference === "PREFERRED").length}枠
+            </span>
+          </p>
 
           {target && (
-            <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-sm">
+            <div ref={filterPanel} className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-sm">
               <div className="font-semibold">生徒指定（{formatDateTime(target.startAt)}）</div>
               <div className="flex flex-wrap gap-3">
                 {(Object.keys(FILTER_LABEL) as StudentFilterKind[]).map((f) => (
@@ -193,9 +281,17 @@ export function TeacherShiftPage() {
                   ))}
                 </div>
               )}
-              <SmallButton variant="secondary" onClick={() => setFilterTarget(null)}>
-                閉じる
-              </SmallButton>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <SmallButton variant="secondary" onClick={() => setFilterTarget(null)}>
+                  閉じる
+                </SmallButton>
+                <SmallButton variant="secondary" onClick={() => copyFilter(target, true)}>
+                  この日のほかの枠にも使う
+                </SmallButton>
+                <SmallButton variant="secondary" onClick={() => copyFilter(target, false)}>
+                  すべての枠に使う
+                </SmallButton>
+              </div>
             </div>
           )}
 
@@ -219,7 +315,22 @@ export function TeacherShiftPage() {
                 .sort((a, b) => a.startAt.localeCompare(b.startAt))
                 .map((s) => (
                   <li key={s.startAt}>
-                    {formatDateTime(s.startAt)}: {FILTER_LABEL[s.studentFilter]}（{s.studentIds.map(nameOf).join("、") || "未選択"}）
+                    {editable ? (
+                      <button
+                        type="button"
+                        className="text-left hover:underline"
+                        onClick={() => {
+                          setMode("FILTER");
+                          setFilterTarget(s.startAt);
+                        }}
+                      >
+                        {formatDateTime(s.startAt)}: {FILTER_LABEL[s.studentFilter]}（{s.studentIds.map(nameOf).join("、") || "未選択"}）
+                      </button>
+                    ) : (
+                      <>
+                        {formatDateTime(s.startAt)}: {FILTER_LABEL[s.studentFilter]}（{s.studentIds.map(nameOf).join("、") || "未選択"}）
+                      </>
+                    )}
                   </li>
                 ))}
             </ul>
@@ -290,8 +401,9 @@ export function TeacherShiftPage() {
       {msg && <Notice kind={msg.err ? "error" : "info"}>{msg.text}</Notice>}
       {editable && (
         <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-3 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent px-3 pb-1 pt-4 md:bottom-0 md:pb-4">
-          <Button onClick={submit} disabled={busy} className="shadow-lg">
-            {busy ? "送信中…" : view.submittedAt ? "変更を提出する" : "提出する"}
+          {dirty && view.submittedAt && <p className="mb-1 text-center text-xs font-semibold text-amber-700">まだ提出していない変更があります</p>}
+          <Button onClick={submit} disabled={busy || (!!view.submittedAt && !dirty)} className="shadow-lg">
+            {busy ? "送信中…" : !view.submittedAt ? "提出する" : dirty ? "変更を提出する" : "提出済み（変更はありません）"}
           </Button>
         </div>
       )}

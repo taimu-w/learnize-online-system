@@ -107,6 +107,12 @@ function Editor({ b, lesson, initial }: { b: ScheduleBoard; lesson?: BoardLesson
   const teachers = b.teachers.filter((t) => b.assignments.some((a) => a.studentId === d.studentId && a.subjectId === d.subjectId && a.teacherId === t.id));
   const complete = !!(d.startAt && d.endAt && d.studentId && d.subjectId && d.teacherId);
   const student = b.students.find((s) => s.id === d.studentId);
+  /** 生徒×教科で、今入っている回数（この授業は数えない） */
+  const assigned = (studentId: string, subjectId: string) =>
+    b.lessons.filter((l) => isActive(l) && l.id !== lesson?.id && l.studentId === studentId && l.subjectId === subjectId).length;
+  /** 希望回数に足りない回数の合計 */
+  const missing = (s: (typeof b.students)[number]) =>
+    s.state === "SUBMITTED" ? s.requests.reduce((n, r) => n + Math.max(0, r.count - assigned(s.id, r.subjectId)), 0) : 0;
 
   useEffect(() => {
     setCheck(null);
@@ -170,13 +176,13 @@ function Editor({ b, lesson, initial }: { b: ScheduleBoard; lesson?: BoardLesson
                 {b.students.map((s) => (
                   <option key={s.id} value={s.id}>
                     {L.full(s.id)}
-                    {s.state !== "SUBMITTED" ? `（${STUDENT_STATE_LABEL[s.state]}）` : ""}
+                    {s.state !== "SUBMITTED" ? `（${STUDENT_STATE_LABEL[s.state]}）` : missing(s) > 0 ? `（希望まであと${missing(s)}回）` : ""}
                   </option>
                 ))}
               </select>
               {student?.state === "SUBMITTED" && (
                 <span className="mt-1 block text-xs text-slate-500">
-                  希望回数: {student.requests.map((r) => `${L.full(r.subjectId)} ${r.count}回`).join("、") || "なし"}
+                  希望回数（入っている回数）: {student.requests.map((r) => `${L.full(r.subjectId)} ${r.count}回（${assigned(student.id, r.subjectId)}回）`).join("、") || "なし"}
                 </span>
               )}
             </label>

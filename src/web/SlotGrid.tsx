@@ -1,7 +1,7 @@
 /**
  * 週の枠の表（行 = 時刻、列 = 曜日）。シフト・予定の提出の画面で使う
  */
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { SlotDto } from "../shared/submission-types";
 import { formatDay } from "./format";
 import { sectionTableStyle, slotSections, type SlotSection } from "./slot-sections";
@@ -11,11 +11,77 @@ import { sectionTableStyle, slotSections, type SlotSection } from "./slot-sectio
  * renderCell が返したボタンなどをマスに入れる。
  * 午前と午後の両方に枠がある週（例: 土曜だけ午前も）は、午前・午後で表を分け、
  * それぞれ枠のある曜日の列だけを出す（列の幅は週全体の表とそろえる）。
+ *
+ * まとめて選ぶための手段（どちらも任意）:
+ * - onPickGroup: 曜日・時刻の見出しを押すと、その列・行の枠（同じ午前・午後の表の中）を渡す
+ * - drag: マウスで押したまま動かすと、なぞったマスに同じ操作をする（PC 向け。スマホはスクロールと区別できないのでタップだけ）
  */
-export function SlotGrid({ slots, renderCell }: { slots: SlotDto[]; renderCell: (slot: SlotDto) => ReactNode }) {
+export function SlotGrid({
+  slots,
+  renderCell,
+  onPickGroup,
+  drag,
+}: {
+  slots: SlotDto[];
+  renderCell: (slot: SlotDto) => ReactNode;
+  onPickGroup?: (slots: SlotDto[]) => void;
+  /** begin は最初のマス（false を返すとなぞらない）、over はなぞったマス */
+  drag?: { begin: (startAt: string) => boolean; over: (startAt: string) => void };
+}) {
   const sections = slotSections(slots);
+  const dragging = useRef(false);
+  const last = useRef<string | null>(null);
+  /** マウスで押したときは pointerdown で切り替えたので、そのあとの click は無視する */
+  const swallowClick = useRef(false);
+
+  useEffect(() => {
+    const stop = () => {
+      dragging.current = false;
+      last.current = null;
+      // click は pointerup のすぐ後に来る。グリッドの外で離したときに次の click を無視しないように戻す
+      setTimeout(() => (swallowClick.current = false), 0);
+    };
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    return () => {
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+  }, []);
+
+  const slotOf = (target: EventTarget | null) => {
+    const el = (target as HTMLElement | null)?.closest?.("[data-slot]") as HTMLElement | null;
+    if (!el || el.querySelector("button:disabled")) return null;
+    return el.dataset.slot ?? null;
+  };
+  const headBtn = "w-full rounded-md py-0.5 hover:bg-sky-50 active:bg-sky-100";
+
   return (
-    <div className="space-y-3">
+    <div
+      className="select-none space-y-3"
+      onPointerDown={(e) => {
+        if (!drag || e.pointerType !== "mouse" || e.button !== 0) return;
+        const s = slotOf(e.target);
+        if (!s || !drag.begin(s)) return;
+        e.preventDefault();
+        dragging.current = true;
+        last.current = s;
+        swallowClick.current = true;
+      }}
+      onPointerOver={(e) => {
+        if (!drag || !dragging.current) return;
+        const s = slotOf(e.target);
+        if (!s || s === last.current) return;
+        last.current = s;
+        drag.over(s);
+      }}
+      onClickCapture={(e) => {
+        if (!swallowClick.current) return;
+        swallowClick.current = false;
+        e.stopPropagation();
+        e.preventDefault();
+      }}
+    >
       {sections.map((sec) => (
         <div key={sec.key}>
           {sec.label && <SectionLabel sec={sec} />}
@@ -26,10 +92,22 @@ export function SlotGrid({ slots, renderCell }: { slots: SlotDto[]; renderCell: 
                   <th className="w-11" />
                   {sec.days.map((d) => {
                     const { md, wd } = formatDay(d);
-                    return (
-                      <th key={d} className={`font-semibold ${wd === "土" ? "text-sky-700" : wd === "日" ? "text-rose-700" : "text-slate-600"}`}>
+                    const inner = (
+                      <>
                         <div>{wd}</div>
                         <div className="font-normal text-slate-400">{md}</div>
+                      </>
+                    );
+                    const group = sec.rows.map((r) => sec.at(d, r.time)).filter((x): x is SlotDto => !!x);
+                    return (
+                      <th key={d} className={`font-semibold ${wd === "土" ? "text-sky-700" : wd === "日" ? "text-rose-700" : "text-slate-600"}`}>
+                        {onPickGroup ? (
+                          <button type="button" className={headBtn} aria-label={`${md}（${wd}）をまとめて切り替える`} onClick={() => onPickGroup(group)}>
+                            {inner}
+                          </button>
+                        ) : (
+                          inner
+                        )}
                       </th>
                     );
                   })}
@@ -39,10 +117,27 @@ export function SlotGrid({ slots, renderCell }: { slots: SlotDto[]; renderCell: 
                 {sec.rows.map((r) => [
                   r.gapBefore && <GapRow key={`gap-${r.time}`} cols={sec.days.length + 1} />,
                   <tr key={r.time}>
-                    <td className="pr-1 text-right text-slate-500">{r.time}</td>
+                    <td className="pr-1 text-right text-slate-500">
+                      {onPickGroup ? (
+                        <button
+                          type="button"
+                          className={`${headBtn} text-right`}
+                          aria-label={`${r.time} をまとめて切り替える`}
+                          onClick={() => onPickGroup(sec.days.map((d) => sec.at(d, r.time)).filter((x): x is SlotDto => !!x))}
+                        >
+                          {r.time}
+                        </button>
+                      ) : (
+                        r.time
+                      )}
+                    </td>
                     {sec.days.map((d) => {
                       const slot = sec.at(d, r.time);
-                      return <td key={d}>{slot ? renderCell(slot) : null}</td>;
+                      return (
+                        <td key={d} data-slot={slot?.startAt}>
+                          {slot ? renderCell(slot) : null}
+                        </td>
+                      );
                     })}
                   </tr>,
                 ])}
@@ -86,12 +181,40 @@ export function GapRow({ cols, className = "" }: { cols: number; className?: str
 }
 
 export function cellClass(kind: "empty" | "on" | "strong" | "disabled", extra = "") {
-  const base = "flex h-10 w-full items-center justify-center rounded-md text-xs font-semibold";
+  const base = "flex h-10 w-full items-center justify-center rounded-md text-xs font-semibold transition-colors";
   const color = {
-    empty: "bg-white ring-1 ring-slate-200 text-slate-300",
+    empty: "bg-white ring-1 ring-slate-200 text-slate-300 hover:bg-sky-50",
     on: "bg-sky-500 text-white",
     strong: "bg-emerald-500 text-white",
     disabled: "bg-slate-100 text-slate-300",
   }[kind];
   return `${base} ${color} ${extra}`;
+}
+
+/** 締め切りまでの残り（例: 「あと1日5時間」）。過ぎていれば null */
+export function timeLeft(deadline: string, now = Date.now()): string | null {
+  const ms = Date.parse(deadline) - now;
+  if (ms <= 0) return null;
+  const min = Math.floor(ms / 60000);
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d > 0) return `あと${d}日${h}時間`;
+  if (h > 0) return `あと${h}時間${m}分`;
+  return `あと${m}分`;
+}
+
+/**
+ * 提出していない変更があるあいだ、タブを閉じる・再読み込みする前に確かめる
+ */
+export function useLeaveGuard(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
 }

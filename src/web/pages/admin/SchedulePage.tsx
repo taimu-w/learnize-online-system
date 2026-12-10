@@ -1,14 +1,14 @@
 /**
  * 管理者: 週の予定表（日程調整）。自動調整・授業の追加と変更・確定。部品は schedule/（表 Board、切り替え BoardControls、計算 helpers.ts）
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api";
-import { formatWeek } from "../../format";
+import { formatDateTime, formatWeek } from "../../format";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "../../icons";
 import { Card, Notice, SmallButton, useFlash } from "../../ui";
 import type { BoardLesson, ScheduleBoard } from "../../../shared/schedule-types";
-import { addDays } from "../../../shared/time";
+import { addDays, jstHHMM } from "../../../shared/time";
 import { isActive, makeLabels, STUDENT_STATE_LABEL, WEEK_STATUS_LABEL } from "./schedule/helpers";
 
 import type { Focus, ViewMode } from "./schedule/types";
@@ -28,6 +28,7 @@ export function SchedulePage() {
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState<Focus>(null);
   const [mode, setMode] = useState<ViewMode>("lessons");
+  const boardRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -68,7 +69,13 @@ export function SchedulePage() {
     }
   };
   const confirmAll = async () => {
-    if (!confirm(`${formatWeek(b.weekStart)}を確定しますか？\n\n確定後は講師・生徒の提出の変更が反映されなくなり、管理者だけが授業を変更できます。`)) return;
+    const notes = [
+      warned.length > 0 && `・注意のある授業: ${warned.length}コマ`,
+      unmet.length > 0 && `・1回も取れなかった生徒: ${unmet.length}件`,
+      shortfall.length > 0 && `・希望回数に届かない生徒: ${shortfall.length}件`,
+    ].filter(Boolean);
+    const extra = notes.length ? `\n\nまだ残っている点:\n${notes.join("\n")}` : "";
+    if (!confirm(`${formatWeek(b.weekStart)}を確定しますか？（${activeLessons.length}コマ）${extra}\n\n確定後は講師・生徒の提出の変更が反映されなくなり、管理者だけが授業を変更できます。`)) return;
     setBusy(true);
     try {
       const r = await api.admin.confirmSchedule(b.weekStart);
@@ -89,8 +96,16 @@ export function SchedulePage() {
   };
   const openEdit = (l: BoardLesson) => navigate(`/admin/schedule/lessons/${l.id}?week=${b.weekStart}`);
 
-  const unmet = b.unmet;
-  const shortfall = b.shortfall.filter((s) => s.assigned > 0);
+  /** まだ自動調整も手での追加もしていない週は、「取れなかった」を数えない（まだ組んでいないだけなので） */
+  const notYet = b.status === "OPEN" && activeLessons.length === 0;
+  const unmet = notYet ? [] : b.unmet;
+  const shortfall = notYet ? [] : b.shortfall.filter((s) => s.assigned > 0);
+  const warned = activeLessons.filter((l) => l.warnings.length > 0).sort((x, y) => x.startAt.localeCompare(y.startAt));
+  /** 右の列から生徒を選んだら、表まで動かす */
+  const focusStudent = (id: string) => {
+    setFocus({ kind: "student", id });
+    boardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const excluded = b.students.filter((s) => s.state !== "SUBMITTED");
   const notSubmitted = excluded.filter((s) => s.state === "NOT_SUBMITTED");
   const unusedTeachers = b.teachers.filter((t) => !t.submitted || t.offByAdmin);
@@ -135,30 +150,35 @@ export function SchedulePage() {
       <Notice kind="success">{info}</Notice>
 
       {/* ひと目でわかる数字 */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
         <Stat label="授業" value={`${activeLessons.length}コマ`} sub={`仮 ${activeLessons.filter((l) => l.status === "TENTATIVE").length}・確定 ${activeLessons.filter((l) => l.status === "CONFIRMED").length}`} />
-        <Stat label="1回も取れなかった" value={`${unmet.length}件`} tone={unmet.length ? "red" : undefined} />
-        <Stat label="希望回数に届かない" value={`${shortfall.length}件`} tone={shortfall.length ? "amber" : undefined} />
+        <Stat label="1回も取れなかった" value={notYet ? "—" : `${unmet.length}件`} sub={notYet ? "自動調整のあとに出ます" : undefined} tone={unmet.length ? "red" : undefined} />
+        <Stat label="希望回数に届かない" value={notYet ? "—" : `${shortfall.length}件`} tone={shortfall.length ? "amber" : undefined} />
+        <Stat label="注意のある授業" value={`${warned.length}コマ`} tone={warned.length ? "amber" : undefined} />
         <Stat label="未提出の生徒" value={`${notSubmitted.length}人`} tone={notSubmitted.length ? "amber" : undefined} />
         <Stat label="シフトを使わない講師" value={`${unusedTeachers.length}人`} />
         <Stat label="管理者へのメッセージ" value={`${messages.length}件`} tone={messages.length ? "sky" : undefined} />
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div ref={boardRef} className="scroll-mt-4">
         <Card>
           <BoardControls b={b} L={L} focus={focus} setFocus={setFocus} mode={mode} setMode={setMode} />
           <Board b={b} L={L} focus={focus} mode={mode} onNew={openNew} onEdit={openEdit} />
         </Card>
+        </div>
 
         <div className="grid content-start gap-4 md:grid-cols-3 2xl:grid-cols-1">
           <SideCard title="要確認">
-            {unmet.length === 0 && shortfall.length === 0 ? (
+            {notYet ? (
+              <p className="text-sm text-slate-400">「自動調整する」を押すと、回数が足りない生徒をここに出します</p>
+            ) : unmet.length === 0 && shortfall.length === 0 ? (
               <Empty />
             ) : (
               <ul className="space-y-1 text-sm">
                 {unmet.map((u) => (
                   <li key={u.studentId + u.subjectId}>
-                    <button type="button" className="text-left hover:underline" onClick={() => setFocus({ kind: "student", id: u.studentId })}>
+                    <button type="button" className="text-left hover:underline" onClick={() => focusStudent(u.studentId)}>
                       <span className="mr-1 rounded bg-red-100 px-1 text-xs font-semibold text-red-700">0回</span>
                       {L.full(u.studentId)}（{L.full(u.subjectId)}）
                     </button>
@@ -166,7 +186,7 @@ export function SchedulePage() {
                 ))}
                 {shortfall.map((s) => (
                   <li key={s.studentId + s.subjectId}>
-                    <button type="button" className="text-left hover:underline" onClick={() => setFocus({ kind: "student", id: s.studentId })}>
+                    <button type="button" className="text-left hover:underline" onClick={() => focusStudent(s.studentId)}>
                       <span className="mr-1 rounded bg-amber-100 px-1 text-xs font-semibold text-amber-800">
                         {s.assigned}/{s.requested}
                       </span>
@@ -178,6 +198,23 @@ export function SchedulePage() {
               </ul>
             )}
           </SideCard>
+          {warned.length > 0 && (
+            <SideCard title="注意のある授業">
+              <ul className="space-y-1 text-sm">
+                {warned.map((l) => (
+                  <li key={l.id}>
+                    <button type="button" className="text-left hover:underline" onClick={() => openEdit(l)}>
+                      <span className="text-xs text-slate-500">
+                        {formatDateTime(l.startAt)}〜{jstHHMM(l.endAt)}
+                      </span>{" "}
+                      {L.full(l.studentId)}（{L.full(l.subjectId)}）
+                      <span className="block text-xs text-amber-700">{l.warnings.join("、")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </SideCard>
+          )}
           <SideCard title="自動調整の対象外">
             {excluded.length === 0 && unusedTeachers.length === 0 ? (
               <Empty />
