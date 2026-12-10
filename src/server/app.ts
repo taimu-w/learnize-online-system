@@ -39,6 +39,7 @@ import { notConfiguredMailer, type Mailer } from "./notify/mailer.js";
 import { canAdmin, type Role } from "../shared/roles.js";
 export { canAdmin };
 import { registerErrorHandler } from "./errors.js";
+import { calendarFeedRoutes, myCalendarRoutes } from "./routes/calendar.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -145,7 +146,17 @@ export async function buildApp(opts: AppOptions) {
     hub: null as unknown as Hub,
   };
   ctx.hub = new Hub(ctx.db, ctx.clock, ctx.ice.turnConfigured, opts.log);
-  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
+  const app = Fastify({
+    // カレンダーの購読 URL（秘密の文字列を含む）はログに残さない
+    logger: opts.logger
+      ? {
+          serializers: {
+            req: (req) => ({ method: req.method, url: (req.url ?? "").replace(/^\/api\/calendar\/[^/?]+/, "/api/calendar/***"), host: req.host, remoteAddress: req.ip }),
+          },
+        }
+      : false,
+    trustProxy: true,
+  });
 
   await app.register(cookie);
   // 添付のファイル（1回に1つ。大きさの上限は管理画面の設定で、ルートの中で確かめる。ここは最大20MB）
@@ -178,6 +189,8 @@ export async function buildApp(opts: AppOptions) {
   await app.register(myLineRoutes(ctx), { prefix: "/api/line" });
   await app.register(adminLineRoutes(ctx), { prefix: "/api/admin" });
   await app.register(meRoutes(ctx), { prefix: "/api/me" });
+  await app.register(myCalendarRoutes(ctx), { prefix: "/api/me" });
+  await app.register(calendarFeedRoutes(ctx), { prefix: "/api/calendar" });
   await app.register(reflectionRoutes(ctx), { prefix: "/api" });
   await app.register(questionRoutes(ctx), { prefix: "/api" });
   await app.register(attachmentRoutes(ctx), { prefix: "/api" });

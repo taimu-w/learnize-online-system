@@ -27,6 +27,7 @@ import type { ChatContactsView, ChatGroupInput, ChatRoomsView, ChatRoomView } fr
 import type { AttendanceView } from "../shared/attendance-types";
 import type { AdminLineView, LineCheckView, MyLineView } from "../shared/line-types";
 import type { MyProfile, MyProfileUpdate } from "../shared/profile-types";
+import type { MyCalendarView } from "../shared/calendar-types";
 import type { MyNotifyPrefsView, NotifyPrefs } from "../shared/notify-prefs";
 import type { ReflectionListView, StudentReflectionInput, TeacherReflectionInput } from "../shared/reflection-types";
 import type { AttachmentUsage } from "../shared/attachment-types";
@@ -125,6 +126,9 @@ export const api = {
     cancelEmailChange: () => request<{ ok: true }>("DELETE", "/api/me/email/pending"),
     notifyPrefs: () => request<MyNotifyPrefsView>("GET", "/api/me/notify-prefs"),
     saveNotifyPrefs: (prefs: NotifyPrefs, reset = false) => request<MyNotifyPrefsView>("PUT", "/api/me/notify-prefs", { prefs, reset }),
+    calendar: () => request<MyCalendarView>("GET", "/api/me/calendar"),
+    issueCalendar: () => request<MyCalendarView>("POST", "/api/me/calendar", {}),
+    stopCalendar: () => request<MyCalendarView>("DELETE", "/api/me/calendar"),
   },
   logout: () => request<{ ok: true }>("POST", "/api/auth/logout", {}),
   teacher: {

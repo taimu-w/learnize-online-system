@@ -43,6 +43,7 @@
 | 通知の記録 | `NotificationLog`（`dedupeKey` で二重送信を防ぐ。`channel` は EMAIL / LINE） |
 | 勤怠（リリース2） | `LessonAttendance`（授業ごと: 講師が振り返りで入れた延長から決めた実際の終了時刻、塾長の修正と理由）。勤怠の分は授業の状態から計算 → `08-attendance.md` |
 | LINE 連携（リリース2） | `User.lineUserId`、`LineLinkCode`（6桁、30分） → `09-line.md` |
+| カレンダーの購読 URL | `User.calendarToken`（秘密の文字列。null なら未発行） → `15-calendar.md` |
 | メールアドレスの変更の確認 | `EmailVerification`（1人1件。確認が済むか、やめると消す） |
 | 通知の記録 | `NotificationLog`（`dedupeKey` で二重送信を防ぐ） |
 | チャット | `ChatRoom`、`ChatMember`（既読）、`ChatMessage`。詳細は `docs/spec/11-chat.md` |

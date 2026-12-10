@@ -51,6 +51,8 @@ model User {
   /// LINE の userId（公式アカウントと連携した人だけ。未連携なら null）。連携した人には一部の通知を LINE で送る
   lineUserId   String?   @unique
   lineLinkedAt DateTime?
+  /// カレンダーの購読 URL（iCal）の秘密の文字列。null なら発行していない。発行し直すと前の URL は使えなくなる（docs/spec/15-calendar.md）
+  calendarToken String? @unique
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
