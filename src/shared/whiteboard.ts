@@ -22,6 +22,9 @@ export const WB_MAX_IMAGE_TOTAL = 12_000_000;
 /** 1つのボードの画像の枚数の上限 */
 export const WB_MAX_IMAGES = 60;
 
+/** 文字の大きさの段階（論理座標。「A−」「A＋」で1段ずつ変える） */
+export const WB_TEXT_SIZES = [20, 28, 40, 56, 80, 110, 150] as const;
+
 export const WB_COLORS = ["#0f172a", "#dc2626", "#2563eb", "#16a34a", "#f59e0b", "#9333ea", "#ffffff"] as const;
 
 const id = z.string().min(1).max(40);
@@ -52,6 +55,8 @@ const TextSchema = z.object({
   color,
   /** 文字の大きさ（論理座標） */
   size: z.number().min(10).max(160),
+  /** 太字（無ければふつうの太さ。前からある文字にはこの欄が無い） */
+  bold: z.boolean().optional(),
 });
 
 const ShapeSchema = z.object({

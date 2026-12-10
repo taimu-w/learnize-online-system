@@ -64,10 +64,15 @@ export interface SceneState {
   groups: string[][];
   /** 話している人（自分は "self"） */
   speaking: Set<string>;
-  /** リアクションの吹き出し（人ごと、いつまで出すか） */
+  /** リアクションの絵文字（人ごと、いつまで出すか） */
   bubbles: Map<string, { emoji: string; until: number }>;
   showMap: boolean;
 }
+
+/** リアクションの絵文字を出しておく時間 */
+export const REACTION_MS = 3000;
+/** 絵文字を色つきで描くための字体 */
+const EMOJI_FONT = `"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
 
 /** 見た目が届いていない人（念のため） */
 export const FALLBACK_LOOK = randomLook("guest");
@@ -287,7 +292,7 @@ function drawLineIcon(ctx: CanvasRenderingContext2D, paths: string[], x: number,
   ctx.restore();
 }
 
-/** 名前の札（話している人は音の印）と、その上にひとこと・リアクションの吹き出し */
+/** 名前の札（話している人は音の印）と、その上にひとことの吹き出し・リアクションの絵文字 */
 function drawLabels({ ctx, now }: Frame, labels: Label[], bubbles: SceneState["bubbles"]) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -318,15 +323,12 @@ function drawLabels({ ctx, now }: Frame, labels: Label[], bubbles: SceneState["b
     ctx.fillText(name, cx, ny + 0.5);
     icons.forEach((paths, i) => drawLineIcon(ctx, paths, cx + nw + 4 + i * (ICON_PX + 2), ny - ICON_PX / 2));
     ctx.textAlign = "center";
-    const bubble = bubbles.get(p.id);
-    const live = bubble && bubble.until > now;
-    const text = live ? bubble.emoji : p.status;
-    if (text) {
-      // リアクションは出始めに少し大きくなる
-      const pop = live ? Math.min(1, (3000 - (bubble.until - now)) / 150) : 1;
-      ctx.font = live ? `bold ${Math.round(15 * pop)}px sans-serif` : "12px sans-serif";
-      const bw = Math.min(200, ctx.measureText(text).width) + 16;
-      const bh = live ? 28 : 24;
+    // ひとこと（白い吹き出し）
+    let top = ny - 9;
+    if (p.status) {
+      ctx.font = "12px sans-serif";
+      const bw = Math.min(200, ctx.measureText(p.status).width) + 16;
+      const bh = 24;
       const by = ny - 14 - bh;
       ctx.fillStyle = "#ffffff";
       roundRect(ctx, l.x - bw / 2, by, bw, bh, 10);
@@ -341,7 +343,21 @@ function drawLabels({ ctx, now }: Frame, labels: Label[], bubbles: SceneState["b
       roundRect(ctx, l.x - bw / 2, by, bw, bh, 10);
       ctx.stroke();
       ctx.fillStyle = "#2d2438";
-      ctx.fillText(text, l.x, by + bh / 2 + 1, 190);
+      ctx.fillText(p.status, l.x, by + bh / 2 + 1, 190);
+      top = by;
+    }
+    // リアクションの絵文字（ぽんと大きくなって出て、少しずつ上へ浮かび、最後に薄くなる）
+    const bubble = bubbles.get(p.id);
+    if (bubble && bubble.until > now) {
+      const age = REACTION_MS - (bubble.until - now);
+      const pop = Math.min(1, age / 180);
+      const grow = pop < 1 ? 0.6 + pop * 0.6 : 1.2 - Math.min(0.2, (age - 180) / 600);
+      const rise = (age / REACTION_MS) * 18;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, (bubble.until - now) / 500));
+      ctx.font = `${Math.round(30 * grow)}px ${EMOJI_FONT}`;
+      ctx.fillText(bubble.emoji, l.x, top - 20 - rise);
+      ctx.restore();
     }
   }
   ctx.textAlign = "start";

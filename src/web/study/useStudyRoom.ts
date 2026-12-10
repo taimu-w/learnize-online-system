@@ -9,12 +9,10 @@ import { RealtimeSocket, type SocketStatus } from "../rtc/socket";
 import { getLocalMedia, PeerMesh, startRelayReporter, type RemoteMedia } from "../rtc/mesh";
 import type { StudySpaceView } from "../../shared/room-types";
 import type { PeerInfo, ServerMsg } from "../../shared/realtime-types";
-import type { Avatar, SelfPos } from "./scene";
+import { REACTION_MS, type Avatar, type SelfPos } from "./scene";
 
 /** ICE サーバーを取れなかったとき（STUN だけ） */
 const FALLBACK_ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }], turn: false };
-/** リアクションを出しておく時間 */
-const BUBBLE_MS = 3000;
 
 export function useStudyRoom(view: StudySpaceView, initialMic: boolean, onEnd: (reason: string) => void) {
   const socketRef = useRef<RealtimeSocket | null>(null);
@@ -102,7 +100,7 @@ export function useStudyRoom(view: StudySpaceView, initialMic: boolean, onEnd: (
           void meshRef.current?.handleSignal(m.from, m.data);
           return;
         case "react":
-          bubbles.current.set(m.from, { emoji: m.emoji, until: Date.now() + BUBBLE_MS });
+          bubbles.current.set(m.from, { emoji: m.emoji, until: Date.now() + REACTION_MS });
           return;
         case "closed":
           onEnd(m.reason);

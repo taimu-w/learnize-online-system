@@ -107,6 +107,16 @@ describe("ホワイトボード", () => {
     expect(applyWbOp(b, { op: "remove", ids: ["a"] })!.items.map((i) => i.id)).toEqual(["b"]);
     expect(applyWbOp(b, { op: "clear", page: 1 })!.items.map((i) => i.id)).toEqual(["a"]);
   });
+  it("文字は色・大きさ・太字を持てる（太字の欄が無い前の文字も受け付ける）", () => {
+    const text = { id: "t1", page: 0, kind: "text" as const, x: 10, y: 10, text: "見出し", color: "#dc2626", size: 80 };
+    expect(WbOpSchema.safeParse({ op: "add", item: text }).success).toBe(true);
+    const bold = WbOpSchema.parse({ op: "update", item: { ...text, size: 110, bold: true } });
+    let b = applyWbOp(emptyBoard(), { op: "add", item: text })!;
+    b = applyWbOp(b, bold)!;
+    expect(b.items[0]).toMatchObject({ kind: "text", size: 110, bold: true, color: "#dc2626" });
+    expect(WbOpSchema.safeParse({ op: "add", item: { ...text, bold: "yes" } }).success).toBe(false);
+    expect(WbOpSchema.safeParse({ op: "add", item: { ...text, size: 400 } }).success).toBe(false);
+  });
   it("消しゴムが線に触れるか", () => {
     expect(hitItem(stroke("a"), 50, 5, 4)).toBe(true);
     expect(hitItem(stroke("a"), 50, 30, 4)).toBe(false);

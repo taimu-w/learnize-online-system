@@ -337,7 +337,7 @@ export function RoomCall({ channel, role, initial, onEnd }: { channel: ChannelKe
         >
           <ChatIcon />
         </ControlButton>
-        <ReactionPicker emojis={LESSON_REACTIONS} onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
+        <ReactionPicker options={LESSON_REACTIONS} onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
         <ControlButton danger onClick={leave} label="退室">
           <DoorIcon />
         </ControlButton>

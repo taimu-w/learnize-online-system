@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { MathText } from "../MathText";
 import { drawItem, moveItem, newId } from "./whiteboard-draw";
 import { imageFiles, imageToDataUrl } from "./whiteboard-image";
-import { hitItem, WB_COLORS, WB_HEIGHT, WB_MAX_POINTS, WB_MAX_TEXT, WB_WIDTH, type WbBoard, type WbImage, type WbItem, type WbOp, type WbText } from "../../shared/whiteboard";
+import { hitItem, WB_COLORS, WB_TEXT_SIZES, WB_HEIGHT, WB_MAX_POINTS, WB_MAX_TEXT, WB_WIDTH, type WbBoard, type WbImage, type WbItem, type WbOp, type WbText } from "../../shared/whiteboard";
 import { ArrowIcon, EllipseIcon, EraserIcon, ExpandIcon, HighlighterIcon, ImageIcon, LineIcon, MoveIcon, PenIcon, RectIcon, TextIcon, TrashIcon, UndoIcon } from "../icons";
 
 export type WbTool = "pen" | "marker" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "move";
@@ -32,15 +32,26 @@ const HANDLE_PX = 12;
 const MIN_IMAGE = 40;
 
 /** 文字の入力欄。sid は入力欄ごとの番号（古い入力欄から外れたときに、新しい入力欄を閉じないため） */
-type Editor = { sid: number; x: number; y: number; text: string; editing?: WbText };
+type Editor = { sid: number; x: number; y: number; text: string; style: TextStyle; editing?: WbText };
+/** 文字の色・大きさ・太さ */
+type TextStyle = { color: string; size: number; bold: boolean };
+
+/** 白い紙に白い文字は見えないので、文字の色が白なら黒にする */
+const textColorOf = (c: string) => (c === "#ffffff" ? WB_COLORS[0] : c);
+/** 大きさを1段上げ下げする（段階に無い大きさなら近い段から） */
+function stepSize(size: number, dir: 1 | -1): number {
+  const sizes: number[] = [...WB_TEXT_SIZES];
+  if (dir > 0) return sizes.find((v) => v > size) ?? sizes[sizes.length - 1];
+  return [...sizes].reverse().find((v) => v < size) ?? sizes[0];
+}
 let editorSeq = 0;
 
 /** 文字の幅を測る（入力欄をその場の大きさにするため） */
 let measureCtx: CanvasRenderingContext2D | null = null;
-function textWidthPx(text: string, fontPx: number): number {
+function textWidthPx(text: string, fontPx: number, bold = false): number {
   measureCtx ??= document.createElement("canvas").getContext("2d");
   if (!measureCtx) return text.length * fontPx;
-  measureCtx.font = `${fontPx}px system-ui, sans-serif`;
+  measureCtx.font = `${bold ? "bold " : ""}${fontPx}px system-ui, sans-serif`;
   return Math.max(...text.split("\n").map((l) => measureCtx!.measureText(l).width));
 }
 
@@ -84,6 +95,7 @@ export function Whiteboard({
   const [color, setColor] = useState<string>(WB_COLORS[0]);
   const [width, setWidth] = useState(4);
   const [textSize, setTextSize] = useState(40);
+  const [textBold, setTextBold] = useState(false);
   const [grid, setGrid] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [draft, setDraft] = useState<WbItem | null>(null);
@@ -199,8 +211,8 @@ export function Whiteboard({
   const openEditorAt = (x: number, y: number) => {
     const hit = hitTop(x, y, 4);
     const sid = ++editorSeq;
-    if (hit?.kind === "text") setEditor({ sid, x: hit.x, y: hit.y, text: hit.text, editing: hit });
-    else setEditor({ sid, x, y, text: "" });
+    if (hit?.kind === "text") setEditor({ sid, x: hit.x, y: hit.y, text: hit.text, style: { color: hit.color, size: hit.size, bold: hit.bold ?? false }, editing: hit });
+    else setEditor({ sid, x, y, text: "", style: { color: textColorOf(color), size: textSize, bold: textBold } });
   };
 
   /** 画像のつまみ（右下）を押したか */
@@ -336,14 +348,16 @@ export function Whiteboard({
     if (!editor) return;
     editorRef.current = null;
     const text = editor.text.trim();
+    const { color: tc, size: ts, bold } = editor.style;
     if (editor.editing) {
-      if (!text) push({ op: "remove", ids: [editor.editing.id] }, { op: "add", item: editor.editing }, "文字を消す");
-      else if (text !== editor.editing.text) {
-        const item: WbItem = { ...editor.editing, text };
-        push({ op: "update", item }, { op: "update", item: editor.editing }, "文字を直す");
+      const e = editor.editing;
+      if (!text) push({ op: "remove", ids: [e.id] }, { op: "add", item: e }, "文字を消す");
+      else if (text !== e.text || tc !== e.color || ts !== e.size || bold !== (e.bold ?? false)) {
+        const item: WbItem = { ...e, text, color: tc, size: ts, bold };
+        push({ op: "update", item }, { op: "update", item: e }, "文字を直す");
       }
     } else if (text) {
-      const item: WbItem = { id: newId(selfId), page, kind: "text", x: editor.x, y: editor.y, text, color: color === "#ffffff" ? WB_COLORS[0] : color, size: textSize };
+      const item: WbItem = { id: newId(selfId), page, kind: "text", x: editor.x, y: editor.y, text, color: tc, size: ts, bold };
       push({ op: "add", item }, { op: "remove", ids: [item.id] }, "文字");
     }
     setEditor(null);
@@ -424,7 +438,7 @@ export function Whiteboard({
       if (!text) return;
       e.preventDefault();
       const at = lastPoint.current ?? { x: 80, y: 80 };
-      const item: WbItem = { id: newId(selfId), page, kind: "text", x: at.x, y: at.y, text: text.slice(0, WB_MAX_TEXT), color: color === "#ffffff" ? WB_COLORS[0] : color, size: textSize };
+      const item: WbItem = { id: newId(selfId), page, kind: "text", x: at.x, y: at.y, text: text.slice(0, WB_MAX_TEXT), color: textColorOf(color), size: textSize, bold: textBold };
       push({ op: "add", item }, { op: "remove", ids: [item.id] }, "文字");
     };
     window.addEventListener("paste", onPaste);
@@ -450,28 +464,79 @@ export function Whiteboard({
   const cursor = tool === "move" ? "grab" : tool === "text" ? "text" : tool === "eraser" ? "cell" : "crosshair";
   // 狭い画面（スマホ）は、色と太さをボタン1つにまとめる
   const compact = size.w < 640;
+  // 文字の道具では、色・大きさ・太さを入力中の文字にもすぐ当てる（打っている途中・書き直している文字も変わる）
+  const textStyle: TextStyle = editor?.style ?? { color: textColorOf(color), size: textSize, bold: textBold };
+  const setTextStyle = (patch: Partial<TextStyle>) => {
+    if (patch.size !== undefined) setTextSize(patch.size);
+    if (patch.bold !== undefined) setTextBold(patch.bold);
+    const cur = editorRef.current;
+    if (cur) setEditor({ ...cur, style: { ...cur.style, ...patch } });
+  };
+  const textMode = tool === "text" || !!editor;
+  // ボタンを押しても文字の入力欄からフォーカスを外さない（外れると、入力中の文字がそこで置かれてしまうため）
+  const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault();
   const palette = (
     <>
         <span className="mx-1 h-6 w-px bg-slate-200" />
-        {WB_COLORS.map((c) => (
-          <button
-            key={c}
-            type="button"
-            aria-label={`色 ${c}`}
-            aria-pressed={color === c}
-            onClick={() => setColor(c)}
-            className={`h-6 w-6 rounded-full ring-offset-1 ${color === c ? "ring-2 ring-sky-500" : "ring-1 ring-slate-300"}`}
-            style={{ background: c }}
-          />
-        ))}
+        {/* 文字には白を出さない（白い紙では見えないため） */}
+        {WB_COLORS.filter((c) => !textMode || c !== "#ffffff").map((c) => {
+          const on = textMode ? textStyle.color === c : color === c;
+          return (
+            <button
+              key={c}
+              type="button"
+              aria-label={`色 ${c}`}
+              aria-pressed={on}
+              onMouseDown={keepFocus}
+              onClick={() => {
+                setColor(c);
+                if (textMode) setTextStyle({ color: textColorOf(c) });
+              }}
+              className={`h-6 w-6 rounded-full ring-offset-1 ${on ? "ring-2 ring-sky-500" : "ring-1 ring-slate-300"}`}
+              style={{ background: c }}
+            />
+          );
+        })}
         <span className="mx-1 h-6 w-px bg-slate-200" />
-        {tool === "text" ? (
-          <select value={textSize} onChange={(e) => setTextSize(Number(e.target.value))} className="h-8 rounded-lg border border-slate-300 px-1 text-xs" aria-label="文字の大きさ">
-            <option value={28}>小</option>
-            <option value={40}>中</option>
-            <option value={60}>大</option>
-            <option value={90}>特大</option>
-          </select>
+        {textMode ? (
+          <>
+            <button
+              type="button"
+              title="文字を小さく"
+              aria-label="文字を小さく"
+              onMouseDown={keepFocus}
+              onClick={() => setTextStyle({ size: stepSize(textStyle.size, -1) })}
+              aria-disabled={textStyle.size <= WB_TEXT_SIZES[0]}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 aria-disabled:opacity-40"
+            >
+              A−
+            </button>
+            <span className="w-7 text-center text-xs tabular-nums text-slate-600" title="文字の大きさ">
+              {textStyle.size}
+            </span>
+            <button
+              type="button"
+              title="文字を大きく"
+              aria-label="文字を大きく"
+              onMouseDown={keepFocus}
+              onClick={() => setTextStyle({ size: stepSize(textStyle.size, 1) })}
+              aria-disabled={textStyle.size >= WB_TEXT_SIZES[WB_TEXT_SIZES.length - 1]}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-base font-semibold text-slate-700 hover:bg-slate-100 aria-disabled:opacity-40"
+            >
+              A＋
+            </button>
+            <button
+              type="button"
+              title="太字"
+              aria-label="太字"
+              aria-pressed={textStyle.bold}
+              onMouseDown={keepFocus}
+              onClick={() => setTextStyle({ bold: !textStyle.bold })}
+              className={`flex h-8 w-8 items-center justify-center rounded-lg text-base font-black ${textStyle.bold ? "bg-slate-700 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+            >
+              B
+            </button>
+          </>
         ) : (
           WIDTHS.map((w) => (
             <button
@@ -535,6 +600,7 @@ export function Whiteboard({
             <button
               type="button"
               aria-label="色と太さ"
+              onMouseDown={keepFocus}
               onClick={() => setPaletteOpen(!paletteOpen)}
               className="flex h-8 items-center gap-1 rounded-lg px-1.5 hover:bg-slate-100"
             >
@@ -651,14 +717,14 @@ export function Whiteboard({
                   else textRefs.current.delete(it.id);
                 }}
                 className="pointer-events-none absolute max-w-[90%] select-none leading-snug"
-                style={{ left: it.x * scale, top: it.y * scale, fontSize: it.size * scale, color: it.color }}
+                style={{ left: it.x * scale, top: it.y * scale, fontSize: it.size * scale, color: it.color, fontWeight: it.bold ? 700 : undefined }}
               >
                 <MathText text={it.text} />
               </div>
             ) : null,
           )}
           {draft?.kind === "text" && (
-            <div className="pointer-events-none absolute opacity-70" style={{ left: draft.x * scale, top: draft.y * scale, fontSize: draft.size * scale, color: draft.color }}>
+            <div className="pointer-events-none absolute opacity-70" style={{ left: draft.x * scale, top: draft.y * scale, fontSize: draft.size * scale, color: draft.color, fontWeight: draft.bold ? 700 : undefined }}>
               <MathText text={draft.text} />
             </div>
           )}
@@ -713,9 +779,10 @@ export function Whiteboard({
                 placeholder="ここに入力（数式は $x^2$）"
                 className="block select-text resize-none overflow-hidden rounded border border-dashed border-sky-400 bg-white/70 p-0 leading-snug outline-none placeholder:text-slate-400"
                 style={{
-                  fontSize: (editor.editing?.size ?? textSize) * scale,
-                  color: editor.editing?.color ?? (color === "#ffffff" ? WB_COLORS[0] : color),
-                  width: Math.min(Math.max(120, size.w - editor.x * scale - 4), Math.max(160, textWidthPx(editor.text, (editor.editing?.size ?? textSize) * scale) + 24)),
+                  fontSize: editor.style.size * scale,
+                  color: editor.style.color,
+                  fontWeight: editor.style.bold ? 700 : undefined,
+                  width: Math.min(Math.max(120, size.w - editor.x * scale - 4), Math.max(160, textWidthPx(editor.text, editor.style.size * scale, editor.style.bold) + 24)),
                 }}
               />
               {editor.text.includes("$") && (

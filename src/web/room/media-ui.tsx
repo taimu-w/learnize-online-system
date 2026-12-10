@@ -216,13 +216,29 @@ export function DevicePicker({ kind, value, refreshKey, onChange, light = false 
   );
 }
 
-/** ルームで使うリアクション（絵文字は使わず、短いことば） */
-export const LESSON_REACTIONS = ["いいね", "拍手", "質問です", "わかった", "なるほど", "もう一度"];
-/** 自習室で使うリアクション */
-export const STUDY_REACTIONS = ["こんにちは", "いいね", "休憩中", "がんばろう", "ありがとう", "おつかれ"];
+/** リアクションの1つ（value を送り、label を押すボタンの説明に出す） */
+export interface ReactionOption {
+  value: string;
+  label: string;
+}
 
-/** リアクションのボタン。押すとことばの一覧が上に開き、選ぶと閉じる */
-export function ReactionPicker({ emojis, onPick }: { emojis: string[]; onPick: (emoji: string) => void }) {
+/** ルームで使うリアクション（絵文字は使わず、短いことば。2026-12-09 ユーザーの指示） */
+export const LESSON_REACTIONS: ReactionOption[] = ["いいね", "拍手", "質問です", "わかった", "なるほど", "もう一度"].map((w) => ({ value: w, label: w }));
+/** 自習室（アバターの空間）で使うリアクション。頭の上に絵文字で出す（2026-12-10 ユーザーの指示） */
+export const STUDY_REACTIONS: ReactionOption[] = [
+  { value: "👋", label: "こんにちは" },
+  { value: "👍", label: "いいね" },
+  { value: "👏", label: "拍手" },
+  { value: "😊", label: "にっこり" },
+  { value: "🎉", label: "やった" },
+  { value: "💪", label: "がんばろう" },
+  { value: "🙏", label: "ありがとう" },
+  { value: "☕", label: "休憩中" },
+  { value: "💡", label: "ひらめいた" },
+];
+
+/** リアクションのボタン。押すと一覧が上に開き、選ぶと閉じる。emoji なら絵文字を大きく並べる */
+export function ReactionPicker({ options, emoji = false, onPick }: { options: ReactionOption[]; emoji?: boolean; onPick: (value: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative">
@@ -230,18 +246,33 @@ export function ReactionPicker({ emojis, onPick }: { emojis: string[]; onPick: (
         <SmileIcon />
       </ControlButton>
       {open && (
-        <div className="absolute bottom-full left-1/2 z-20 mb-2 grid w-max -translate-x-1/2 grid-cols-2 gap-1 rounded-xl bg-slate-800 p-1.5 shadow-lg ring-1 ring-slate-700 sm:grid-cols-3">
-          {emojis.map((e) => (
+        <div
+          className={`absolute bottom-full left-1/2 z-20 mb-2 grid w-max -translate-x-1/2 gap-1 rounded-xl bg-slate-800 p-1.5 shadow-lg ring-1 ring-slate-700 ${emoji ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-3"}`}
+        >
+          {options.map((o) => (
             <button
-              key={e}
+              key={o.value}
               type="button"
-              className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+              title={o.label}
+              aria-label={o.label}
+              className={
+                emoji
+                  ? "flex flex-col items-center rounded-lg px-2 py-1 text-white hover:bg-slate-700"
+                  : "whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+              }
               onClick={() => {
-                onPick(e);
+                onPick(o.value);
                 setOpen(false);
               }}
             >
-              {e}
+              {emoji ? (
+                <>
+                  <span className="text-2xl leading-tight">{o.value}</span>
+                  <span className="text-[10px] text-slate-300">{o.label}</span>
+                </>
+              ) : (
+                o.label
+              )}
             </button>
           ))}
         </div>

@@ -217,7 +217,7 @@ export function StudySpace({ view, initialMic, onEnd }: { view: StudySpaceView; 
         <ControlButton on={!quiet} onClick={() => setQuiet(!quiet)} label={quiet ? "話さない" : "話せる"}>
           {quiet ? <QuietIcon /> : <ChatIcon />}
         </ControlButton>
-        <ReactionPicker emojis={STUDY_REACTIONS} onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
+        <ReactionPicker options={STUDY_REACTIONS} emoji onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
         <ControlButton
           on={panel}
           onClick={() => {
