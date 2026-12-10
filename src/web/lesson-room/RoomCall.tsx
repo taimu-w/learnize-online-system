@@ -306,10 +306,11 @@ export function RoomCall({ channel, role, initial, onEnd }: { channel: ChannelKe
       </div>
 
       {/* リアクション */}
-      <div className="pointer-events-none fixed bottom-24 left-4 z-30 flex flex-col gap-1">
+      <div className="pointer-events-none fixed bottom-24 left-4 z-30 flex flex-col items-start gap-1">
         {reactions.map((r) => (
-          <span key={r.id} className="animate-bounce rounded-full bg-slate-800/90 px-3 py-1 text-sm">
-            <span className="font-bold">{r.emoji}</span> <span className="text-slate-300">{r.name}</span>
+          <span key={r.id} className="reaction-float flex items-center gap-2 rounded-full bg-slate-800/90 py-1 pl-2 pr-3">
+            <span className="text-3xl leading-none">{r.emoji}</span>
+            <span className="text-sm text-slate-200">{r.name}</span>
           </span>
         ))}
       </div>
@@ -337,7 +338,7 @@ export function RoomCall({ channel, role, initial, onEnd }: { channel: ChannelKe
         >
           <ChatIcon />
         </ControlButton>
-        <ReactionPicker options={LESSON_REACTIONS} onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
+        <ReactionPicker options={LESSON_REACTIONS} emoji onPick={(e) => socketRef.current?.send({ t: "react", emoji: e })} />
         <ControlButton danger onClick={leave} label="退室">
           <DoorIcon />
         </ControlButton>

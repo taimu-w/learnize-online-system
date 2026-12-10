@@ -222,8 +222,18 @@ export interface ReactionOption {
   label: string;
 }
 
-/** ルームで使うリアクション（絵文字は使わず、短いことば。2026-12-09 ユーザーの指示） */
-export const LESSON_REACTIONS: ReactionOption[] = ["いいね", "拍手", "質問です", "わかった", "なるほど", "もう一度"].map((w) => ({ value: w, label: w }));
+/** リフレクションのルーム・会議室で使うリアクション（絵文字。2026-12-10 ユーザーの指示） */
+export const LESSON_REACTIONS: ReactionOption[] = [
+  { value: "👍", label: "いいね" },
+  { value: "👏", label: "拍手" },
+  { value: "🙋", label: "質問です" },
+  { value: "🙆", label: "わかった" },
+  { value: "💡", label: "なるほど" },
+  { value: "🔁", label: "もう一度" },
+  { value: "😊", label: "にっこり" },
+  { value: "🙏", label: "ありがとう" },
+  { value: "🎉", label: "やった" },
+];
 /** 自習室（アバターの空間）で使うリアクション。頭の上に絵文字で出す（2026-12-10 ユーザーの指示） */
 export const STUDY_REACTIONS: ReactionOption[] = [
   { value: "👋", label: "こんにちは" },
