@@ -102,3 +102,7 @@ export const EllipseIcon = (p: P) => <Icon {...p} paths={["M20 12a8 8 0 1 1-16 0
 export const TextIcon = (p: P) => <Icon {...p} paths={["M5 7V4h14v3", "M12 4v16", "M9 20h6"]} />;
 /** 選択・移動 */
 export const MoveIcon = (p: P) => <Icon {...p} paths={["M12 3v18", "M3 12h18", "M9 6l3-3 3 3", "M9 18l3 3 3-3", "M6 9l-3 3 3 3", "M18 9l3 3-3 3"]} />;
+/** 自分の場所へ（照準） */
+export const LocateIcon = (p: P) => <Icon {...p} paths={["M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M12 2v3", "M12 19v3", "M2 12h3", "M19 12h3"]} />;
+/** スピーカー（音を鳴らす） */
+export const SpeakerIcon = (p: P) => <Icon {...p} paths={["M4 9h4l5-4v14l-5-4H4z", "M16.5 8.5a5 5 0 0 1 0 7", "M19 6a8.5 8.5 0 0 1 0 12"]} />;

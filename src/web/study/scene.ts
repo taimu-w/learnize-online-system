@@ -1,15 +1,16 @@
 /**
  * 自習室の地図を canvas に描く（毎フレーム呼ぶ）。React に依存しない。
- * 描く順番: 背景 → ルームの扉 → 部屋の名前 → 話せる範囲・会話のグループ → 家具と人（奥から） → 名前・ひとこと → 小さな地図
+ * 見る場所（カメラ）は呼ぶ側が決める（自分を追いかける・スクロールやクリックで動かす）。
+ * 描く順番: 背景 → ルームの扉・会議室の扉 → 部屋の名前 → 話せる範囲・会話のグループ → 家具と人（奥から） → 名前・ひとこと → 小さな地図
  */
-import type { StudySpaceView } from "../../shared/room-types";
+import type { MeetingSummary, StudySpaceView } from "../../shared/room-types";
 import type { PeerInfo } from "../../shared/realtime-types";
-import { DOOR_SLOTS, DOOR_WALL_ROW, MAP_HEIGHT, MAP_WIDTH, seatAt, TALK_RADIUS, TILE, ZONES, type Dir } from "../../shared/study-map";
+import { DOOR_SLOTS, DOOR_WALL_ROW, MAP_HEIGHT, MAP_WIDTH, MEETING_DOOR_SLOTS, MEETING_WALL_ROW, meetingDoorRect, meetingRoomLabel, seatAt, TALK_RADIUS, TILE, ZONES, type Dir } from "../../shared/study-map";
 import { randomLook } from "../../shared/avatar-look";
 import { ROLE_LABEL } from "../../shared/roles";
 import { MIC_OFF_PATHS, QUIET_PATHS } from "../icons";
 import { ANCHOR_X, ANCHOR_Y, avatarSprite, SPRITE_H, SPRITE_W, walkPose } from "../room/pixel-avatar";
-import { ART, backgrounds, doorSprite, furnitureProps } from "../room/pixel-world";
+import { ART, backgrounds, doorSprite, furnitureProps, meetingDoorSprite } from "../room/pixel-world";
 
 /** 地図の上の人（ほかの人の位置は、届いた位置へなめらかに近づける） */
 export interface Avatar {
@@ -49,6 +50,9 @@ export interface SceneView {
   /** 地図の左上が画面のどこにあるか */
   ox: number;
   oy: number;
+  /** 実際に見ている場所のまんなか（地図の座標。地図の外を見せないように直した後） */
+  cx: number;
+  cy: number;
   /** 小さな地図の場所（出していなければ null） */
   mini: null | { x: number; y: number; w: number; h: number };
 }
@@ -57,6 +61,8 @@ export interface SceneView {
 export interface SceneState {
   /** 拡大の倍率 */
   zoom: number;
+  /** 見る場所のまんなか（地図の座標） */
+  cam: { x: number; y: number };
   self: SelfPos;
   selfId: string;
   avatars: Map<string, Avatar>;
@@ -67,6 +73,8 @@ export interface SceneState {
   /** リアクションの絵文字（人ごと、いつまで出すか） */
   bubbles: Map<string, { emoji: string; until: number }>;
   showMap: boolean;
+  /** 会議室（地図の扉ごと。使われていない会議室は無い） */
+  meetings: MeetingSummary[];
 }
 
 /** リアクションの絵文字を出しておく時間 */
@@ -102,7 +110,7 @@ interface Frame {
 
 /**
  * canvas の大きさを w × h（CSS の px）に合わせて、地図を描く。
- * カメラは自分を追いかける（地図の外は見せない）
+ * s.cam を画面のまんなかにする（地図の外は見せない）
  */
 export function drawStudyScene(c: HTMLCanvasElement, w: number, h: number, s: SceneState): SceneView | null {
   const dpr = window.devicePixelRatio || 1;
@@ -113,8 +121,7 @@ export function drawStudyScene(c: HTMLCanvasElement, w: number, h: number, s: Sc
   const ctx = c.getContext("2d");
   if (!ctx) return null;
   const k = s.zoom;
-  const camX = MAP_WIDTH * k <= w ? MAP_WIDTH / 2 : Math.min(MAP_WIDTH - w / 2 / k, Math.max(w / 2 / k, s.self.x));
-  const camY = MAP_HEIGHT * k <= h ? MAP_HEIGHT / 2 : Math.min(MAP_HEIGHT - h / 2 / k, Math.max(h / 2 / k, s.self.y - 24));
+  const { x: camX, y: camY } = clampCam(s.cam.x, s.cam.y, w, h, k);
   const ox = Math.round(w / 2 - camX * k);
   const oy = Math.round(h / 2 - camY * k);
   const f: Frame = { ctx, w, h, k, ox, oy, dot: ART * k, now: Date.now(), sx: (x) => ox + x * k, sy: (y) => oy + y * k };
@@ -127,12 +134,56 @@ export function drawStudyScene(c: HTMLCanvasElement, w: number, h: number, s: Sc
   ctx.drawImage(backgrounds()[Math.floor(f.now / 700) % 2]!, ox, oy, MAP_WIDTH * k, MAP_HEIGHT * k);
 
   drawDoors(f, s.doorRects);
+  drawMeetingDoors(f, s.meetings);
   drawZoneNames(f, s.doorRects.length === 0);
   drawTalkRange(f, s);
   const labels = drawPropsAndPeople(f, s);
   drawLabels(f, labels, s.bubbles);
   const mini = s.showMap ? drawMiniMap(f, s) : null;
-  return { k, ox, oy, mini };
+  return { k, ox, oy, cx: camX, cy: camY, mini };
+}
+
+/** 見る場所のまんなかを、地図の外を見せないように直す（地図が画面より小さければ地図のまんなか） */
+export function clampCam(x: number, y: number, w: number, h: number, k: number): { x: number; y: number } {
+  return {
+    x: MAP_WIDTH * k <= w ? MAP_WIDTH / 2 : Math.min(MAP_WIDTH - w / 2 / k, Math.max(w / 2 / k, x)),
+    y: MAP_HEIGHT * k <= h ? MAP_HEIGHT / 2 : Math.min(MAP_HEIGHT - h / 2 / k, Math.max(h / 2 / k, y)),
+  };
+}
+
+/** 会議室の扉と、上の札（名前・使っている人数）。使っている会議室は扉の前を橙に光らせる */
+function drawMeetingDoors({ ctx, k, dot, now, sx, sy }: Frame, meetings: MeetingSummary[]) {
+  MEETING_DOOR_SLOTS.forEach((tx, i) => {
+    const slot = i + 1;
+    const m = meetings.find((x) => x.slot === slot);
+    const r = meetingDoorRect(slot);
+    ctx.fillStyle = m ? `rgba(242,163,60,${0.28 + 0.12 * Math.sin(now / 350)})` : "rgba(92,194,138,0.22)";
+    roundRect(ctx, sx(r.x), sy(r.y), r.w * k, r.h * k, 6 * k);
+    ctx.fill();
+    ctx.drawImage(meetingDoorSprite(!!m), sx(tx * TILE), sy((MEETING_WALL_ROW - 1) * TILE), 32 * dot, 32 * dot);
+    // 札（小さく表示しているときは、となりと重ならないように短くする）
+    const small = k < 0.9;
+    const label = small ? meetingRoomLabel(slot).replace("会議室", "") : meetingRoomLabel(slot);
+    const sub = m ? `${m.people.length}/${m.maxPeople}${small ? "" : "人"}${m.full && !small ? " 満員" : ""}` : small ? "" : "空き";
+    const x = sx(tx * TILE + TILE);
+    const y = sy((MEETING_WALL_ROW - 1) * TILE) - 2;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const fs = Math.max(8, Math.round(6 + 4 * k));
+    ctx.font = `bold ${fs}px sans-serif`;
+    const tw = Math.max(ctx.measureText(label).width, ctx.measureText(sub).width) + fs;
+    const th = sub ? fs * 2.6 : fs * 1.6;
+    ctx.fillStyle = m ? "rgba(122,62,10,0.9)" : "rgba(30,70,60,0.85)";
+    roundRect(ctx, x - tw / 2, y - th, tw, th, 5);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(label, x, sub ? y - th * 0.68 : y - th / 2);
+    ctx.font = `${Math.max(7, fs - 2)}px sans-serif`;
+    ctx.fillStyle = m ? "#ffd9a8" : "#b8f0d2";
+    if (sub) ctx.fillText(sub, x, y - th * 0.27);
+  });
+  ctx.textAlign = "start";
+  ctx.textBaseline = "alphabetic";
 }
 
 /** ルームの扉（開いている扉は緑に光らせる） */
@@ -382,6 +433,11 @@ function drawMiniMap({ ctx, w, h, k, ox, oy }: Frame, s: SceneState): SceneView[
   ctx.strokeRect(mx + Math.max(0, -ox / k) * scale, my + Math.max(0, -oy / k) * scale, Math.min(MAP_WIDTH, w / k) * scale, Math.min(MAP_HEIGHT, h / k) * scale);
   s.doorRects.forEach(({ d, r }) => {
     ctx.fillStyle = d.state === "open" ? "#5cc28a" : "#9aa3ae";
+    ctx.fillRect(mx + (r.x + r.w / 2) * scale - 3, my + r.y * scale - 5, 6, 5);
+  });
+  MEETING_DOOR_SLOTS.forEach((_, i) => {
+    const r = meetingDoorRect(i + 1);
+    ctx.fillStyle = s.meetings.some((m) => m.slot === i + 1) ? "#f2a33c" : "#7fd1e8";
     ctx.fillRect(mx + (r.x + r.w / 2) * scale - 3, my + r.y * scale - 5, 6, 5);
   });
   const mine = s.groups.find((g) => g.includes(s.selfId)) ?? [];

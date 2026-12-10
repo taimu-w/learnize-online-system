@@ -1,7 +1,7 @@
 /**
- * 自習室の動き（毎フレームの位置の計算、クリックした場所、声の大きさ）。React にも canvas にも依存しない。
+ * 自習室の動き（毎フレームの位置の計算、クリックした場所、扉、声の大きさ）。React にも canvas にも依存しない。
  */
-import { findPath, MAP_HEIGHT, MAP_WIDTH, SEATS, stepToward, TALK_RADIUS } from "../../shared/study-map";
+import { findPath, MAP_HEIGHT, MAP_WIDTH, MEETING_ROOM_COUNT, meetingDoorRect, SEATS, stepToward, TALK_RADIUS } from "../../shared/study-map";
 import { dirOf } from "../room/pixel-world";
 import type { Avatar, DoorRect, SceneView, SelfPos } from "./scene";
 
@@ -73,27 +73,36 @@ export function easeOthers(avatars: Map<string, Avatar>, selfId: string, self: S
 export const doorAt = (doorRects: DoorRect[], x: number, y: number) =>
   doorRects.find(({ r }) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h);
 
-/**
- * 画面のクリック・タップした場所（canvas の中の px）を、地図の座標に直す。
- * 小さな地図の上ならその場所、いすの絵（足もとより少し上）の近くならそのいす
- */
-export function pointerTarget(cx: number, cy: number, view: SceneView): { x: number; y: number } {
+/** 会議室の扉の前に立っていれば、その会議室の番号（1から）。いなければ null */
+export function meetingSlotAt(x: number, y: number): number | null {
+  for (let slot = 1; slot <= MEETING_ROOM_COUNT; slot++) {
+    const r = meetingDoorRect(slot);
+    if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) return slot;
+  }
+  return null;
+}
+
+/** 画面のクリック・タップした場所（canvas の中の px）を、地図の座標に直す。小さな地図の上ならその場所 */
+export function screenToMap(cx: number, cy: number, view: SceneView): { x: number; y: number } {
   const { k, ox, oy, mini } = view;
   if (mini && cx >= mini.x && cx <= mini.x + mini.w && cy >= mini.y && cy <= mini.y + mini.h) {
     return { x: ((cx - mini.x) / mini.w) * MAP_WIDTH, y: ((cy - mini.y) / mini.h) * MAP_HEIGHT };
   }
-  const tx = (cx - ox) / k;
-  const ty = (cy - oy) / k;
+  return { x: (cx - ox) / k, y: (cy - oy) / k };
+}
+
+/** 歩いて行く先: いすの絵（足もとより少し上）の近くならそのいす */
+export function walkTarget(p: { x: number; y: number }): { x: number; y: number } {
   let best: { x: number; y: number } | null = null;
   let bd = 20;
   for (const s of SEATS) {
-    const d = Math.hypot(s.x - tx, s.y - 8 - ty);
+    const d = Math.hypot(s.x - p.x, s.y - 8 - p.y);
     if (d < bd) {
       bd = d;
       best = s;
     }
   }
-  return best ? { x: best.x, y: best.y } : { x: tx, y: ty };
+  return best ? { x: best.x, y: best.y } : p;
 }
 
 /** その場所へ歩き始める（道を探して、最初の曲がり角へ向かう） */

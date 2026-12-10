@@ -12,7 +12,7 @@ import { avatarOf, AvatarInput, saveAvatar } from "../space/avatar.js";
 import { parseClientMsg } from "../realtime/protocol.js";
 import type { AdminRoomsView, AvatarDto, IceServersView, LessonRoomView, MeetingRoomView, MeetingSummary, SpaceSettingsDto, StudySpaceView } from "../../shared/room-types.js";
 import { z } from "zod";
-import { MEETING_NAME_MAX } from "../realtime/hub.js";
+import { MAX_MEETINGS, MEETING_NAME_MAX } from "../realtime/hub.js";
 import { DATE_KEY_RE, toJst } from "../../shared/time.js";
 import type { ServerMsg } from "../../shared/realtime-types.js";
 
@@ -65,8 +65,14 @@ export const roomRoutes =
     // ── 自習室の会議室（ビデオ・画面共有・ホワイトボード。だれでも作れる） ──
     app.get("/study/meetings", { preHandler: requireRole() }, async (): Promise<{ meetings: MeetingSummary[] }> => ({ meetings: ctx.hub.meetings() }));
     app.post("/study/meetings", { preHandler: requireRole() }, async (req): Promise<MeetingSummary> => {
-      const { name } = parseInput(z.object({ name: z.string().max(MEETING_NAME_MAX, `会議室の名前は${MEETING_NAME_MAX}文字までにしてください`).default("") }), req.body ?? {});
-      return ctx.hub.createMeeting(req.currentUser!, name, ctx.clock());
+      const { name, slot } = parseInput(
+        z.object({
+          name: z.string().max(MEETING_NAME_MAX, `会議室の名前は${MEETING_NAME_MAX}文字までにしてください`).default(""),
+          slot: z.number().int().min(1).max(MAX_MEETINGS, "その会議室はありません").optional(),
+        }),
+        req.body ?? {},
+      );
+      return ctx.hub.createMeeting(req.currentUser!, name, ctx.clock(), slot);
     });
     app.get<{ Params: { id: string } }>("/study/meetings/:id", { preHandler: requireRole() }, async (req): Promise<MeetingRoomView> =>
       ctx.hub.meetingView(req.currentUser!, req.params.id, ctx.clock()),

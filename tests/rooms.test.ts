@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type WebSocket from "ws";
 import { ADMIN, resetData, setupTestApp, TEST_BIRTH, TEST_BIRTH_YMD } from "./helpers.js";
-import { blocked, doorRect, findPath, SPAWN, straightPath, ZONES } from "../src/shared/study-map.js";
+import { blocked, doorRect, findPath, MEETING_ROOM_COUNT, meetingDoorRect, SPAWN, straightPath, zoneAt, ZONES } from "../src/shared/study-map.js";
 import { jstDateTime } from "../src/shared/time.js";
 import { HAIR_STYLE_IDS } from "../src/shared/avatar-look.js";
 import { roomWindow } from "../src/server/rooms/window.js";
@@ -235,6 +235,16 @@ describe("自習室の地図", () => {
       const r = doorRect(i);
       expect(blocked(r.x + r.w / 2, r.y + r.h / 2)).toBe(false);
       expect(findPath(SPAWN.x, SPAWN.y, r.x + r.w / 2, r.y + r.h / 2).length).toBeGreaterThan(0);
+    }
+    // 会議室の扉の前にも歩いて行ける（会議室フロアの中）
+    for (let slot = 1; slot <= MEETING_ROOM_COUNT; slot++) {
+      const r = meetingDoorRect(slot);
+      const p = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+      expect(blocked(p.x, p.y), `会議室${slot}`).toBe(false);
+      expect(zoneAt(p.x, p.y)?.name).toBe("会議室フロア");
+      const path = findPath(SPAWN.x, SPAWN.y, p.x, p.y);
+      expect(path.length, `会議室${slot}`).toBeGreaterThan(0);
+      expect(Math.hypot(path.at(-1)!.x - p.x, path.at(-1)!.y - p.y)).toBeLessThan(1);
     }
   });
 });
@@ -552,8 +562,24 @@ describe("自習室", () => {
 
 describe("自習室の会議室", () => {
   const OPEN = () => at("2026-12-15", "16:00");
-  const create = async (code: string, name = "") =>
-    app.inject({ method: "POST", url: "/api/study/meetings", headers: { cookie: `sid=${await sid(code)}` }, payload: { name } });
+  const create = async (code: string, name = "", slot?: number) =>
+    app.inject({ method: "POST", url: "/api/study/meetings", headers: { cookie: `sid=${await sid(code)}` }, payload: { name, slot } });
+
+  it("会議室は地図の上の場所（会議室A〜F）。使っている会議室は使い始められず、6室とも使っていれば作れない", async () => {
+    clock.set(OPEN());
+    const c = (await create("201", "", 3)).json();
+    expect(c).toMatchObject({ slot: 3, roomLabel: "会議室C" });
+    const dup = await create("202", "", 3);
+    expect(dup.statusCode).toBe(409);
+    expect(dup.json().message).toContain("会議室Cはもう使われています");
+    expect((await create("202", "", 7)).statusCode).toBe(400);
+    // 番号を省くと、空いている最初の会議室
+    expect((await create("202")).json().slot).toBe(1);
+    for (const n of [2, 4, 5, 6]) expect((await create("202", "", n)).statusCode).toBe(200);
+    const full = await create("202");
+    expect(full.statusCode).toBe(409);
+    expect(app.hub.meetings().map((m) => m.slot)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
 
   it("自習室が開いている間はだれでも作れる。閉まっている時間は作れない（管理者は作れる）", async () => {
     clock.set(at("2026-12-15", "10:00"));

@@ -863,6 +863,34 @@ export function doorSprite(open: boolean): HTMLCanvasElement {
   return c;
 }
 
+/** 会議室の扉の絵（2×2 タイル、ガラスの扉）。inUse: だれかが使っている */
+export function meetingDoorSprite(inUse: boolean): HTMLCanvasElement {
+  const key = inUse ? "meeting-used" : "meeting-free";
+  const hit = doorCache.get(key);
+  if (hit) return hit;
+  const c = makeCanvas(32, 32);
+  const px = new Px(c.getContext("2d")!);
+  // 枠
+  px.r(3, 2, 26, 30, "#5b6b84");
+  px.r(3, 2, 26, 2, "#7a8aa6");
+  // ガラス（中が明るい＝使っている）
+  const glass = inUse ? "#ffe9a8" : "#bfe3f5";
+  const glassLight = inUse ? "#fff6d6" : "#e2f4fc";
+  px.r(6, 5, 9, 27, glass);
+  px.r(17, 5, 9, 27, glass);
+  px.r(7, 6, 2, 12, glassLight);
+  px.r(18, 6, 2, 12, glassLight);
+  px.r(15, 5, 2, 27, "#5b6b84");
+  // 取っ手
+  px.r(13, 16, 1, 5, "#e9edf3");
+  px.r(18, 16, 1, 5, "#e9edf3");
+  // 上のランプ
+  px.r(11, 0, 10, 4, inUse ? "#f2a33c" : "#5cc28a");
+  outline(c);
+  doorCache.set(key, c);
+  return c;
+}
+
 /** 向きを、動いた量から決める */
 export function dirOf(dx: number, dy: number, prev: Dir): Dir {
   if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return prev;

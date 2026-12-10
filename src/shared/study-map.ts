@@ -1,11 +1,11 @@
 /**
  * 自習室（アバター空間）の地図。画面とサーバーで共通。
- * 32×32 のタイル（ドット絵では 16×16）を 50×32 並べた、上から見たゲームのような地図。
+ * 32×32 のタイル（ドット絵では 16×16）を 72×46 並べた、上から見たゲームのような地図（2026-12-10 に 50×32 から広げた）。
  * 座標は論理座標（横 MAP_WIDTH × 縦 MAP_HEIGHT）。アバターの位置は足もと。
  */
 export const TILE = 32;
-export const COLS = 50;
-export const ROWS = 32;
+export const COLS = 72;
+export const ROWS = 46;
 export const MAP_WIDTH = COLS * TILE;
 export const MAP_HEIGHT = ROWS * TILE;
 /** アバターの足もとの当たりの半径 */
@@ -108,8 +108,28 @@ function buildTiles(): Tile[] {
   fill(34, 19, 35, 24, "path");
   fill(39, 24, 45, 28, "water");
   // 中庭の外側は生け垣
-  fill(25, 31, 49, 31, "hedge");
-  fill(49, 17, 49, 31, "hedge");
+  fill(25, 31, 49, 32, "hedge");
+  fill(49, 17, 49, 30, "hedge");
+  // ───── 2026-12-10 に広げた部分 ─────
+  fill(51, 3, 70, 14, "stone"); // 会議室フロア
+  fill(51, 17, 70, 30, "wood"); // 図書室
+  fill(1, 33, 34, 44, "wood"); // 大自習ホール
+  fill(36, 33, 70, 44, "grass"); // テラス
+  fill(49, 8, 50, 10, "stone"); // ラウンジ ↔ 会議室フロア
+  fill(59, 15, 61, 16, "wood"); // 会議室フロア ↔ 図書室
+  fill(49, 23, 50, 24, "path"); // 中庭 ↔ 図書室
+  fill(7, 31, 8, 32, "carpet"); // もくもく ↔ 大自習ホール
+  fill(19, 31, 21, 32, "stone"); // ろうか ↔ 大自習ホール
+  fill(36, 29, 37, 32, "path"); // 中庭 ↔ テラス
+  fill(35, 37, 35, 39, "wood"); // 大自習ホール ↔ テラス
+  fill(60, 31, 62, 32, "path"); // 図書室 ↔ テラス
+  // テラス: 小道と池、外側の生け垣
+  fill(36, 33, 37, 36, "path");
+  fill(36, 37, 70, 38, "path");
+  fill(60, 33, 62, 36, "path");
+  fill(48, 40, 54, 43, "water");
+  fill(36, 45, 71, 45, "hedge");
+  fill(71, 33, 71, 45, "hedge");
   return t;
 }
 
@@ -128,6 +148,10 @@ export const ZONES: Zone[] = [
   { name: "もくもくエリア（話さない）", ...rectT(1, 20, 15, 30), silent: true, label: { tx: 8, ty: 20 } },
   { name: "ろうか", ...rectT(17, 20, 23, 30), label: { tx: 20, ty: 22 } },
   { name: "中庭・ルームの入口", ...rectT(25, 17, 48, 30), label: { tx: 30, ty: 21 } },
+  { name: "会議室フロア", ...rectT(51, 3, 70, 14), label: { tx: 60, ty: 13 } },
+  { name: "図書室（話さない）", ...rectT(51, 17, 70, 30), silent: true, label: { tx: 60, ty: 19 } },
+  { name: "大自習ホール", ...rectT(1, 33, 34, 44), label: { tx: 17, ty: 33 } },
+  { name: "テラス", ...rectT(36, 33, 70, 44), label: { tx: 45, ty: 35 } },
 ];
 
 // ───────── 家具 ─────────
@@ -207,7 +231,6 @@ function buildFurniture(): Furniture[] {
   add("rug", 18, 24, 5, 4, undefined, 3);
   add("plant", 17, 20);
   add("plant", 22, 20);
-  add("bench", 19, 30, 3, 1, "up", 0);
   add("plant", 17, 30);
   add("plant", 23, 30);
 
@@ -230,6 +253,97 @@ function buildFurniture(): Furniture[] {
   add("bush", 33, 30);
   add("bush", 46, 30);
   add("bush", 48, 19);
+
+  // ───── 会議室フロア（上の壁に会議室の扉が並ぶ） ─────
+  for (const x of [54, 57, 60, 63, 66, 69]) add("plant", x, 3);
+  add("bigPlant", 51, 3);
+  add("rug", 53, 7, 14, 4, undefined, 1);
+  add("sofa", 55, 7, 3, 1, "down", 1);
+  add("coffeeTable", 55, 8, 3, 1, undefined, 1);
+  add("sofa", 55, 9, 3, 1, "up", 1);
+  add("sofa", 62, 7, 3, 1, "down", 0);
+  add("coffeeTable", 62, 8, 3, 1, undefined, 0);
+  add("sofa", 62, 9, 3, 1, "up", 0);
+  add("waterServer", 70, 6);
+  add("vending", 70, 9, 1, 1, undefined, 1);
+  add("plant", 51, 14);
+  add("plant", 70, 14);
+  add("bench", 52, 12, 3, 1, "down", 1);
+  add("bench", 65, 12, 3, 1, "down", 0);
+
+  // ───── 図書室（話さない） ─────
+  for (const x of [51, 53, 55, 57]) add("shelf", x, 17, 2, 1, undefined, x % 4);
+  for (const x of [63, 65, 67, 69]) add("shelf", x, 17, 2, 1, undefined, (x + 1) % 4);
+  for (const ty of [21, 27])
+    for (const tx of [53, 58, 63]) {
+      add("desk", tx, ty, 3, 1, undefined, v++);
+      for (const cx of [tx, tx + 2]) {
+        add("chair", cx, ty - 1, 1, 1, "down", 0);
+        add("chair", cx, ty + 1, 1, 1, "up", 0);
+      }
+    }
+  add("rug", 67, 22, 4, 5, undefined, 2);
+  add("armchair", 68, 23, 1, 1, "down", 1);
+  add("armchair", 68, 25, 1, 1, "up", 1);
+  add("floorLamp", 70, 22);
+  add("bigPlant", 51, 30);
+  add("bigPlant", 70, 30);
+  add("plant", 57, 30);
+
+  // ───── 大自習ホール ─────
+  for (const ty of [36, 41])
+    for (const tx of [3, 10, 24, 30]) {
+      add("desk", tx, ty, 3, 1, undefined, v++);
+      for (const cx of [tx, tx + 2]) {
+        add("chair", cx, ty - 1, 1, 1, "down", 0);
+        add("chair", cx, ty + 1, 1, 1, "up", 0);
+      }
+    }
+  add("rug", 15, 35, 7, 7, undefined, 0);
+  add("beanbag", 16, 36, 1, 1, "down", 0);
+  add("beanbag", 18, 36, 1, 1, "down", 1);
+  add("beanbag", 20, 36, 1, 1, "down", 2);
+  add("coffeeTable", 17, 38, 3, 1, undefined, 1);
+  add("beanbag", 16, 40, 1, 1, "up", 1);
+  add("beanbag", 18, 40, 1, 1, "up", 2);
+  add("beanbag", 20, 40, 1, 1, "up", 0);
+  add("shelf", 1, 33, 2, 1, undefined, 1);
+  add("shelf", 31, 33, 2, 1, undefined, 2);
+  add("bigPlant", 1, 44);
+  add("bigPlant", 34, 44);
+  add("plant", 13, 44);
+  add("plant", 23, 44);
+  add("waterServer", 34, 33);
+
+  // ───── テラス ─────
+  for (const [x, y] of [
+    [40, 34],
+    [44, 34],
+    [40, 41],
+    [44, 41],
+  ] as const) {
+    add("cafeTable", x, y);
+    add("chair", x - 1, y, 1, 1, "right", 1);
+    add("chair", x + 1, y, 1, 1, "left", 1);
+  }
+  add("flowerbed", 50, 34, 4, 1, undefined, 0);
+  add("flowerbed", 64, 34, 4, 1, undefined, 2);
+  add("bench", 56, 40, 3, 1, "down", 0);
+  add("bench", 64, 41, 3, 1, "up", 1);
+  add("lampPost", 47, 36);
+  add("lampPost", 58, 36);
+  add("lampPost", 66, 39);
+  for (const [x, y] of [
+    [38, 44],
+    [46, 44],
+    [57, 44],
+    [69, 33],
+    [69, 43],
+  ] as const)
+    add("tree", x, y);
+  add("bush", 36, 44);
+  add("bush", 63, 44);
+  add("bush", 70, 36);
   return f;
 }
 
@@ -247,6 +361,15 @@ export const WALL_DECOR: WallDecor[] = [
   { kind: "menu", tx: 42, ty: 1, tw: 3, th: 2 },
   { kind: "poster", tx: 8, ty: 18, tw: 3, th: 2 },
   { kind: "notice", tx: 22, ty: 18, tw: 2, th: 2 },
+  { kind: "window", tx: 52, ty: 15, tw: 2, th: 2 },
+  { kind: "window", tx: 56, ty: 15, tw: 2, th: 2 },
+  { kind: "window", tx: 64, ty: 15, tw: 2, th: 2 },
+  { kind: "window", tx: 68, ty: 15, tw: 2, th: 2 },
+  { kind: "window", tx: 3, ty: 31, tw: 2, th: 2 },
+  { kind: "board", tx: 11, ty: 31, tw: 4, th: 2 },
+  { kind: "clock", tx: 17, ty: 31, tw: 1, th: 1 },
+  { kind: "window", tx: 24, ty: 31, tw: 2, th: 2 },
+  { kind: "window", tx: 28, ty: 31, tw: 2, th: 2 },
 ];
 
 /** 家具のうち、ぶつかる部分（論理座標）。座る家具・じゅうたんはぶつからない */
@@ -357,6 +480,24 @@ export const DOOR_WALL_ROW = 16;
 export function doorRect(index: number): Rect {
   const tx = DOOR_SLOTS[index % DOOR_SLOTS.length]!;
   return { x: tx * TILE + 4, y: (DOOR_WALL_ROW + 1) * TILE + 2, w: 2 * TILE - 8, h: 26 };
+}
+
+/**
+ * 会議室（2026-12-10、ユーザーの指示: 下のボタンではなく、地図の上の会議室へ行って入る）。
+ * 会議室フロアの上の壁に扉が並ぶ。扉の前に立つと、その会議室を使う・入る画面が出る
+ */
+export const MEETING_DOOR_SLOTS = [52, 55, 58, 61, 64, 67];
+/** 会議室の扉の壁のいちばん下のタイルの行 */
+export const MEETING_WALL_ROW = 2;
+/** 会議室の数（地図の扉の数） */
+export const MEETING_ROOM_COUNT = MEETING_DOOR_SLOTS.length;
+/** 会議室の名前（番号は 1 から） */
+export const meetingRoomLabel = (slot: number) => `会議室${"ABCDEFGHIJ"[slot - 1] ?? slot}`;
+
+/** 会議室の扉の前の、立つと会議室の画面が出る場所（slot は 1 から） */
+export function meetingDoorRect(slot: number): Rect {
+  const tx = MEETING_DOOR_SLOTS[slot - 1]!;
+  return { x: tx * TILE + 4, y: (MEETING_WALL_ROW + 1) * TILE + 2, w: 2 * TILE - 8, h: 26 };
 }
 
 export function clampToMap(x: number, y: number): { x: number; y: number } {

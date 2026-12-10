@@ -36,6 +36,7 @@ import { UserSettingsPage } from "./pages/UserSettingsPage";
 import { SpecialRoomPage } from "./pages/SpecialRoomPage";
 import { SpecialsPage } from "./pages/admin/SpecialsPage";
 import { LessonRoomPage } from "./pages/LessonRoomPage";
+import { DeviceCheckPage } from "./pages/DeviceCheckPage";
 import { StudySpacePage } from "./pages/StudySpacePage";
 import { RoomsPage } from "./pages/admin/RoomsPage";
 import { SpaceSettingsPage } from "./pages/admin/SpaceSettingsPage";
@@ -98,6 +99,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/special/:id" element={<RequireLogin><SpecialRoomPage /></RequireLogin>} />
           <Route path="/study" element={<RequireLogin><StudySpacePage /></RequireLogin>} />
           <Route path="/meeting/:id" element={<RequireLogin><MeetingRoomPage /></RequireLogin>} />
+          <Route path="/device-check" element={<RequireLogin><DeviceCheckPage /></RequireLogin>} />
           <Route path="/student" element={<RequireRole role="STUDENT"><HomeLayout /></RequireRole>}>
             <Route index element={<MyLessonsPage role="STUDENT" />} />
             <Route path="submit" element={<StudentSubmitPage />} />

@@ -3,6 +3,7 @@
  * 選んだ機器は次からも使う（preferredDevice）
  */
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { getLocalMedia, preferredDevice, setPreferredDevice } from "../rtc/mesh";
 import { ControlButton, DevicePicker, MicMeter, StreamVideo } from "../room/media-ui";
 import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from "../icons";
@@ -56,6 +57,9 @@ export function Preview({ mic, cam, onMic, onCam }: { mic: boolean; cam: boolean
       {mic && <MicMeter stream={stream} />}
       <DevicePicker kind="videoinput" value={camDevice} refreshKey={stream} onChange={(id) => { setPreferredDevice("videoinput", id || null); setCamDevice(id); }} />
       <DevicePicker kind="audioinput" value={micDevice} refreshKey={stream} onChange={(id) => { setPreferredDevice("audioinput", id || null); setMicDevice(id); }} />
+      <Link to="/device-check" className="block text-center text-xs text-sky-300 underline hover:text-sky-200">
+        音声・ビデオのテスト（スピーカー・録音して聞き直す）
+      </Link>
     </div>
   );
 }

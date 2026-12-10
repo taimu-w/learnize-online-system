@@ -151,7 +151,9 @@ export function SpecialRoomPage() {
           <ul className="mt-4 list-disc space-y-1 pl-5 text-xs text-slate-500">
             <li>録画はしません。</li>
             <li>画面共有は講師だけが使えます。{view?.myRole === "ADMIN" && "管理者はカメラを切って入ります。"}</li>
-            <li>入ったあと、カメラとマイクの使用を許可してください。</li>
+            <li>
+              入ったあと、カメラとマイクの使用を許可してください。先に確かめるときは「<Link to="/device-check" className="text-sky-700 underline">音声・ビデオのテスト</Link>」へ。
+            </li>
             <li>終わったら「退室する」を押してください（ルームの入退室が勤怠の延長に使われます）。</li>
           </ul>
         </Card>

@@ -12,6 +12,7 @@ import type { MeetingSummary } from "../../shared/room-types.js";
 import { applyWbOp, emptyBoard, type WbBoard } from "../../shared/whiteboard.js";
 import { canAdmin } from "../../shared/roles.js";
 import { MINUTE_MS } from "../../shared/time.js";
+import { meetingRoomLabel } from "../../shared/study-map.js";
 import type { Client, Hub, Space } from "./hub.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { studyRoomStatus } from "../space/hours.js";
@@ -37,6 +38,8 @@ export class MeetingRoom implements Space {
     /** 作ったときの設定（途中で設定が変わっても、この会議室はこのまま） */
     readonly minutes: number,
     readonly maxPeople: number,
+    /** 地図の上の会議室の番号（1から） */
+    readonly slot: number,
   ) {
     this.key = `meeting:${id}`;
     this.emptySince = createdAt;
@@ -64,6 +67,8 @@ export class MeetingRoom implements Space {
   summary(): MeetingSummary {
     return {
       id: this.id,
+      slot: this.slot,
+      roomLabel: meetingRoomLabel(this.slot),
       name: this.name,
       createdByName: this.createdBy.name,
       createdAt: this.createdAt.toISOString(),

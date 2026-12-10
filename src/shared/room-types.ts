@@ -114,6 +114,9 @@ export interface StudySpaceView {
 /** 自習室の会議室の一覧の1行 */
 export interface MeetingSummary {
   id: string;
+  /** 地図の上の会議室の番号（1から）と名前（「会議室A」など） */
+  slot: number;
+  roomLabel: string;
   name: string;
   createdByName: string;
   createdAt: string;

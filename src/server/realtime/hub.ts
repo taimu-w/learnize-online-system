@@ -12,6 +12,7 @@ import type { Role } from "../../shared/roles.js";
 import { LessonRoom } from "./lesson-room.js";
 import { StudyRoom } from "./study-room.js";
 import { MeetingRoom } from "./meeting-room.js";
+import { MEETING_ROOM_COUNT, meetingRoomLabel } from "../../shared/study-map.js";
 import { getSpaceSettings } from "../space/settings.js";
 import { studyRoomStatus } from "../space/hours.js";
 import { canAdmin } from "../../shared/roles.js";
@@ -56,7 +57,8 @@ export const noMedia = (): MediaState => ({ mic: false, cam: false, screen: null
 const RATE_PER_SEC = 80;
 const RATE_BURST = 200;
 /** 自習室の会議室を同時にいくつまで作れるか（使いすぎを防ぐ） */
-export const MAX_MEETINGS = 10;
+/** 同時に作れる会議室の数（地図の上の会議室の数） */
+export const MAX_MEETINGS = MEETING_ROOM_COUNT;
 export const MEETING_NAME_MAX = 30;
 
 /** 会議室を作れない・見つからないとき */
@@ -241,7 +243,7 @@ export class Hub {
   }
 
   private meetingRooms(): MeetingRoom[] {
-    return [...this.spaces.values()].filter((s): s is MeetingRoom => s instanceof MeetingRoom).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return [...this.spaces.values()].filter((s): s is MeetingRoom => s instanceof MeetingRoom).sort((a, b) => a.slot - b.slot);
   }
 
   /** 自習室の会議室の一覧 */
@@ -249,15 +251,21 @@ export class Hub {
     return this.meetingRooms().map((m) => m.summary());
   }
 
-  /** 会議室を作る（自習室が開いている間。管理者は時間外でも） */
-  async createMeeting(user: Client["account"], name: string, now: Date): Promise<MeetingSummary> {
+  /**
+   * 会議室を使い始める（自習室が開いている間。管理者は時間外でも）。
+   * slot は地図の上の会議室の番号（1から）。省くと空いている会議室のうち最初のもの
+   */
+  async createMeeting(user: Client["account"], name: string, now: Date, slot?: number): Promise<MeetingSummary> {
     const settings = await getSpaceSettings(this.db);
-    if (!studyRoomStatus(settings.studyRoomHours, now).open && !canAdmin(user)) throw new MeetingError(409, "自習室が閉まっている間は、会議室を作れません");
-    if (this.meetingRooms().length >= MAX_MEETINGS) throw new MeetingError(409, `会議室は同時に${MAX_MEETINGS}室までです。空いている会議室を使ってください`);
+    if (!studyRoomStatus(settings.studyRoomHours, now).open && !canAdmin(user)) throw new MeetingError(409, "自習室が閉まっている間は、会議室を使えません");
+    const used = new Set(this.meetingRooms().map((m) => m.slot));
+    if (slot !== undefined && used.has(slot)) throw new MeetingError(409, `${meetingRoomLabel(slot)}はもう使われています。入るか、ほかの会議室を使ってください`);
+    const free = slot ?? Array.from({ length: MAX_MEETINGS }, (_, i) => i + 1).find((n) => !used.has(n));
+    if (free === undefined) throw new MeetingError(409, `会議室は${MAX_MEETINGS}室とも使われています。空くまで待つか、使っている会議室に入ってください`);
     const creator = personName(user as { familyName: string; givenName: string; role: Role });
     const id = randomUUID().replace(/-/g, "").slice(0, 16);
     const title = name.trim().slice(0, MEETING_NAME_MAX) || `${creator}の会議室`;
-    const m = new MeetingRoom(this, id, title, { id: user.id, name: creator }, now, settings.meetingRoomMinutes, settings.meetingRoomMaxPeople);
+    const m = new MeetingRoom(this, id, title, { id: user.id, name: creator }, now, settings.meetingRoomMinutes, settings.meetingRoomMaxPeople, free);
     this.spaces.set(m.key, m);
     return m.summary();
   }

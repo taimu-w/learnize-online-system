@@ -269,12 +269,11 @@ export function setPreferredDevice(kind: DeviceKind, id: string | null) {
   }
 }
 /** 使えるカメラ・マイクの一覧（許可の後でないと名前が空のことがある） */
-export async function listDevices(kind: DeviceKind): Promise<{ id: string; label: string }[]> {
+export async function listDevices(kind: DeviceKind | "audiooutput"): Promise<{ id: string; label: string }[]> {
   if (!navigator.mediaDevices?.enumerateDevices) return [];
   const all = await navigator.mediaDevices.enumerateDevices();
-  return all
-    .filter((d) => d.kind === kind && d.deviceId)
-    .map((d, i) => ({ id: d.deviceId, label: d.label || (kind === "videoinput" ? `カメラ ${i + 1}` : `マイク ${i + 1}`) }));
+  const name = { videoinput: "カメラ", audioinput: "マイク", audiooutput: "スピーカー" }[kind];
+  return all.filter((d) => d.kind === kind && d.deviceId).map((d, i) => ({ id: d.deviceId, label: d.label || `${name} ${i + 1}` }));
 }
 
 export async function getLocalMedia(want: { audio: boolean; video: boolean }): Promise<{ stream: MediaStream; error: string | null }> {
