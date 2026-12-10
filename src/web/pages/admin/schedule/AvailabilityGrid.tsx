@@ -7,7 +7,7 @@ import type { LessonDraft, ScheduleBoard } from "../../../../shared/schedule-typ
 import { freeStudents, freeTeachers, inSlot, isActive, offSlotTime, slotEndOf, type Labels } from "./helpers";
 import { jstHHMM, overlaps } from "../../../../shared/time";
 import { GapRow, SectionLabel } from "../../../SlotGrid";
-import { sectionTableStyle, slotSections } from "../../../slot-sections";
+import { cellPlan, slotSections } from "../../../slot-sections";
 
 /** 週の表: 選んだ生徒・講師が空いているかを色で出す */
 export function AvailabilityGrid({
@@ -24,6 +24,7 @@ export function AvailabilityGrid({
   onPick: (startAt: string) => void;
 }) {
   const sections = slotSections(b.slots);
+  const allDays = sections[0]?.allDays ?? [];
   const others = b.lessons.filter((l) => isActive(l) && l.id !== lessonId);
 
   const stateOf = (startAt: string) => {
@@ -43,56 +44,77 @@ export function AvailabilityGrid({
 
   return (
     <div className="space-y-3">
-      {sections.map((sec) => (
-        <div key={sec.key}>
-          {sec.label && <SectionLabel sec={sec} />}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] table-fixed border-separate border-spacing-1 text-xs" style={sectionTableStyle(sec, "2.75rem", "560px")}>
-              <thead>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] table-fixed border-separate border-spacing-1 text-xs">
+          <colgroup>
+            <col className="w-11" />
+            {allDays.map((dk) => (
+              <col key={dk} />
+            ))}
+          </colgroup>
+          {sections.map((sec, si) => (
+            <tbody key={sec.key}>
+              {sec.label && (
                 <tr>
-                  <th className="w-11" />
-                  {sec.days.map((dk) => {
-                    const { md, wd } = formatDay(dk);
-                    return (
-                      <th key={dk} className="font-semibold text-slate-600">
-                        {wd} <span className="font-normal text-slate-400">{md}</span>
-                      </th>
-                    );
-                  })}
+                  <td colSpan={allDays.length + 1} className={si > 0 ? "pt-3" : ""}>
+                    <SectionLabel sec={sec} className="py-0.5" />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {sec.rows.map(({ time: t, gapBefore }) => [
-                  gapBefore && <GapRow key={`gap-${t}`} cols={sec.days.length + 1} />,
-                  <tr key={t}>
-                    <td className="pr-1 text-right text-slate-500">{t}</td>
-                    {sec.days.map((dk) => {
-                      const slot = sec.at(dk, t);
-                      if (!slot) return <td key={dk} />;
-                      const st = stateOf(slot.startAt);
-                      // 選んだ時間帯と重なる枠に印を付ける（自由な時間帯なら複数の枠にまたがることもある）
-                      const picked = !!d.startAt && !!d.endAt && overlaps(d.startAt, d.endAt, slot.startAt, slotEndOf(b, slot.startAt));
+              )}
+              <tr>
+                <th />
+                {allDays.map((dk) => {
+                  const { md, wd } = formatDay(dk);
+                  const active = sec.days.includes(dk);
+                  return (
+                    <th key={dk} className={`font-semibold ${active ? "text-slate-600" : "text-slate-300"}`}>
+                      {wd} <span className={`font-normal ${active ? "text-slate-400" : ""}`}>{md}</span>
+                    </th>
+                  );
+                })}
+              </tr>
+              {sec.rows.map(({ time: t, gapBefore }, ri) => [
+                gapBefore && <GapRow key={`gap-${t}`} cols={allDays.length + 1} />,
+                <tr key={t}>
+                  <td className="pr-1 text-right text-slate-500">{t}</td>
+                  {allDays.map((dk) => {
+                    const plan = cellPlan(sec, dk, ri);
+                    if (plan.kind === "covered") return null;
+                    if (plan.kind === "empty")
                       return (
-                        <td key={dk}>
-                          <button
-                            type="button"
-                            aria-pressed={picked}
-                            aria-label={`${dk} ${t}`}
-                            onClick={() => onPick(slot.startAt)}
-                            className={`flex h-9 w-full items-center justify-center rounded-md text-[11px] font-semibold ${st.cls} ${picked ? "outline-2 outline-offset-1 outline-sky-600" : "hover:brightness-95"}`}
-                          >
-                            {st.text}
-                          </button>
+                        <td
+                          key={dk}
+                          rowSpan={plan.span}
+                          aria-hidden="true"
+                          className="rounded-md border border-dashed border-slate-200 bg-slate-50/50 text-center align-middle text-[10px] text-slate-300"
+                        >
+                          {plan.span >= 3 ? "枠なし" : ""}
                         </td>
                       );
-                    })}
-                  </tr>,
-                ])}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ))}
+                    const slot = plan.slot;
+                    const st = stateOf(slot.startAt);
+                    // 選んだ時間帯と重なる枠に印を付ける（自由な時間帯なら複数の枠にまたがることもある）
+                    const picked = !!d.startAt && !!d.endAt && overlaps(d.startAt, d.endAt, slot.startAt, slotEndOf(b, slot.startAt));
+                    return (
+                      <td key={dk}>
+                        <button
+                          type="button"
+                          aria-pressed={picked}
+                          aria-label={`${dk} ${t}`}
+                          onClick={() => onPick(slot.startAt)}
+                          className={`flex h-9 w-full items-center justify-center rounded-md text-[11px] font-semibold ${st.cls} ${picked ? "outline-2 outline-offset-1 outline-sky-600" : "hover:brightness-95"}`}
+                        >
+                          {st.text}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>,
+              ])}
+            </tbody>
+          ))}
+        </table>
+      </div>
       {d.studentId && (
         <p className="mt-2 text-xs text-slate-500">
           <span className="rounded bg-emerald-500 px-1 text-white">○ 両方</span> 生徒も講師も空いている（◎=講師の希望）／

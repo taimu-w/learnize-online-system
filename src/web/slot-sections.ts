@@ -1,10 +1,9 @@
 /**
  * 週の枠の表を「午前」「午後」に分けるための計算。
  * 曜日ごとに時間帯が違う（土曜だけ午前もある、月曜だけ早めから、など）とき、
- * 1つの表にすると午前の行のほとんどが空になるので、午前と午後で表を分け、
- * それぞれ枠のある曜日の列だけを出す。
+ * 午前と午後で区切って見出し（曜日の行）を出し直す。列は週全体でそろえる（同じ曜日は同じ位置）。
+ * 枠の無いマスが続くところは cellPlan で1つのマス（「枠なし」）にまとめる。
  */
-import type { CSSProperties } from "react";
 import { parseHHMM } from "../shared/time";
 
 /** 午前と午後の境目（12:00） */
@@ -22,6 +21,8 @@ export interface SlotSection<S> {
   label: string;
   /** この区分に枠がある日（日付キー） */
   days: string[];
+  /** 週全体の日（列。どの区分でも同じ並び） */
+  allDays: string[];
   rows: SlotRow[];
   /** 日付キーと時刻から枠を引く */
   at: (dateKey: string, time: string) => S | undefined;
@@ -46,7 +47,7 @@ export function slotSections<S extends { dateKey: string; time: string }>(slots:
       time,
       gapBefore: i > 0 && step !== null && parseHHMM(time)! - parseHHMM(times[i - 1]!)! > step,
     }));
-    return { key, label, days, rows, at, totalDays: allDays.length };
+    return { key, label, days, rows, at, allDays, totalDays: allDays.length };
   };
 
   const am = slots.filter((s) => parseHHMM(s.time)! < NOON);
@@ -73,15 +74,19 @@ function stepOf(slots: { dateKey: string; time: string }[]): number | null {
   return min;
 }
 
+/** マスの出し方: 枠／枠の無いマスが続く始まり（span 行ぶんまとめる）／まとめたマスに含まれる（出さない） */
+export type CellPlan<S> = { kind: "slot"; slot: S } | { kind: "empty"; span: number } | { kind: "covered" };
+
 /**
- * 区分の表の幅。列（1日）の幅が週全体の表と同じになるように、日数の割合で縮める。
- * timeCol は時刻の列の幅（CSS の長さ）、minWidth は週全体の表の最小幅（CSS の長さ、無ければ指定しない）
+ * 区分の中の、ある日・ある行のマスの出し方。
+ * 枠の無いマスが縦に続くところは、はじめのマスに rowSpan でまとめる（区切りの行はまたがない）
  */
-export function sectionTableStyle(sec: { days: string[]; totalDays: number }, timeCol: string, minWidth?: string): CSSProperties {
-  if (sec.days.length >= sec.totalDays || sec.totalDays === 0) return {};
-  const ratio = `${sec.days.length} / ${sec.totalDays}`;
-  return {
-    width: `calc(${timeCol} + (100% - ${timeCol}) * ${ratio})`,
-    ...(minWidth ? { minWidth: `calc(${timeCol} + (${minWidth} - ${timeCol}) * ${ratio})` } : {}),
-  };
+export function cellPlan<S>(sec: SlotSection<S>, day: string, rowIndex: number): CellPlan<S> {
+  const has = (i: number) => sec.at(day, sec.rows[i]!.time) !== undefined;
+  const slot = sec.at(day, sec.rows[rowIndex]!.time);
+  if (slot) return { kind: "slot", slot };
+  if (rowIndex > 0 && !sec.rows[rowIndex]!.gapBefore && !has(rowIndex - 1)) return { kind: "covered" };
+  let span = 1;
+  while (rowIndex + span < sec.rows.length && !sec.rows[rowIndex + span]!.gapBefore && !has(rowIndex + span)) span++;
+  return { kind: "empty", span };
 }

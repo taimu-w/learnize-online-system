@@ -10,7 +10,7 @@ import { freeStudents, freeTeachers, inSlot, isActive, needyStudentIds, offSlotT
 import type { Focus, ViewMode } from "./types";
 import { WarnIcon } from "../../../icons";
 import { GapRow, SectionLabel } from "../../../SlotGrid";
-import { sectionTableStyle, slotSections } from "../../../slot-sections";
+import { cellPlan, slotSections } from "../../../slot-sections";
 
 /** 週の予定表。focus で講師・生徒を絞ると、その人の空きに色を付ける */
 export function Board({
@@ -30,6 +30,8 @@ export function Board({
 }) {
   // 午前と午後の両方に枠がある週は、午前・午後で表を分ける（それぞれ枠のある曜日だけ）
   const sections = slotSections(b.slots);
+  /** 列（週全体の日）。午前・午後で同じ曜日が同じ位置に来るようにそろえる */
+  const allDays = sections[0]?.allDays ?? [];
   const needy = needyStudentIds(b);
   const focusStudent = focus?.kind === "student" ? b.students.find((s) => s.id === focus.id) : undefined;
   const focusTeachers = focusStudent ? teachersOfStudent(b, focusStudent.id) : new Set<string>();
@@ -53,35 +55,55 @@ export function Board({
 
   return (
     <div className="space-y-4">
-      {sections.map((sec) => (
-        <div key={sec.key}>
-          {sec.label && <SectionLabel sec={sec} className="text-sm" />}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] table-fixed border-collapse text-xs" style={sectionTableStyle(sec, "3rem", "980px")}>
-              <thead className="sticky top-0 z-10 bg-white">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[980px] table-fixed border-collapse text-xs">
+          <colgroup>
+            <col className="w-12" />
+            {allDays.map((d) => (
+              <col key={d} />
+            ))}
+          </colgroup>
+          {sections.map((sec, si) => (
+            <tbody key={sec.key}>
+              {sec.label && (
                 <tr>
-                  <th className="w-12" />
-                  {sec.days.map((d) => {
-                    const { md, wd } = formatDay(d);
-                    return (
-                      <th
-                        key={d}
-                        className={`border-b border-slate-200 pb-1.5 text-sm font-semibold ${wd === "土" ? "text-sky-700" : wd === "日" ? "text-rose-700" : "text-slate-700"}`}
-                      >
-                        {wd} <span className="text-xs font-normal text-slate-400">{md}</span>
-                      </th>
-                    );
-                  })}
+                  <td colSpan={allDays.length + 1} className={`pb-1 ${si > 0 ? "pt-5" : ""}`}>
+                    <SectionLabel sec={sec} className="text-sm" />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {sec.rows.map(({ time: t, gapBefore }) => [
-                  gapBefore && <GapRow key={`gap-${t}`} cols={sec.days.length + 1} className="py-1.5" />,
+              )}
+              <tr>
+                <th />
+                {allDays.map((d) => {
+                  const { md, wd } = formatDay(d);
+                  const active = sec.days.includes(d);
+                  const color = !active ? "text-slate-300" : wd === "土" ? "text-sky-700" : wd === "日" ? "text-rose-700" : "text-slate-700";
+                  return (
+                    <th key={d} className={`border-b border-slate-200 pb-1.5 text-sm font-semibold ${color}`}>
+                      {wd} <span className={`text-xs font-normal ${active ? "text-slate-400" : ""}`}>{md}</span>
+                    </th>
+                  );
+                })}
+              </tr>
+                {sec.rows.map(({ time: t, gapBefore }, ri) => [
+                  gapBefore && <GapRow key={`gap-${t}`} cols={allDays.length + 1} className="py-1.5" />,
                   <tr key={t}>
                     <td className="border-b border-slate-100 pr-2 pt-1.5 text-right align-top font-medium text-slate-500">{t}</td>
-                    {sec.days.map((d) => {
-                      const slot = sec.at(d, t);
-                      if (!slot) return <td key={d} className="border-b border-l border-slate-100 bg-slate-50" />;
+                    {allDays.map((d) => {
+                      const plan = cellPlan(sec, d, ri);
+                      if (plan.kind === "covered") return null;
+                      if (plan.kind === "empty")
+                        return (
+                          <td
+                            key={d}
+                            rowSpan={plan.span}
+                            aria-hidden="true"
+                            className="border-b border-l border-slate-100 bg-slate-50 text-center align-middle text-[11px] text-slate-300"
+                          >
+                            {plan.span >= 3 ? "枠なし" : ""}
+                          </td>
+                        );
+                      const slot = plan.slot;
                       const lessons = b.lessons.filter((l) => inSlot(b, l, slot.startAt));
                       const act = lessons.filter(isActive);
                       const free = freeTeachers(b, slot.startAt);
@@ -140,11 +162,10 @@ export function Board({
                     })}
                   </tr>,
                 ])}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
       {outside.length > 0 && (
         <div className="mt-3">
           <div className="mb-1 text-xs font-semibold text-slate-500">表の時間帯の外の授業</div>
